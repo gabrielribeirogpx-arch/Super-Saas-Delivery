@@ -312,12 +312,23 @@ def _cancellation_reasons(client: httpx.Client, order_id: str, headers: dict) ->
     if result.status_code == 204:
         return []
     result.raise_for_status()
-    reasons = result.json()["reasons"]
-    return [
-        {"code": item["code"], "description": item["description"]}
-        for item in reasons
-        if isinstance(item.get("code"), str) and isinstance(item.get("description"), str)
-    ]
+    reasons = result.json()
+    if isinstance(reasons, dict):
+        reasons = reasons.get("reasons", reasons.get("cancellationReasons"))
+    if not isinstance(reasons, list):
+        raise ValueError("Invalid iFood cancellation reasons response")
+
+    normalized = []
+    for item in reasons:
+        if not isinstance(item, dict):
+            continue
+        code = item.get("code", item.get("cancelCodeId"))
+        description = item.get("description", item.get("reason"))
+        if type(code) in (str, int) and str(code).strip() and isinstance(description, str) and description.strip():
+            normalized.append({"code": str(code).strip(), "description": description.strip()})
+    if reasons and not normalized:
+        raise ValueError("No valid iFood cancellation reasons in response")
+    return normalized
 
 
 @router.get("/{order_id}/cancellation-reasons")
