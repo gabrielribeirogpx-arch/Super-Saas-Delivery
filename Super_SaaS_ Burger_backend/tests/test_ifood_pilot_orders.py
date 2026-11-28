@@ -2,6 +2,7 @@ from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import httpx
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -209,7 +210,12 @@ def test_order_import_retry_deduplicates_and_waits_for_confirmation_event(tmp_pa
     engine.dispose()
 
 
-def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monkeypatch):
+@pytest.mark.parametrize("remote_reasons", [
+    {"reasons": [{"code": "503", "description": "Item indisponível"}]},
+    [{"code": "503", "description": "Item indisponível"}],
+    {"cancellationReasons": [{"cancelCodeId": 503, "reason": "Item indisponível"}]},
+])
+def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monkeypatch, remote_reasons):
     engine = create_engine(f"sqlite:///{tmp_path / 'ifood-cancel.db'}")
     for model in (Tenant, IFoodEvent, IFoodOrder):
         model.__table__.create(engine)
@@ -233,7 +239,7 @@ def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monke
         assert request.headers["authorization"] == "Bearer pilot-token"
         if request.method == "GET":
             assert str(request.url) == f"{ORDERS_URL}/{order_id}/cancellationReasons"
-            return httpx.Response(200, json={"reasons": reasons})
+            return httpx.Response(200, json=remote_reasons)
         assert str(request.url) == f"{ORDERS_URL}/{order_id}/requestCancellation"
         cancellations.append(request.content)
         return httpx.Response(202)
