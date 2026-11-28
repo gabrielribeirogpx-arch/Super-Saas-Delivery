@@ -1,3 +1,4 @@
+import logging
 import os
 from datetime import datetime, timezone
 from uuid import UUID
@@ -17,6 +18,7 @@ from app.services.ifood_connections import production_access
 from app.services.ifood_orders import CONFIRMATION_WINDOW, ORDERS_URL, latest_order_state, pilot_credentials, utc
 from app.services.ifood_tracking import fetch_ifood_tracking
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/admin/ifood-orders", tags=["admin-ifood-orders"])
 order_staff = require_role(["admin", "owner", "operator", "cashier"])
 READY_SOURCE_STATES = {"CONFIRMED", "PREPARATION_STARTED"}
@@ -25,6 +27,12 @@ READY_SOURCE_STATES = {"CONFIRMED", "PREPARATION_STARTED"}
 FINISHED_DELIVERY_STATES = {"DELIVERED", "CONCLUDED", "CANCELLED"}
 TRACKABLE_STATES = READY_SOURCE_STATES | {"READY_TO_PICKUP", "DISPATCHED"}
 CANCELLABLE_STATES = TRACKABLE_STATES | {"PLACED"}
+CANCELLATION_ERRORS = {
+    "OrderExceededCancellationDeadline": "O prazo de cancelamento deste pedido no iFood terminou.",
+    "OrderHasACancellationInProgress": "Já existe um cancelamento em análise no iFood. Aguarde a atualização do pedido.",
+    "InvalidParameter": "O iFood considerou inválidos os dados do cancelamento. Consulte os motivos novamente.",
+    "OrderNotFound": "O iFood não localizou este pedido para cancelamento.",
+}
 
 
 class IFoodCancellationRequest(BaseModel):
@@ -385,8 +393,22 @@ def request_order_cancellation(
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(502, "Não foi possível enviar o cancelamento ao iFood.") from None
     if result.status_code != 202:
+        try:
+            error = result.json()
+        except ValueError:
+            error = None
+        code = error.get("code") if isinstance(error, dict) else None
+        message = CANCELLATION_ERRORS.get(code) if isinstance(code, str) else None
+        logger.warning(
+            "iFood cancellation refused order_id=%s status=%s error_code=%s",
+            order.order_id, result.status_code, code if message else "unknown",
+        )
         if result.status_code in (204, 400, 404):
-            raise HTTPException(409, "O iFood não aceitou o cancelamento. Confira o estado do pedido e os motivos disponíveis.")
+            if result.status_code == 204:
+                message = "O iFood não encontrou uma política de cancelamento para este pedido."
+            raise HTTPException(
+                409, message or "O iFood não aceitou o cancelamento. Confira o estado do pedido e os motivos disponíveis.",
+            )
         raise HTTPException(502, f"O iFood recusou o cancelamento (HTTP {result.status_code}).")
     order.cancellation_requested_at = requested_at
     db.commit()
