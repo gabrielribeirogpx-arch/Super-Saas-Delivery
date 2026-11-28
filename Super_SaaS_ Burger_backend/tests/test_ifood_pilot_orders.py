@@ -233,6 +233,7 @@ def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monke
     monkeypatch.setenv("IFOOD_PILOT_ACCESS_TOKEN", "pilot-token")
 
     cancellations = []
+    refusals = [httpx.Response(400, json={"code": "OrderExceededCancellationDeadline"})]
     reasons = [{"code": "503", "description": "Item indisponível"}]
 
     def upstream(request):
@@ -241,6 +242,8 @@ def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monke
             assert str(request.url) == f"{ORDERS_URL}/{order_id}/cancellationReasons"
             return httpx.Response(200, json=remote_reasons)
         assert str(request.url) == f"{ORDERS_URL}/{order_id}/requestCancellation"
+        if refusals:
+            return refusals.pop()
         cancellations.append(request.content)
         return httpx.Response(202)
 
@@ -271,6 +274,10 @@ def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monke
     with TestClient(app) as client:
         assert client.get(f"{path}/{order_id}/cancellation-reasons").json() == {"reasons": reasons}
         assert client.post(cancel_path, json={"reason": "unknown"}).status_code == 409
+        refused = client.post(cancel_path, json={"reason": "503"})
+        assert refused.status_code == 409
+        assert refused.json()["detail"] == "O prazo de cancelamento deste pedido no iFood terminou."
+        assert client.get(path).json()["orders"][0]["cancellation_status"] is None
         assert client.post(cancel_path, json={"reason": "503"}).status_code == 202
         assert client.post(cancel_path, json={"reason": "503"}).json() == {"cancellation_status": "pending"}
         assert cancellations == [b'{"reason":"503"}']
