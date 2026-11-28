@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
@@ -212,7 +213,10 @@ def test_order_import_retry_deduplicates_and_waits_for_confirmation_event(tmp_pa
 
 @pytest.mark.parametrize("remote_reasons", [
     {"reasons": [{"code": "503", "description": "Item indisponível"}]},
-    [{"code": "503", "description": "Item indisponível"}],
+    [
+        {"code": "503", "description": "Item indisponível", "enabled": True},
+        {"code": "509", "description": "Dificuldades internas", "enabled": False},
+    ],
     {"cancellationReasons": [{"cancelCodeId": 503, "reason": "Item indisponível"}]},
 ])
 def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monkeypatch, remote_reasons):
@@ -274,13 +278,16 @@ def test_cancel_uses_remote_reason_and_waits_for_the_ifood_event(tmp_path, monke
     with TestClient(app) as client:
         assert client.get(f"{path}/{order_id}/cancellation-reasons").json() == {"reasons": reasons}
         assert client.post(cancel_path, json={"reason": "unknown"}).status_code == 409
+        assert client.post(cancel_path, json={"reason": "509"}).status_code == 409
         refused = client.post(cancel_path, json={"reason": "503"})
         assert refused.status_code == 409
         assert refused.json()["detail"] == "O prazo de cancelamento deste pedido no iFood terminou."
         assert client.get(path).json()["orders"][0]["cancellation_status"] is None
         assert client.post(cancel_path, json={"reason": "503"}).status_code == 202
         assert client.post(cancel_path, json={"reason": "503"}).json() == {"cancellation_status": "pending"}
-        assert cancellations == [b'{"reason":"503"}']
+        assert [json.loads(body) for body in cancellations] == [
+            {"cancellationCode": "503", "reason": "Item indisponível"},
+        ]
         order = client.get(path).json()["orders"][0]
         assert (order["state"], order["cancellation_status"], order["can_cancel"]) == ("PLACED", "pending", False)
         add_event("CANCELLATION_REQUEST_FAILED")

@@ -333,10 +333,14 @@ def _cancellation_reasons(client: httpx.Client, order_id: str, headers: dict) ->
         code = item.get("code", item.get("cancelCodeId"))
         description = item.get("description", item.get("reason"))
         if type(code) in (str, int) and str(code).strip() and isinstance(description, str) and description.strip():
-            normalized.append({"code": str(code).strip(), "description": description.strip()})
+            normalized.append({
+                "code": str(code).strip(),
+                "description": description.strip(),
+                "enabled": item.get("enabled", True) is True,
+            })
     if reasons and not normalized:
         raise ValueError("No valid iFood cancellation reasons in response")
-    return normalized
+    return [{"code": item["code"], "description": item["description"]} for item in normalized if item["enabled"]]
 
 
 @router.get("/{order_id}/cancellation-reasons")
@@ -382,13 +386,14 @@ def request_order_cancellation(
     try:
         with httpx.Client(timeout=8) as client:
             reasons = _cancellation_reasons(client, order.order_id, headers)
-            if payload.reason not in {reason["code"] for reason in reasons}:
+            selected_reason = next((reason for reason in reasons if reason["code"] == payload.reason), None)
+            if selected_reason is None:
                 raise HTTPException(409, "O motivo não está disponível. Consulte os motivos novamente.")
             requested_at = datetime.now(timezone.utc)
             result = client.post(
                 f"{ORDERS_URL}/{order.order_id}/requestCancellation",
                 headers=headers,
-                json={"reason": payload.reason},
+                json={"cancellationCode": selected_reason["code"], "reason": selected_reason["description"][:500]},
             )
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(502, "Não foi possível enviar o cancelamento ao iFood.") from None
@@ -398,7 +403,7 @@ def request_order_cancellation(
         except ValueError:
             error = None
         code = error.get("code") if isinstance(error, dict) else None
-        message = CANCELLATION_ERRORS.get(code) if isinstance(code, str) else None
+        message = CANCELLATION_ERRORS.get("InvalidParameter" if code == "INVALID_PARAMETER" else code) if isinstance(code, str) else None
         logger.warning(
             "iFood cancellation refused order_id=%s status=%s error_code=%s",
             order.order_id, result.status_code, code if message else "unknown",
