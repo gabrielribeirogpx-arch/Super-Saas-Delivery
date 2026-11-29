@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Activity, CalendarClock, ChevronDown, CirclePause, Clock3, Plus, RefreshCw, Store } from "lucide-react";
 
@@ -160,11 +160,26 @@ function OpeningHours({ path }: { path: string }) {
   </section>;
 }
 
-function MerchantStore({ path }: { path: string }) {
+function ExpandableDetails({ label, children }: { label: string; children: ReactNode }) {
+  return <details className="group border-t border-slate-200 pt-3">
+    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-sm font-medium text-slate-700 hover:text-slate-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 [&::-webkit-details-marker]:hidden">
+      {label}
+      <ChevronDown className="size-4 shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
+    </summary>
+    <div className="mt-3">{children}</div>
+  </details>;
+}
+
+type Availability = { available?: boolean };
+
+function MerchantStore({ path, name }: { path: string; name: string }) {
   const [section, setSection] = useState<(typeof sections)[number]["key"]>("overview");
   const details = useQuery({ queryKey: [path], queryFn: () => api.get<unknown>(path) });
   const statusPath = path + "/status";
-  const status = useQuery({ queryKey: [statusPath], queryFn: () => api.get<unknown>(statusPath), staleTime: 30_000 });
+  const status = useQuery({ queryKey: [statusPath], queryFn: () => api.get<Availability | Availability[]>(statusPath), staleTime: 30_000 });
+  const operations = Array.isArray(status.data) ? status.data : [status.data];
+  const available = operations.some((operation) => operation?.available === true);
+  const allUnavailable = operations.length > 0 && operations.every((operation) => operation?.available === false);
   return <div className="space-y-4">
     <nav aria-label="Operação da loja iFood" className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
       {sections.map(({ key, label, Icon }) => <button type="button" key={key} aria-pressed={section === key}
@@ -174,12 +189,15 @@ function MerchantStore({ path }: { path: string }) {
       </button>)}
     </nav>
     <div hidden={section !== "overview"}>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid items-start gap-3 lg:grid-cols-2">
         <section className={card}>
           <h4 className="text-base font-semibold text-slate-950">Detalhes da loja</h4>
+          <p className="break-words font-medium text-slate-700">{name}</p>
           {details.isPending && <p>Consultando detalhes…</p>}
           {details.isError && <RequestErrorState error={details.error} />}
-          {details.isSuccess && <Details value={details.data} />}
+          {details.isSuccess && <ExpandableDetails label="Ver dados completos da loja">
+            <Details value={details.data} />
+          </ExpandableDetails>}
         </section>
         <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -188,7 +206,14 @@ function MerchantStore({ path }: { path: string }) {
           </div>
           {status.isPending && <p>Consultando disponibilidade…</p>}
           {status.isError && <RequestErrorState error={status.error} />}
-          {status.isSuccess && <Details value={status.data} />}
+          {status.isSuccess && <>
+            <p role="status" className={`w-fit rounded-full px-3 py-1 text-xs font-semibold ${available ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}>
+              {available ? "Disponível no iFood" : allUnavailable ? "Indisponível no iFood" : "Disponibilidade não informada"}
+            </p>
+            <ExpandableDetails label="Ver detalhes da disponibilidade">
+              <Details value={status.data} />
+            </ExpandableDetails>
+          </>}
         </section>
       </div>
     </div>
@@ -228,7 +253,7 @@ export function IFoodMerchantPanel({ tenantId, merchantId }: { tenantId: number;
             {stores.data.map((item) => <option key={item.id} value={item.id}>{item.name || item.corporateName || item.id}</option>)}
           </select>
         </label>}
-        {store && <MerchantStore key={store.id} path={endpoint + "/" + store.id} />}
+        {store && <MerchantStore key={store.id} path={endpoint + "/" + store.id} name={store.name || store.corporateName || store.id} />}
       </div>}
     </div>
   </section>;
