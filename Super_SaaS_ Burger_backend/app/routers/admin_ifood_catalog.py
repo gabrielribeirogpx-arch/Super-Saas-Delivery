@@ -1,3 +1,5 @@
+import base64
+import binascii
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -33,6 +35,8 @@ class IFoodCatalogOption(BaseModel):
     product_id: UUID
     name: CatalogName
     price: CatalogPrice
+    status: CatalogStatus = "AVAILABLE"
+    image_path: str | None = Field(default=None, max_length=512)
 
 
 class IFoodCatalogGroup(BaseModel):
@@ -55,6 +59,7 @@ class IFoodCatalogItem(BaseModel):
     category_id: UUID
     name: CatalogName
     description: str = Field(default="", max_length=1000)
+    image_path: str | None = Field(default=None, max_length=512)
     price: CatalogPrice
     status: CatalogStatus
     groups: list[IFoodCatalogGroup] = Field(default_factory=list, max_length=20)
@@ -138,6 +143,27 @@ def item_details(item_id: UUID, access: Access):
     return catalog_request(access, "GET", f"/items/{item_id}/flat")
 
 
+def _group_parts(incoming: list[IFoodCatalogGroup]):
+    products = []
+    groups = []
+    options = []
+    for group in incoming:
+        groups.append({
+            "id": str(group.id), "name": group.name, "optionGroupType": "OFFER_UNIT",
+            "status": "AVAILABLE", "optionIds": [str(option.id) for option in group.options],
+        })
+        for option in group.options:
+            product = {"id": str(option.product_id), "name": option.name}
+            if option.image_path:
+                product["imagePath"] = option.image_path
+            products.append(product)
+            options.append({
+                "id": str(option.id), "productId": str(option.product_id),
+                "price": {"value": float(option.price)}, "status": option.status,
+            })
+    return products, groups, options
+
+
 @router.put("/items")
 def save_item(payload: IFoodCatalogItem, access: Access):
     products = [{
@@ -147,21 +173,12 @@ def save_item(payload: IFoodCatalogItem, access: Access):
             for group in payload.groups
         ],
     }]
-    groups = []
-    options = []
-    for group in payload.groups:
-        groups.append({
-            "id": str(group.id), "name": group.name, "optionGroupType": "OFFER_UNIT",
-            "status": "AVAILABLE", "optionIds": [str(option.id) for option in group.options],
-        })
-        for option in group.options:
-            products.append({"id": str(option.product_id), "name": option.name})
-            options.append({
-                "id": str(option.id), "productId": str(option.product_id),
-                "price": {"value": float(option.price)}, "status": "AVAILABLE",
-            })
+    if payload.image_path:
+        products[0]["imagePath"] = payload.image_path
+    extra_products, groups, options = _group_parts(payload.groups)
+    products.extend(extra_products)
     item = {
-        "id": str(payload.id), "categoryId": str(payload.category_id), "type": "DEFAULT",
+        "id": str(payload.id), "productId": str(payload.product_id), "categoryId": str(payload.category_id), "type": "DEFAULT",
         "status": payload.status, "price": {"value": float(payload.price)},
         "contextModifiers": [
             {"catalogContext": channel.catalogContext, "price": {"value": float(channel.price)}, "status": channel.status}
@@ -184,3 +201,126 @@ def change_price(item_id: UUID, payload: IFoodCatalogPriceChange, access: Access
 def change_status(item_id: UUID, payload: IFoodCatalogStatusChange, access: Access):
     status = {"statusByCatalog": [{"catalogContext": payload.channel, "status": payload.status}]} if payload.channel else {"status": payload.status}
     return catalog_request(access, "PATCH", "/items/status", {"itemId": str(item_id), **status})
+
+class IFoodCatalogImage(BaseModel):
+    image: str = Field(max_length=7_000_000)
+
+
+class IFoodCatalogProductEdit(BaseModel):
+    name: CatalogName
+    image_path: str | None = Field(default=None, max_length=512)
+
+
+class IFoodCatalogBatchPrice(BaseModel):
+    product_id: UUID
+    price: CatalogPrice
+
+
+class IFoodCatalogBatchStatus(BaseModel):
+    item_id: UUID
+    status: CatalogStatus
+
+
+@router.post("/image")
+def upload_image(payload: IFoodCatalogImage, access: Access):
+    prefix, _, content = payload.image.partition(",")
+    try:
+        image = base64.b64decode(content, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(422, "Envie uma foto JPG ou PNG de até 5 MB.") from None
+    signature = {
+        "data:image/png;base64": b"\x89PNG\r\n\x1a\n",
+        "data:image/jpeg;base64": b"\xff\xd8\xff",
+    }.get(prefix)
+    if not signature or not image.startswith(signature) or len(image) > 5 * 1024 * 1024:
+        raise HTTPException(422, "Envie uma foto JPG ou PNG de até 5 MB.")
+    result = catalog_request(access, "POST", "/image/upload", {"image": payload.image})
+    if not isinstance(result, dict) or not isinstance(result.get("imagePath"), str) or not result["imagePath"]:
+        raise HTTPException(502, "O iFood não retornou o caminho da foto.")
+    return {"image_path": result["imagePath"]}
+
+
+def _complete_item(item_id: UUID, access: Access):
+    flat = item_details(item_id, access)
+    parts = ("item", "products", "optionGroups", "options")
+    if (
+        not isinstance(flat, dict) or not isinstance(flat.get("item"), dict)
+        or flat["item"].get("id") != str(item_id)
+        or any(
+            not isinstance(flat.get(key), list)
+            or any(not isinstance(row, dict) or not row.get("id") for row in flat[key])
+            for key in parts[1:]
+        )
+    ):
+        raise HTTPException(502, "O iFood não retornou o item completo para edição.")
+    return {key: flat[key] for key in parts}
+
+
+@router.put("/items/{item_id}/groups")
+def add_groups(item_id: UUID, payload: Annotated[list[IFoodCatalogGroup], Field(min_length=1, max_length=20)], access: Access):
+    flat = _complete_item(item_id, access)
+    option_products = {option.get("productId") for option in flat["options"]}
+    primary_id = flat["item"].get("productId")
+    candidates = [row for row in flat["products"] if row["id"] == primary_id] if primary_id else [
+        row for row in flat["products"] if row["id"] not in option_products
+    ]
+    primary = candidates[0] if len(candidates) == 1 else None
+    if primary is None:
+        raise HTTPException(502, "O iFood não identificou o produto principal do item.")
+    products, groups, options = _group_parts(payload)
+    incoming = {
+        "products": {row["id"]: row for row in products},
+        "optionGroups": {row["id"]: row for row in groups},
+        "options": {row["id"]: row for row in options},
+    }
+    references = {row["id"]: row for row in primary.get("optionGroups") or []}
+    references.update({str(group.id): {"id": str(group.id), "min": group.minimum, "max": group.maximum} for group in payload})
+    primary["optionGroups"] = list(references.values())
+    for key, new_rows in incoming.items():
+        existing = {row["id"]: row for row in flat[key]}
+        existing.update(new_rows)
+        flat[key] = list(existing.values())
+    return catalog_request(access, "PUT", "/items", flat)
+
+
+@router.put("/items/{item_id}/products/{product_id}")
+def edit_product(item_id: UUID, product_id: UUID, payload: IFoodCatalogProductEdit, access: Access):
+    flat = _complete_item(item_id, access)
+    product = next((entry for entry in flat["products"] if entry.get("id") == str(product_id)), None)
+    if product is None:
+        raise HTTPException(404, "Produto ou complemento não encontrado neste item.")
+    product["name"] = payload.name
+    if payload.image_path:
+        product["imagePath"] = payload.image_path
+    return catalog_request(access, "PUT", "/items", flat)
+
+
+@router.patch("/options/{option_id}/price")
+def edit_option_price(option_id: UUID, payload: IFoodCatalogPriceChange, access: Access):
+    return catalog_request(access, "PATCH", "/options/price", {
+        "optionId": str(option_id), "price": {"value": float(payload.price)},
+    })
+
+
+@router.patch("/options/{option_id}/status")
+def edit_option_status(option_id: UUID, payload: IFoodCatalogStatusChange, access: Access):
+    return catalog_request(access, "PATCH", "/options/status", {"optionId": str(option_id), "status": payload.status})
+
+
+@router.patch("/batches/price")
+def batch_price(payload: Annotated[list[IFoodCatalogBatchPrice], Field(min_length=2, max_length=100)], access: Access):
+    return catalog_request(access, "PATCH", "/items/price", {
+        "prices": [{"productId": str(row.product_id), "price": float(row.price)} for row in payload],
+    })
+
+
+@router.patch("/batches/status")
+def batch_status(payload: Annotated[list[IFoodCatalogBatchStatus], Field(min_length=2, max_length=100)], access: Access):
+    return catalog_request(access, "PATCH", "/items/status", {
+        "items": [{"id": str(row.item_id), "status": row.status} for row in payload],
+    })
+
+
+@router.get("/batches/{batch_id}")
+def batch_result(batch_id: UUID, access: Access):
+    return catalog_request(access, "GET", f"/batch/{batch_id}")
