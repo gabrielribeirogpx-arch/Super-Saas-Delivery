@@ -135,7 +135,17 @@ def save_category(catalog_id: UUID, payload: IFoodCatalogCategory, access: Acces
 
 @router.get("/categories/{category_id}/items")
 def list_items(category_id: UUID, access: Access):
-    return catalog_request(access, "GET", f"/categories/{category_id}/items")
+    payload = catalog_request(access, "GET", f"/categories/{category_id}/items")
+    if payload is None:
+        return []
+    items = payload.get("items", payload.get("data")) if isinstance(payload, dict) else payload
+    if not isinstance(items, list):
+        raise HTTPException(502, "O iFood retornou um formato inesperado ao consultar esta categoria.")
+    for entry in items:
+        item = entry.get("item", entry) if isinstance(entry, dict) else None
+        if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+            raise HTTPException(502, "O iFood retornou um item inválido nesta categoria.")
+    return items
 
 
 @router.get("/items/{item_id}")

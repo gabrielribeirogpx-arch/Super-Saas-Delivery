@@ -142,3 +142,20 @@ def test_catalog_homologation_keeps_item_configuration_and_uses_catalog_patch_ro
             "items": [{"id": row["item_id"], "status": row["status"]} for row in rows],
         })
         assert client.get(root + "/batches/" + batch).json() == {"batchStatus": "COMPLETED"}
+
+
+def test_catalog_category_handles_wrapped_items_empty_and_invalid_responses(monkeypatch):
+    category_id = uuid4()
+    item = {"id": str(uuid4()), "status": "AVAILABLE"}
+    app = FastAPI()
+    app.include_router(admin_ifood_catalog.router)
+    app.dependency_overrides[merchant_access] = lambda: ("token", str(uuid4()))
+    payloads = iter([{"items": []}, {"items": [item]}, {"data": [item]}, [item], None, {"items": [None]}])
+    monkeypatch.setattr(admin_ifood_catalog, "catalog_request", lambda *args: next(payloads))
+    path = f"/integrations/ifood/catalog/categories/{category_id}/items"
+    with TestClient(app) as client:
+        for expected in ([], [item], [item], [item], []):
+            response = client.get(path)
+            assert response.status_code == 200
+            assert response.json() == expected
+        assert client.get(path).status_code == 502
