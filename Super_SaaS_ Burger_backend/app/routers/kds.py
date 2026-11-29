@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
-from sqlalchemy import func
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -134,14 +134,16 @@ def list_kds_orders(
 
     orders = (
         db.query(Order)
-        .join(OrderItem, Order.id == OrderItem.order_id)
         .filter(
             Order.tenant_id == tenant_id,
-            OrderItem.production_area == area,
             func.lower(Order.status).in_(KDS_VISIBLE_STATUSES),
+            select(OrderItem.id).where(
+                OrderItem.order_id == Order.id,
+                OrderItem.tenant_id == Order.tenant_id,
+                OrderItem.production_area == area,
+            ).exists(),
         )
         .order_by(Order.created_at.asc(), Order.id.asc())
-        .distinct()
         .all()
     )
 
