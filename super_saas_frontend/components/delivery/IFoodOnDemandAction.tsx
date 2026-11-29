@@ -1,0 +1,70 @@
+"use client";
+
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Truck } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { ApiError, api } from "@/lib/api";
+
+type Quote = { quote_id: string; expires_at: string; price: number; minimum_seconds: number; maximum_seconds: number };
+type Shipment = { status: string; tracking_url?: string | null };
+
+const money = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const statusLabels: Record<string, string> = {
+  pending: "Aguardando confirmação do iFood. Confira a entrega no Portal do Parceiro antes de solicitar novamente.",
+  requested: "Solicitação recebida pelo iFood",
+  assigned: "Entregador a caminho da loja",
+  at_store: "Entregador na loja",
+  in_route: "Saiu para entrega",
+  delivered: "Entregue pelo iFood",
+  concluded: "Entrega concluída no iFood",
+  cancelled: "Entrega cancelada pelo iFood",
+};
+
+export function IFoodOnDemandAction({
+  orderId, tenantId, hasShipment, refresh,
+}: {
+  orderId: number; tenantId: number; hasShipment: boolean; refresh: () => void;
+}) {
+  const path = `/api/admin/ifood-on-demand/${orderId}`;
+  const quote = useMutation({ mutationFn: () => api.post<Quote>(path + "/quote") });
+  const request = useMutation({
+    mutationFn: (quoteId: string) => api.post<{ status: string }>(path + "/request", { quote_id: quoteId }),
+    onSuccess: refresh,
+  });
+  const active = hasShipment || request.isSuccess;
+  const status = useQuery({
+    queryKey: ["ifood-on-demand", tenantId, orderId], enabled: active,
+    queryFn: () => api.get<{ shipment: Shipment | null }>(path), refetchInterval: 30_000,
+  });
+  const shipment = status.data?.shipment;
+  const nextStatus = shipment?.status ?? request.data?.status;
+  const error = request.error ?? quote.error ?? status.error;
+  return <section className="space-y-2 rounded-xl border border-red-100 bg-red-50/40 p-3 text-sm">
+    <h3 className="flex items-center gap-2 font-semibold text-slate-950"><Truck className="size-4 text-red-600" aria-hidden="true" /> Entrega pelo iFood</h3>
+    {active ? <>
+      <p role="status">{nextStatus ? statusLabels[nextStatus] ?? "Entrega encaminhada ao iFood" : "Consultando entrega…"}</p>
+      {shipment?.tracking_url && <>
+        <Button asChild size="sm" variant="outline">
+          <a href={shipment.tracking_url} target="_blank" rel="noopener noreferrer">Acompanhar no iFood</a>
+        </Button>
+        <p className="text-xs text-slate-600">Compartilhe o link com o cliente para que ele acompanhe a entrega.</p>
+      </>}
+    </> : <>
+      <Button type="button" size="sm" variant="outline" disabled={quote.isPending || request.isPending}
+        onClick={() => { request.reset(); quote.mutate(); }}>
+        {quote.isPending ? "Consultando…" : "Cotar entrega pelo iFood"}
+      </Button>
+      {quote.data && <div className="space-y-2">
+        <p className="font-medium">{money.format(quote.data.price)} · {Math.ceil(quote.data.minimum_seconds / 60)}–{Math.ceil(quote.data.maximum_seconds / 60)} min</p>
+        <Button type="button" size="sm" disabled={request.isPending || quote.isPending} onClick={() => {
+          const estimate = quote.data;
+          if (!estimate) return;
+          if (Date.parse(estimate.expires_at) <= Date.now()) { quote.mutate(); return; }
+          request.mutate(estimate.quote_id);
+        }}>{request.isPending ? "Contratando…" : "Confirmar contratação"}</Button>
+      </div>}
+    </>}
+    {error && <p role="alert" className="text-red-700">{error instanceof ApiError ? error.message : "Não foi possível consultar o iFood."}</p>}
+  </section>;
+}

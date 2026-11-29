@@ -9,6 +9,7 @@ import { ArrowRight, Bike, Clock3, MapPin, Navigation2, Phone, Truck, UserRound 
 import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError } from "@/components/request-error-state";
 
+import { IFoodOnDemandAction } from "@/components/delivery/IFoodOnDemandAction";
 import { DeliveryEtaBadge } from "@/components/delivery/DeliveryEtaBadge";
 import { Button } from "@/components/ui/button";
 import { LoadingExperience } from "@/components/ui/loading-experience";
@@ -37,6 +38,7 @@ interface DeliveryOrder {
   assigned_delivery_user_id?: number | null;
   assigned_delivery_user_name?: string | null;
   tracking_token?: string | null;
+  ifood_on_demand?: boolean;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -280,8 +282,12 @@ export default function AdminDeliveryPage() {
                   </div>
                 )}
 
-                <div className="mt-auto border-t border-slate-100 pt-4">
-                  {isReady && <Button
+                <div className="mt-auto space-y-3 border-t border-slate-100 pt-4">
+                  {currentUser?.role === "owner" && (order.ifood_on_demand || (isReady && !order.assigned_delivery_user_id)) && (
+                    <IFoodOnDemandAction orderId={order.id} tenantId={tenantId} hasShipment={Boolean(order.ifood_on_demand)}
+                      refresh={() => { void ordersQuery.refetch(); }} />
+                  )}
+                  {isReady && !order.ifood_on_demand && <Button
                     className="h-11 w-full justify-center gap-2 bg-red-600 font-semibold text-white hover:bg-red-700"
                     onClick={() => startDeliveryMutation.mutate(order.id)}
                     disabled={startDeliveryMutation.isPending}

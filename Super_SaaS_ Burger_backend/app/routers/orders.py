@@ -130,6 +130,7 @@ def _delivery_orders_to_dict(db: Session, orders: List[Order], tenant_id: int) -
             **_order_to_dict(order),
             "assigned_delivery_user_id": order.assigned_delivery_user_id,
             "assigned_delivery_user_name": driver_names.get(order.assigned_delivery_user_id),
+            "ifood_on_demand": bool(order.ifood_on_demand),
         }
         for order in orders
     ]
@@ -385,6 +386,9 @@ def update_status(
     if not order:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
 
+    if order.ifood_on_demand and new_status != order.status:
+        raise HTTPException(409, "Acompanhe a entrega deste pedido pelo iFood.")
+
     previous_status = order.status
     if order.status == new_status:
         return {"ok": True}
@@ -492,7 +496,12 @@ def start_delivery_order(
     user: AdminUser = Depends(require_admin_user),
 ):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
-    order = _get_order_for_tenant(db=db, order_id=order_id, tenant_id=tenant_id)
+    order = db.query(Order).filter(Order.id == order_id, Order.tenant_id == tenant_id).with_for_update().first()
+    if not order:
+        raise HTTPException(404, "Pedido não encontrado")
+
+    if order.ifood_on_demand:
+        raise HTTPException(409, "A entrega deste pedido foi encaminhada ao iFood.")
 
     current_status = (order.status or "").upper()
     if current_status in DELIVERED_STATUSES:

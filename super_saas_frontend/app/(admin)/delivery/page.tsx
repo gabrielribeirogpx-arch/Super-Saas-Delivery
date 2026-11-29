@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError } from "@/components/request-error-state";
 
+import { IFoodOnDemandAction } from "@/components/delivery/IFoodOnDemandAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -30,6 +31,8 @@ interface DeliveryOrder {
   out_for_delivery_at?: string | null;
   start_delivery_at?: string | null;
   delivery_address?: DeliveryAddress | null;
+  assigned_delivery_user_id?: number | null;
+  ifood_on_demand?: boolean;
 }
 
 const STATUS_LABEL: Record<string, { label: string; variant: "warning" | "secondary" | "success" }> = {
@@ -192,11 +195,15 @@ export default function DeliveryPage() {
                   <p className="text-sm text-slate-700">{formattedAddress}</p>
                 </div>
 
+                {session?.role === "owner" && session.tenant_id && (order.ifood_on_demand || (isReady && !order.assigned_delivery_user_id)) && (
+                  <IFoodOnDemandAction orderId={order.id} tenantId={session.tenant_id} hasShipment={Boolean(order.ifood_on_demand)}
+                    refresh={() => { void ordersQuery.refetch(); }} />
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     onClick={() => startDeliveryMutation.mutate(order.id)}
-                    disabled={!isReady || startDeliveryMutation.isPending}
+                    disabled={!isReady || Boolean(order.ifood_on_demand) || startDeliveryMutation.isPending}
                   >
                     Iniciar entrega
                   </Button>
