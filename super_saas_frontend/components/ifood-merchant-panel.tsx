@@ -2,7 +2,7 @@
 
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Activity, CalendarClock, ChevronDown, CirclePause, Clock3, Plus, RefreshCw, Store } from "lucide-react";
+import { Activity, CalendarClock, ChevronDown, CirclePause, Plus, RefreshCw, Store } from "lucide-react";
 
 import { RequestErrorState } from "@/components/request-error-state";
 import { Button } from "@/components/ui/button";
@@ -97,31 +97,74 @@ function PauseManager({ path }: { path: string }) {
   </section>;
 }
 
+type EditableShift = Omit<Shift, "duration"> & { end: string };
+
+const secondsPerDay = 24 * 60 * 60;
+
+function timeInSeconds(value: string) {
+  const [hours, minutes, seconds = 0] = value.split(":").map(Number);
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+function formatTime(seconds: number) {
+  const time = seconds % secondsPerDay;
+  const parts = [Math.floor(time / 3600), Math.floor(time / 60) % 60, time % 60];
+  return parts.map((part) => String(part).padStart(2, "0")).join(":");
+}
+
 function HoursEditor({ initial, save, pending }: { initial: Shift[]; save: (shifts: Shift[]) => void; pending: boolean }) {
-  const [shifts, setShifts] = useState(initial);
-  function edit(index: number, patch: Partial<Shift>) {
+  const [shifts, setShifts] = useState<EditableShift[]>(() => initial.map(({ dayOfWeek, start, duration }) => ({
+    dayOfWeek, start, end: formatTime(timeInSeconds(start) + duration * 60),
+  })));
+  const [validation, setValidation] = useState("");
+
+  function edit(index: number, patch: Partial<EditableShift>) {
+    setValidation("");
     setShifts((current) => current.map((shift, row) => row === index ? { ...shift, ...patch } : shift));
   }
-  return <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); save(shifts); }}>
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const schedule = shifts.map(({ dayOfWeek, start, end }) => {
+      const startSeconds = timeInSeconds(start);
+      const difference = timeInSeconds(end) - startSeconds;
+      const duration = (difference > 0 ? difference : difference + secondsPerDay) / 60;
+      return { dayOfWeek, start: formatTime(startSeconds), duration };
+    });
+    if (schedule.some(({ duration }) => !Number.isInteger(duration))) {
+      setValidation("Use o mesmo valor de segundos na abertura e no fechamento de cada intervalo.");
+      return;
+    }
+    setValidation("");
+    save(schedule);
+  }
+
+  return <form className="space-y-3" onSubmit={submit}>
     <p className="text-slate-600">Use o horário local da loja. Ao salvar, estes intervalos substituem a programação semanal do iFood.</p>
     {shifts.map((shift, index) => {
-      const [hour, minute] = shift.start.split(":").map(Number);
-      const end = hour * 60 + minute + shift.duration;
-      const endLabel = String(Math.floor(end / 60) % 24).padStart(2, "0") + ":" + String(end % 60).padStart(2, "0");
+      const opening = timeInSeconds(shift.start);
+      const closing = timeInSeconds(shift.end);
+      const withSeconds = Boolean(opening % 60 || closing % 60);
       return <div key={index} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
         <label className="grid gap-1">Dia<select className={field} value={shift.dayOfWeek} onChange={(event) => edit(index, { dayOfWeek: event.target.value })}>
           {days.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
-        <label className="grid gap-1">Abertura<input className={field} required type="time" step={1} value={shift.start}
-          onChange={(event) => edit(index, { start: event.target.value.length === 5 ? event.target.value + ":00" : event.target.value })} /></label>
-        <label className="grid gap-1">Duração em minutos<input className={field} required type="number" min={1} max={1440} value={shift.duration || ""}
-          onChange={(event) => edit(index, { duration: Number(event.target.value) })} /></label>
-        <span className="inline-flex items-center gap-1.5 py-2 tabular-nums text-slate-700"><Clock3 className="size-4" aria-hidden="true" /> Fecha às {endLabel}{end >= 1440 && " (dia seguinte)"}</span>
-        <Button type="button" variant="outline" size="sm" onClick={() => setShifts((current) => current.filter((_, row) => row !== index))}>Remover intervalo</Button>
+        <label className="grid gap-1">Abertura<input className={field} required type="time" step={withSeconds ? 1 : 60}
+          value={withSeconds ? shift.start : shift.start.slice(0, 5)} onChange={(event) => edit(index, { start: event.target.value })} /></label>
+        <label className="grid gap-1">Fechamento<input className={field} required type="time" step={withSeconds ? 1 : 60}
+          value={withSeconds ? shift.end : shift.end.slice(0, 5)} onChange={(event) => edit(index, { end: event.target.value })} /></label>
+        {shift.start && shift.end && closing <= opening && <span className="py-2 text-slate-700">
+          {closing === opening ? "Aberto por 24 horas" : "Fecha no dia seguinte"}
+        </span>}
+        <Button type="button" variant="outline" size="sm" onClick={() => {
+          setValidation("");
+          setShifts((current) => current.filter((_, row) => row !== index));
+        }}>Remover intervalo</Button>
       </div>;
     })}
+    {validation && <p role="alert" className="text-red-700">{validation}</p>}
     <div className="flex flex-wrap gap-2">
-      <Button type="button" variant="outline" onClick={() => setShifts((current) => [...current, { dayOfWeek: "MONDAY", start: "09:00:00", duration: 60 }])}>Adicionar intervalo</Button>
+      <Button type="button" variant="outline" onClick={() => setShifts((current) => [...current, { dayOfWeek: "MONDAY", start: "09:00", end: "10:00" }])}>Adicionar intervalo</Button>
       <Button type="submit" disabled={pending || !shifts.length}>Salvar horários no iFood</Button>
     </div>
   </form>;
