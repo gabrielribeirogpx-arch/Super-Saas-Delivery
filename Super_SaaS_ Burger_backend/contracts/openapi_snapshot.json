@@ -4441,6 +4441,20 @@
         "title": "NativeSignupCodeRequest",
         "type": "object"
       },
+      "OnDemandContractRequest": {
+        "properties": {
+          "quote_id": {
+            "format": "uuid",
+            "title": "Quote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id"
+        ],
+        "title": "OnDemandContractRequest",
+        "type": "object"
+      },
       "OnboardingRequest": {
         "properties": {
           "accept_terms": {

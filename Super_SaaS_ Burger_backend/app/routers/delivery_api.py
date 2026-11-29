@@ -593,6 +593,9 @@ def start_delivery_order(
     if not order:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
 
+    if getattr(order, "ifood_on_demand", None):
+        raise HTTPException(409, "A entrega deste pedido foi encaminhada ao iFood.")
+
     current_status = (order.status or "").upper()
     if current_status in DELIVERED_STATUSES:
         raise HTTPException(status_code=409, detail="Pedido já foi entregue")

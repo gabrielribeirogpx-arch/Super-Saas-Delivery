@@ -694,6 +694,7 @@ def get_driver_state(
             Order.tenant_id == tenant_id,
             func.upper(Order.status).in_(READY_FOR_DELIVERY_STATUSES),
             Order.assigned_delivery_user_id.is_(None),
+            Order.ifood_on_demand.is_(None),
         )
         .order_by(Order.created_at.asc(), Order.id.asc())
         .all()
@@ -764,6 +765,7 @@ def accept_order(
             Order.id == int(order_id),
             Order.tenant_id == tenant_id,
             Order.assigned_delivery_user_id.is_(None),
+            Order.ifood_on_demand.is_(None),
             func.upper(Order.status).in_(READY_FOR_DELIVERY_STATUSES),
         )
         .values(assigned_delivery_user_id=driver_id, status="DRIVER_ASSIGNED")
