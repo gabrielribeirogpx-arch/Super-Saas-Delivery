@@ -93,7 +93,7 @@ def test_catalog_homologation_keeps_item_configuration_and_uses_catalog_patch_ro
             return json.loads(json.dumps(flat))
         if path == "/image/upload":
             return {"imagePath": "merchant/foto.png"}
-        if method == "PATCH" and path.startswith("/items/"):
+        if method == "PATCH" and path in {"/products/price", "/items/status"}:
             return {"batchId": batch}
         if path == f"/batch/{batch}":
             return {"batchStatus": "COMPLETED"}
@@ -133,9 +133,10 @@ def test_catalog_homologation_keeps_item_configuration_and_uses_catalog_patch_ro
         assert client.patch(root + "/batches/price", json=[
             {"product_id": product, "price": "5.00"}, {"product_id": option_product, "price": "6.00"},
         ]).json() == {"batchId": batch}
-        assert calls[-1] == ("PATCH", "/items/price", {"prices": [
-            {"productId": product, "price": 5}, {"productId": option_product, "price": 6},
-        ]})
+        assert calls[-1] == ("PATCH", "/products/price", [
+            {"productId": product, "price": {"value": 5}, "resources": ["ITEM"]},
+            {"productId": option_product, "price": {"value": 6}, "resources": ["ITEM"]},
+        ])
         rows = [{"item_id": item, "status": "UNAVAILABLE"}, {"item_id": str(uuid4()), "status": "AVAILABLE"}]
         assert client.patch(root + "/batches/status", json=rows).json() == {"batchId": batch}
         assert calls[-1] == ("PATCH", "/items/status", {
