@@ -234,7 +234,7 @@ class IFoodCatalogBatchPrice(BaseModel):
 
 
 class IFoodCatalogBatchStatus(BaseModel):
-    item_id: UUID
+    product_id: UUID
     status: CatalogStatus
 
 
@@ -334,9 +334,10 @@ def batch_price(payload: Annotated[list[IFoodCatalogBatchPrice], Field(min_lengt
 
 @router.patch("/batches/status")
 def batch_status(payload: Annotated[list[IFoodCatalogBatchStatus], Field(min_length=2, max_length=100)], access: Access):
-    return catalog_request(access, "PATCH", "/items/status", {
-        "items": [{"id": str(row.item_id), "status": row.status} for row in payload],
-    })
+    return catalog_request(access, "PATCH", "/products/status", [
+        {"productId": str(row.product_id), "status": row.status, "resources": ["ITEM"]}
+        for row in payload
+    ])
 
 
 @router.get("/batches/{batch_id}")

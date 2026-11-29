@@ -328,7 +328,7 @@ function BatchEditor({ listings, scope, refresh }: { listings: Listing[]; scope:
       .filter((item) => selected.includes(item.id))
       .map((item) => kind === "price"
         ? { product_id: item.productId || item.product?.id, price: field(form, item.id) }
-        : { item_id: item.id, status: field(form, item.id) })),
+        : { product_id: item.productId || item.product?.id, status: field(form, item.id) })),
   });
   const id = batch.data?.batchId;
   const progress = useQuery({
@@ -355,7 +355,7 @@ function BatchEditor({ listings, scope, refresh }: { listings: Listing[]; scope:
       <p className="text-slate-600">Selecione pelo menos dois itens da categoria.</p>
       {items.map((item) => <div key={item.id} className="grid gap-2 sm:grid-cols-2">
         <label className="flex min-w-0 items-center gap-2">
-          <input type="checkbox" checked={selected.includes(item.id)} disabled={pending || (kind === "price" && !(item.productId || item.product?.id))}
+          <input type="checkbox" checked={selected.includes(item.id)} disabled={pending || !(item.productId || item.product?.id)}
             onChange={(event) => setSelected(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id))} />
           <span>{item.name || item.product?.name || item.id}</span>
         </label>

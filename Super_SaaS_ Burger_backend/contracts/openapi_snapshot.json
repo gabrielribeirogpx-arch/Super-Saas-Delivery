@@ -2639,9 +2639,9 @@
       },
       "IFoodCatalogBatchStatus": {
         "properties": {
-          "item_id": {
+          "product_id": {
             "format": "uuid",
-            "title": "Item Id",
+            "title": "Product Id",
             "type": "string"
           },
           "status": {
@@ -2654,7 +2654,7 @@
           }
         },
         "required": [
-          "item_id",
+          "product_id",
           "status"
         ],
         "title": "IFoodCatalogBatchStatus",
