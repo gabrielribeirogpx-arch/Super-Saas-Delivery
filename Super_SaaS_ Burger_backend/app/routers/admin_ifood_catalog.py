@@ -87,7 +87,7 @@ class IFoodCatalogStatusChange(BaseModel):
     channel: CatalogChannel | None = None
 
 
-def catalog_request(access: tuple[str, str], method: str, path: str, body: dict | None = None):
+def catalog_request(access: tuple[str, str], method: str, path: str, body: dict | list[dict] | None = None):
     token, merchant = access
     try:
         result = httpx.request(
@@ -326,9 +326,10 @@ def edit_option_status(option_id: UUID, payload: IFoodCatalogStatusChange, acces
 
 @router.patch("/batches/price")
 def batch_price(payload: Annotated[list[IFoodCatalogBatchPrice], Field(min_length=2, max_length=100)], access: Access):
-    return catalog_request(access, "PATCH", "/items/price", {
-        "prices": [{"productId": str(row.product_id), "price": float(row.price)} for row in payload],
-    })
+    return catalog_request(access, "PATCH", "/products/price", [
+        {"productId": str(row.product_id), "price": {"value": float(row.price)}, "resources": ["ITEM"]}
+        for row in payload
+    ])
 
 
 @router.patch("/batches/status")

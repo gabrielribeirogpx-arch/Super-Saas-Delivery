@@ -371,7 +371,9 @@ function BatchEditor({ listings, scope, refresh }: { listings: Listing[]; scope:
     {batch.isSuccess && !id && <p role="status">Alterações enviadas. Consulte os itens para conferir o resultado.</p>}
     {(status === "COMPLETED" || (batch.isSuccess && !id)) && <Button type="button" size="sm" variant="outline"
       onClick={() => void refresh()}>Atualizar itens</Button>}
-    {error && <RequestErrorState error={error} />}
+    {error instanceof ApiError
+      ? <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-red-700">{error.message}</p>
+      : error && <RequestErrorState error={error} />}
   </details>;
 }
 
