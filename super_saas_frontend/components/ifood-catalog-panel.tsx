@@ -379,7 +379,16 @@ function CatalogManager({ scope }: { scope: string }) {
   });
   const category = categories.data?.find(({ id }) => id === selected);
   const itemPath = endpoint + "/categories/" + selected + "/items";
-  const items = useQuery({ queryKey: [itemPath, scope], enabled: Boolean(category), queryFn: () => api.get<Listing[]>(itemPath) });
+  const items = useQuery({
+    queryKey: [itemPath, scope], enabled: Boolean(category),
+    queryFn: async () => {
+      const result = await api.get<Listing[]>(itemPath);
+      if (!Array.isArray(result)) {
+        throw new ApiError("O iFood retornou uma lista de itens inválida.", 502);
+      }
+      return result;
+    },
+  });
   return <div className="space-y-4 border-t border-slate-200 p-4">
     {(catalogs.isPending || (categoryPath && categories.isPending)) && <p role="status">Consultando cardápio do iFood…</p>}
     {catalogs.isError && <RequestErrorState error={catalogs.error} />}
