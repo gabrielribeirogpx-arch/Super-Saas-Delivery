@@ -10,8 +10,10 @@ depends_on = None
 
 
 def upgrade():
-    op.add_column("orders", sa.Column("ifood_on_demand_quote", sa.JSON()))
-    op.add_column("orders", sa.Column("ifood_on_demand", sa.JSON()))
+    existing_columns = {column["name"] for column in sa.inspect(op.get_bind()).get_columns("orders")}
+    for name in ("ifood_on_demand_quote", "ifood_on_demand"):
+        if name not in existing_columns:
+            op.add_column("orders", sa.Column(name, sa.JSON()))
 
 
 def downgrade():
