@@ -773,7 +773,7 @@ export default function KdsPage() {
                 </p>
               </header>
 
-              <div className="flex-1 space-y-3 overflow-y-auto pr-1">
+              <div className="min-w-0 flex-1 space-y-3 overflow-x-hidden overflow-y-auto pr-1">
                 {ordersByColumn[column.key].length === 0 && (
                   <p
                     className={cn(

@@ -42,6 +42,11 @@ const base = process.env.KDS_MOTION_TEST_BASE_URL || "http://127.0.0.1:3181";
     await page.waitForSelector('[data-kds-order-id="1"][data-kds-stage="pending"]');
     await page.click('[data-kds-stage="pending"] button:not([disabled])');
     await page.waitForSelector('[data-kds-order-id="1"].kds-order-card-advancing');
+    const overflow = await page.$eval('[data-kds-order-id="1"].kds-order-card-advancing', (card) => {
+      const style = getComputedStyle(card.parentElement);
+      return [style.overflowX, style.overflowY];
+    });
+    assert.deepEqual(overflow, ["hidden", "auto"]);
     await page.waitForSelector('[data-kds-order-id="1"][data-kds-stage="preparing"]');
     assert.equal(await page.$eval('[data-kds-stage="preparing"]', (card) => getComputedStyle(card).animationName), "kds-card-arrive");
 
