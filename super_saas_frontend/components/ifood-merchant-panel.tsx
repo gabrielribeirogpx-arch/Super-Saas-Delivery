@@ -1,14 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Activity, CalendarClock, ChevronDown, CirclePause, Clock3, Plus, RefreshCw, Store } from "lucide-react";
 
 import { RequestErrorState } from "@/components/request-error-state";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
 const endpoint = "/api/admin/store/integrations/ifood/merchants";
-const field = "min-w-0 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm";
+const field = "w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500";
+const card = "min-w-0 space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5";
+const sections = [
+  { key: "overview", label: "Visão geral", Icon: Store },
+  { key: "pauses", label: "Pausas", Icon: CirclePause },
+  { key: "hours", label: "Horários", Icon: CalendarClock },
+] as const;
 const days = [
   ["MONDAY", "Segunda-feira"], ["TUESDAY", "Terça-feira"], ["WEDNESDAY", "Quarta-feira"],
   ["THURSDAY", "Quinta-feira"], ["FRIDAY", "Sexta-feira"], ["SATURDAY", "Sábado"], ["SUNDAY", "Domingo"],
@@ -16,7 +23,7 @@ const days = [
 const labels: Record<string, string> = {
   id: "Identificador", name: "Nome", corporateName: "Razão social", address: "Endereço",
   street: "Rua", number: "Número", complement: "Complemento", district: "Bairro", city: "Cidade",
-  state: "Estado ou situação", postalCode: "CEP", zipCode: "CEP", country: "País",
+  state: "Estado", postalCode: "CEP", zipCode: "CEP", country: "País",
   operations: "Operações", available: "Disponível", validations: "Validações",
   message: "Mensagem", reopenable: "Pode reabrir", salesChannel: "Canal de vendas",
 };
@@ -32,9 +39,9 @@ function Details({ value }: { value: unknown }) {
     return value.length ? <ul className="space-y-2">{value.map((item, index) => <li key={index}><Details value={item} /></li>)}</ul> : "—";
   }
   if (value && typeof value === "object") {
-    return <dl className="space-y-1">{Object.entries(value).map(([key, item]) => (
+    return <dl className="space-y-2 text-slate-700">{Object.entries(value).map(([key, item]) => (
       <div className="break-words" key={key}>
-        <dt className="inline font-medium">{labels[key] ?? key} </dt>
+        <dt className="inline font-medium text-slate-900">{labels[key] ?? key} </dt>
         <dd className={item && typeof item === "object" ? "ml-3" : "inline"}><Details value={item} /></dd>
       </div>
     ))}</dl>;
@@ -66,20 +73,20 @@ function PauseManager({ path }: { path: string }) {
     });
   }
 
-  return <section className="space-y-3 rounded-lg border p-4">
-    <h4 className="font-semibold">Pausas da loja</h4>
-    <form onSubmit={createPause} className="flex flex-wrap items-end gap-3">
+  return <section className={card}>
+    <h4 className="text-base font-semibold text-slate-950">Pausas no recebimento</h4>
+    <form onSubmit={createPause} className="grid gap-3 rounded-xl bg-slate-50 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] lg:items-end">
       <label className="grid gap-1">Motivo<input className={field} name="description" required maxLength={255} /></label>
       <label className="grid gap-1">Início (hora local)<input className={field} name="start" type="datetime-local" required /></label>
       <label className="grid gap-1">Fim (hora local)<input className={field} name="end" type="datetime-local" required /></label>
-      <Button type="submit" disabled={action.isPending}>Cadastrar pausa</Button>
+      <Button type="submit" disabled={action.isPending}><Plus className="size-4" aria-hidden="true" /> Cadastrar pausa</Button>
     </form>
     {action.isError && <RequestErrorState error={action.error} />}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2 text-slate-800">{notice}</p>}
     {pauses.isPending && <p>Consultando pausas…</p>}
     {pauses.isError && <RequestErrorState error={pauses.error} />}
-    {pauses.data?.length === 0 && <p>Nenhuma pausa ativa ou agendada.</p>}
-    {pauses.data?.map((pause) => <div key={pause.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2">
+    {pauses.data?.length === 0 && <p className="rounded-lg border border-dashed border-slate-200 px-4 py-5 text-slate-600">Nenhuma pausa ativa ou agendada.</p>}
+    {pauses.data?.map((pause) => <div key={pause.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3">
       <div><p className="font-medium">{pause.description}</p>
         <p>{new Date(pause.start).toLocaleString("pt-BR")} – {new Date(pause.end).toLocaleString("pt-BR")}</p>
       </div>
@@ -96,12 +103,12 @@ function HoursEditor({ initial, save, pending }: { initial: Shift[]; save: (shif
     setShifts((current) => current.map((shift, row) => row === index ? { ...shift, ...patch } : shift));
   }
   return <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); save(shifts); }}>
-    <p>Use o horário local da loja. Ao salvar, estes intervalos substituem a programação semanal do iFood.</p>
+    <p className="text-slate-600">Use o horário local da loja. Ao salvar, estes intervalos substituem a programação semanal do iFood.</p>
     {shifts.map((shift, index) => {
       const [hour, minute] = shift.start.split(":").map(Number);
       const end = hour * 60 + minute + shift.duration;
       const endLabel = String(Math.floor(end / 60) % 24).padStart(2, "0") + ":" + String(end % 60).padStart(2, "0");
-      return <div key={index} className="flex flex-wrap items-end gap-3 border-t pt-3">
+      return <div key={index} className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
         <label className="grid gap-1">Dia<select className={field} value={shift.dayOfWeek} onChange={(event) => edit(index, { dayOfWeek: event.target.value })}>
           {days.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
@@ -109,7 +116,7 @@ function HoursEditor({ initial, save, pending }: { initial: Shift[]; save: (shif
           onChange={(event) => edit(index, { start: event.target.value.length === 5 ? event.target.value + ":00" : event.target.value })} /></label>
         <label className="grid gap-1">Duração em minutos<input className={field} required type="number" min={1} max={1440} value={shift.duration || ""}
           onChange={(event) => edit(index, { duration: Number(event.target.value) })} /></label>
-        <span className="py-2">Fecha às {endLabel}{end >= 1440 && " (dia seguinte)"}</span>
+        <span className="inline-flex items-center gap-1.5 py-2 tabular-nums text-slate-700"><Clock3 className="size-4" aria-hidden="true" /> Fecha às {endLabel}{end >= 1440 && " (dia seguinte)"}</span>
         <Button type="button" variant="outline" size="sm" onClick={() => setShifts((current) => current.filter((_, row) => row !== index))}>Remover intervalo</Button>
       </div>;
     })}
@@ -139,9 +146,9 @@ function OpeningHours({ path }: { path: string }) {
       setNotice(result.isSuccess ? "Horários salvos e consultados no iFood." : "Horários salvos. A consulta ao iFood falhou.");
     },
   });
-  return <section className="space-y-3 rounded-lg border p-4">
+  return <section className={card}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h4 className="font-semibold">Horário de funcionamento</h4>
+      <h4 className="text-base font-semibold text-slate-950">Horário de funcionamento</h4>
       {query.isError && <Button variant="outline" size="sm" onClick={() => void query.refetch()}>Consultar horários</Button>}
     </div>
     {query.isPending && <p>Consultando horários…</p>}
@@ -149,57 +156,80 @@ function OpeningHours({ path }: { path: string }) {
     {query.data && <HoursEditor key={JSON.stringify(query.data)} initial={query.data} pending={save.isPending}
       save={(shifts) => { setNotice(""); save.mutate(shifts); }} />}
     {save.isError && <RequestErrorState error={save.error} />}
-    {notice && <p role="status">{notice}</p>}
+    {notice && <p role="status" className="rounded-lg bg-slate-100 px-3 py-2 text-slate-800">{notice}</p>}
   </section>;
 }
 
 function MerchantStore({ path }: { path: string }) {
+  const [section, setSection] = useState<(typeof sections)[number]["key"]>("overview");
   const details = useQuery({ queryKey: [path], queryFn: () => api.get<unknown>(path) });
   const statusPath = path + "/status";
   const status = useQuery({ queryKey: [statusPath], queryFn: () => api.get<unknown>(statusPath), staleTime: 30_000 });
-  return <div className="space-y-3">
-    <div className="grid gap-3 lg:grid-cols-2">
-      <section className="space-y-2 rounded-lg border p-4">
-        <h4 className="font-semibold">Detalhes da loja</h4>
-        {details.isPending && <p>Consultando detalhes…</p>}
-        {details.isError && <RequestErrorState error={details.error} />}
-        {details.isSuccess && <Details value={details.data} />}
-      </section>
-      <section className="space-y-2 rounded-lg border p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="font-semibold">Disponibilidade</h4>
-          <Button variant="outline" size="sm" disabled={status.isFetching} onClick={() => void status.refetch()}>Consultar disponibilidade</Button>
-        </div>
-        {status.isPending && <p>Consultando disponibilidade…</p>}
-        {status.isError && <RequestErrorState error={status.error} />}
-        {status.isSuccess && <Details value={status.data} />}
-      </section>
+  return <div className="space-y-4">
+    <nav aria-label="Operação da loja iFood" className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+      {sections.map(({ key, label, Icon }) => <button type="button" key={key} aria-pressed={section === key}
+        onClick={() => setSection(key)}
+        className={`flex min-h-10 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg px-1 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:text-sm ${section === key ? "bg-white text-red-700 shadow-sm" : "text-slate-600 hover:bg-white/70 hover:text-slate-950"}`}>
+        <Icon className="size-4" aria-hidden="true" />{label}
+      </button>)}
+    </nav>
+    <div hidden={section !== "overview"}>
+      <div className="grid gap-3 lg:grid-cols-2">
+        <section className={card}>
+          <h4 className="text-base font-semibold text-slate-950">Detalhes da loja</h4>
+          {details.isPending && <p>Consultando detalhes…</p>}
+          {details.isError && <RequestErrorState error={details.error} />}
+          {details.isSuccess && <Details value={details.data} />}
+        </section>
+        <section className={card}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="flex items-center gap-2 text-base font-semibold text-slate-950"><Activity className="size-4 text-red-600" aria-hidden="true" /> Disponibilidade</h4>
+            <Button variant="outline" size="sm" disabled={status.isFetching} onClick={() => void status.refetch()}><RefreshCw className="size-4" aria-hidden="true" /> Consultar</Button>
+          </div>
+          {status.isPending && <p>Consultando disponibilidade…</p>}
+          {status.isError && <RequestErrorState error={status.error} />}
+          {status.isSuccess && <Details value={status.data} />}
+        </section>
+      </div>
     </div>
-    <PauseManager path={path} />
-    <OpeningHours path={path} />
+    <div hidden={section !== "pauses"}><PauseManager path={path} /></div>
+    <div hidden={section !== "hours"}><OpeningHours path={path} /></div>
   </div>;
 }
 
 export function IFoodMerchantPanel({ tenantId, merchantId }: { tenantId: number; merchantId: string }) {
+  const panelId = useId();
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
   const stores = useQuery({ queryKey: ["ifood-merchants", tenantId, merchantId], enabled: open, queryFn: () => api.get<Merchant[]>(endpoint) });
-  const store = stores.data?.find((item) => item.id === selected);
-  return <section className="space-y-3 border-t pt-4 text-sm">
-    <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Gerenciar lojas iFood</Button>
-    {open && <>
-      {stores.isPending && <p>Consultando lojas vinculadas…</p>}
-      {stores.isError && <div className="space-y-2"><RequestErrorState error={stores.error} />
-        <Button variant="outline" size="sm" onClick={() => void stores.refetch()}>Consultar novamente</Button></div>}
-      {stores.data?.length === 0 && <p>O iFood não retornou nenhuma loja vinculada a este restaurante.</p>}
-      {!!stores.data?.length && <label className="grid max-w-lg gap-1">
-        Loja vinculada
-        <select className={field} value={selected} onChange={(event) => setSelected(event.target.value)}>
-          <option value="">Selecione uma loja</option>
-          {stores.data.map((item) => <option key={item.id} value={item.id}>{item.name || item.corporateName || item.id}</option>)}
-        </select>
-      </label>}
-      {store && <MerchantStore key={store.id} path={endpoint + "/" + store.id} />}
-    </>}
+  const store = stores.data?.find((item) => item.id === selected) ?? (stores.data?.length === 1 ? stores.data[0] : undefined);
+  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 text-sm">
+    <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
+      className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-red-50/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-500 sm:p-5">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-100 text-red-700">
+        <Store className="size-5" aria-hidden="true" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-base font-semibold text-slate-950">Gerenciar lojas iFood</span>
+        <span className="block text-slate-600">Disponibilidade, pausas e horários</span>
+      </span>
+      <ChevronDown className={`size-5 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
+    </button>
+    <div id={panelId} hidden={!open}>
+      {open && <div className="space-y-4 border-t border-slate-200 p-3 sm:p-5">
+        {stores.isPending && <p role="status">Consultando lojas vinculadas…</p>}
+        {stores.isError && <div className="space-y-2"><RequestErrorState error={stores.error} />
+          <Button variant="outline" size="sm" onClick={() => void stores.refetch()}>Consultar novamente</Button></div>}
+        {stores.data?.length === 0 && <p>O iFood não retornou nenhuma loja vinculada a este restaurante.</p>}
+        {!!stores.data?.length && <label className="grid max-w-lg gap-1.5 font-medium text-slate-700">
+          Loja vinculada
+          <select className={field} value={store?.id ?? ""} onChange={(event) => setSelected(event.target.value)}>
+            {!store && <option value="" disabled>Selecione uma loja</option>}
+            {stores.data.map((item) => <option key={item.id} value={item.id}>{item.name || item.corporateName || item.id}</option>)}
+          </select>
+        </label>}
+        {store && <MerchantStore key={store.id} path={endpoint + "/" + store.id} />}
+      </div>}
+    </div>
   </section>;
 }
