@@ -115,15 +115,15 @@ def list_catalogs(access: Access):
     return catalog_request(access, "GET", "/catalogs")
 
 
-@router.get("/categories")
-def list_categories(access: Access):
-    return catalog_request(access, "GET", "/categories")
+@router.get("/catalogs/{catalog_id}/categories")
+def list_categories(catalog_id: UUID, access: Access):
+    return catalog_request(access, "GET", f"/catalogs/{catalog_id}/categories")
 
 
-@router.post("/categories")
-def save_category(payload: IFoodCatalogCategory, access: Access):
+@router.post("/catalogs/{catalog_id}/categories")
+def save_category(catalog_id: UUID, payload: IFoodCatalogCategory, access: Access):
     return catalog_request(
-        access, "POST", "/categories",
+        access, "POST", f"/catalogs/{catalog_id}/categories",
         {**payload.model_dump(mode="json", exclude_none=True), "template": "DEFAULT"},
     )
 

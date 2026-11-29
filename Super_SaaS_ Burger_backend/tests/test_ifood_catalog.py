@@ -13,6 +13,8 @@ from app.routers import admin_ifood_catalog, admin_store
 
 def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_updates(monkeypatch):
     merchant, category, item, product, group, option, option_product = [str(uuid4()) for _ in range(7)]
+    catalog = str(uuid4())
+    categories_path = f"/catalogs/{catalog}/categories"
     requests = []
 
     def upstream(request):
@@ -36,11 +38,12 @@ def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_u
     base = "/api/admin/store/integrations/ifood/catalog"
     with httpx.Client(transport=httpx.MockTransport(upstream)) as remote, TestClient(app) as client:
         monkeypatch.setattr(admin_ifood_catalog.httpx, "request", remote.request)
-        for path in ("/catalogs", "/categories", f"/categories/{category}/items", f"/items/{item}"):
+        for path in ("/catalogs", categories_path, f"/categories/{category}/items", f"/items/{item}"):
             assert client.get(base + path).status_code == 200
-        assert client.post(base + "/categories", json={"name": "Lanches"}).status_code == 200
-        assert requests[-1] == ("POST", "/categories", {"name": "Lanches", "status": "AVAILABLE", "template": "DEFAULT"})
-        assert client.post(base + "/categories", json={"id": category, "name": "Hambúrgueres"}).status_code == 200
+        assert requests[1] == ("GET", categories_path, None)
+        assert client.post(base + categories_path, json={"name": "Lanches"}).status_code == 200
+        assert requests[-1] == ("POST", categories_path, {"name": "Lanches", "status": "AVAILABLE", "template": "DEFAULT"})
+        assert client.post(base + categories_path, json={"id": category, "name": "Hambúrgueres"}).status_code == 200
         assert requests[-1][2]["id"] == category
 
         payload = {
