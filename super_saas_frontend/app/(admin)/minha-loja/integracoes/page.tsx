@@ -8,6 +8,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RequestErrorState } from "@/components/request-error-state";
+import { IFoodMerchantPanel } from "@/components/ifood-merchant-panel";
 import { Card, CardContent } from "@/components/ui/card";
 import { LoadingExperience } from "@/components/ui/loading-experience";
 import { useSession } from "@/hooks/use-session";
@@ -224,6 +225,10 @@ export default function IntegrationsPage() {
               {session?.role === "owner" && integration.data?.production_available && (
                 <ConnectIFood key={`${session.tenant_id}-${integration.data.merchant_id ?? ""}`}
                   integration={integration.data} refresh={() => { void integration.refetch(); }} />
+              )}
+              {session?.role === "owner" && integration.data?.merchant_id && (
+                <IFoodMerchantPanel key={`${session.tenant_id}-${integration.data.merchant_id}`}
+                  tenantId={session.tenant_id} merchantId={integration.data.merchant_id} />
               )}
               <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
                 {(integration.data?.merchant_id || event) && (
