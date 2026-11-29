@@ -2810,6 +2810,33 @@
         "title": "IngredientRead",
         "type": "object"
       },
+      "Interruption": {
+        "properties": {
+          "description": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "description",
+          "start",
+          "end"
+        ],
+        "title": "Interruption",
+        "type": "object"
+      },
       "InventoryItemCreate": {
         "properties": {
           "active": {
@@ -4257,6 +4284,23 @@
           "admin_email"
         ],
         "title": "OnboardingResponse",
+        "type": "object"
+      },
+      "OpeningHours": {
+        "properties": {
+          "shifts": {
+            "items": {
+              "$ref": "#/components/schemas/Shift"
+            },
+            "minItems": 1,
+            "title": "Shifts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "shifts"
+        ],
+        "title": "OpeningHours",
         "type": "object"
       },
       "OptimizationJob": {
@@ -5775,6 +5819,41 @@
           "coordinates"
         ],
         "title": "RoutePayload",
+        "type": "object"
+      },
+      "Shift": {
+        "properties": {
+          "dayOfWeek": {
+            "enum": [
+              "MONDAY",
+              "TUESDAY",
+              "WEDNESDAY",
+              "THURSDAY",
+              "FRIDAY",
+              "SATURDAY",
+              "SUNDAY"
+            ],
+            "title": "Dayofweek",
+            "type": "string"
+          },
+          "duration": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 1440.0,
+            "title": "Duration",
+            "type": "integer"
+          },
+          "start": {
+            "pattern": "^(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dayOfWeek",
+          "start",
+          "duration"
+        ],
+        "title": "Shift",
         "type": "object"
       },
       "StatusUpdate": {
