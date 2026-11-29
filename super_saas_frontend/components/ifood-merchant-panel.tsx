@@ -1,7 +1,7 @@
 "use client";
 
-import { useId, useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CalendarClock, ChevronDown, CirclePause, Plus, RefreshCw, Store } from "lucide-react";
 
 import { RequestErrorState } from "@/components/request-error-state";
@@ -51,14 +51,32 @@ function Details({ value }: { value: unknown }) {
 
 function PauseManager({ path }: { path: string }) {
   const url = path + "/interruptions";
-  const pauses = useQuery({ queryKey: [url], queryFn: () => api.get<Interruption[]>(url) });
+  const queryClient = useQueryClient();
+  const queryKey = [url];
+  const removedPauses = useRef(new Set<string>());
+  const pauses = useQuery({
+    queryKey,
+    queryFn: async () => {
+      const interruptions = await api.get<Interruption[]>(url);
+      return interruptions.filter((pause) => !removedPauses.current.has(pause.id));
+    },
+  });
   const [notice, setNotice] = useState("");
   const action = useMutation({
     mutationFn: (data: { description: string; start: string; end: string } | string) =>
       typeof data === "string" ? api.delete(url + "/" + encodeURIComponent(data)) : api.post(url, data),
     onSuccess: async (_, data) => {
-      await pauses.refetch();
-      setNotice(typeof data === "string" ? "Pausa removida no iFood." : "Pausa cadastrada no iFood.");
+      if (typeof data === "string") {
+        removedPauses.current.add(data);
+        await queryClient.cancelQueries({ queryKey, exact: true });
+        queryClient.setQueryData<Interruption[]>(queryKey, (current) =>
+          current?.filter((pause) => pause.id !== data),
+        );
+        setNotice("Pausa removida no iFood.");
+      } else {
+        setNotice("Pausa cadastrada no iFood.");
+      }
+      await queryClient.invalidateQueries({ queryKey, exact: true });
     },
   });
 
