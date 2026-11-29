@@ -36,10 +36,10 @@ function Availability({ name, value = "AVAILABLE" }: { name: string; value?: str
   </select>;
 }
 
-function CategoryForm({ category, refresh }: { category?: Category; refresh: () => Promise<unknown> }) {
+function CategoryForm({ path, category, refresh }: { path: string; category?: Category; refresh: () => Promise<unknown> }) {
   const [notice, setNotice] = useState("");
   const save = useMutation({
-    mutationFn: (form: FormData) => api.post(endpoint + "/categories", {
+    mutationFn: (form: FormData) => api.post(path, {
       id: category?.id, name: field(form, "name"), status: field(form, "status"),
     }),
     onSuccess: async () => { await refresh(); setNotice("Categoria salva no iFood."); },
@@ -179,26 +179,37 @@ function CatalogItem({ listing, scope, refresh }: { listing: Listing; scope: str
 function CatalogManager({ scope }: { scope: string }) {
   const [selected, setSelected] = useState("");
   const catalogPath = endpoint + "/catalogs";
-  const categoryPath = endpoint + "/categories";
+  const [catalogSelection, selectCatalog] = useState("");
   const catalogs = useQuery({ queryKey: [catalogPath, scope], queryFn: () => api.get<Catalog[]>(catalogPath) });
-  const categories = useQuery({ queryKey: [categoryPath, scope], queryFn: () => api.get<Category[]>(categoryPath) });
+  const catalogId = catalogs.data?.find((catalog) => catalog.catalogId === catalogSelection)?.catalogId
+    ?? catalogs.data?.find((catalog) => catalog.context?.includes("DEFAULT"))?.catalogId
+    ?? catalogs.data?.[0]?.catalogId;
+  const categoryPath = catalogId ? catalogPath + "/" + encodeURIComponent(catalogId) + "/categories" : "";
+  const categories = useQuery({
+    queryKey: [categoryPath, scope], enabled: Boolean(categoryPath), queryFn: () => api.get<Category[]>(categoryPath),
+  });
   const category = categories.data?.find(({ id }) => id === selected);
-  const itemPath = categoryPath + "/" + selected + "/items";
+  const itemPath = endpoint + "/categories/" + selected + "/items";
   const items = useQuery({ queryKey: [itemPath, scope], enabled: Boolean(category), queryFn: () => api.get<Listing[]>(itemPath) });
   return <div className="space-y-4 border-t border-slate-200 p-4">
-    {(catalogs.isPending || categories.isPending) && <p role="status">Consultando cardápio do iFood…</p>}
+    {(catalogs.isPending || (categoryPath && categories.isPending)) && <p role="status">Consultando cardápio do iFood…</p>}
     {catalogs.isError && <RequestErrorState error={catalogs.error} />}
     {categories.isError && <RequestErrorState error={categories.error} />}
     {catalogs.isSuccess && <div className={surface}>
       <h4 className="font-semibold">Catálogos da loja</h4>
       {!catalogs.data.length && <p>Nenhum catálogo disponível no iFood.</p>}
-      {catalogs.data.map((catalog) => <p key={catalog.catalogId} className="break-words">
-        {(catalog.context ?? []).map((context) => channels.find(([key]) => key === context)?.[1] ?? context).join(", ") || "Catálogo"} · {catalog.status === "AVAILABLE" ? "Disponível" : catalog.status}
-        <span className="ml-2 text-xs text-slate-500">{catalog.catalogId}</span>
-      </p>)}
+      {catalogId && <label className="grid max-w-lg gap-1">Catálogo<select className={input} value={catalogId} onChange={(event) => {
+        selectCatalog(event.target.value);
+        setSelected("");
+      }}>
+        {catalogs.data.map((catalog) => <option key={catalog.catalogId} value={catalog.catalogId}>
+          {(catalog.context ?? []).map((context) => channels.find(([key]) => key === context)?.[1] ?? context).join(", ") || catalog.catalogId}
+          {" · "}{catalog.status === "AVAILABLE" ? "Disponível" : catalog.status}
+        </option>)}
+      </select></label>}
     </div>}
     {categories.isSuccess && <>
-      <CategoryForm refresh={() => categories.refetch()} />
+      <CategoryForm key={catalogId} path={categoryPath} refresh={() => categories.refetch()} />
       <label className="grid max-w-lg gap-1">Categoria<select className={input} value={selected} onChange={(event) => setSelected(event.target.value)}>
         <option value="">Selecione uma categoria</option>
         {categories.data.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
@@ -206,7 +217,7 @@ function CatalogManager({ scope }: { scope: string }) {
     </>}
     {category && <>
       {(!category.template || category.template === "DEFAULT") && <>
-        <CategoryForm key={"category-" + category.id} category={category} refresh={() => categories.refetch()} />
+        <CategoryForm key={"category-" + category.id} path={categoryPath} category={category} refresh={() => categories.refetch()} />
         <NewItem key={"item-" + category.id} category={category} refresh={() => items.refetch()} />
       </>}
       <h4 className="font-semibold">Itens da categoria</h4>
