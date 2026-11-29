@@ -9,6 +9,7 @@ from app.core.database import get_db
 from app.deps import require_admin_user
 from app.models.admin_user import AdminUser
 from app.routers import admin_ifood_catalog, admin_store
+from app.routers.admin_ifood_merchant import merchant_access
 
 
 def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_updates(monkeypatch):
@@ -74,3 +75,70 @@ def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_u
         assert requests[-1] == ("PATCH", "/items/status", {"itemId": item, "status": "UNAVAILABLE"})
         app.dependency_overrides[require_admin_user] = lambda: AdminUser(id=2, tenant_id=1, role="operator")
         assert client.get(base + "/catalogs").status_code == 403
+
+
+def test_catalog_homologation_keeps_item_configuration_and_uses_catalog_patch_routes(monkeypatch):
+    item, product, option, option_product, group, batch = (str(uuid4()) for _ in range(6))
+    calls = []
+    flat = {
+        "item": {"id": item, "productId": product, "price": {"value": 12}, "status": "AVAILABLE"},
+        "products": [{"id": product, "name": "Item", "imagePath": "previous.jpg"}],
+        "optionGroups": [],
+        "options": [],
+    }
+
+    def request(access, method, path, body=None):
+        calls.append((method, path, body))
+        if method == "GET" and path.endswith("/flat"):
+            return json.loads(json.dumps(flat))
+        if path == "/image/upload":
+            return {"imagePath": "merchant/foto.png"}
+        if method == "PATCH" and path.startswith("/items/"):
+            return {"batchId": batch}
+        if path == f"/batch/{batch}":
+            return {"batchStatus": "COMPLETED"}
+        return None
+
+    monkeypatch.setattr(admin_ifood_catalog, "catalog_request", request)
+    app = FastAPI()
+    app.include_router(admin_ifood_catalog.router)
+    app.dependency_overrides[merchant_access] = lambda: ("test-token", str(uuid4()))
+    root = "/integrations/ifood/catalog"
+    with TestClient(app) as client:
+        assert client.post(root + "/image", json={"image": "data:image/png;base64,invalid"}).status_code == 422
+        assert client.post(root + "/image", json={"image": "data:image/png;base64,iVBORw0KGgo="}).json() == {
+            "image_path": "merchant/foto.png",
+        }
+        assert client.put(root + f"/items/{item}/products/{product}", json={"name": "Novo nome"}).status_code == 200
+        body = calls[-1][2]
+        assert body["item"] == flat["item"]
+        assert body["products"] == [{"id": product, "name": "Novo nome", "imagePath": "previous.jpg"}]
+        assert client.put(root + f"/items/{item}/groups", json=[{
+            "id": group, "name": "Bebida", "minimum": 0, "maximum": 1,
+            "options": [{
+                "id": option, "product_id": option_product, "name": "Suco", "price": "2.50",
+                "image_path": "merchant/foto.png", "status": "AVAILABLE",
+            }],
+        }]).status_code == 200
+        body = calls[-1][2]
+        assert body["item"] == flat["item"]
+        assert body["products"][0]["optionGroups"][0]["id"] == group
+        assert body["products"][1]["imagePath"] == "merchant/foto.png"
+        assert body["options"][0]["productId"] == option_product
+
+        assert client.patch(root + f"/options/{option}/price", json={"price": "3.20"}).status_code == 200
+        assert calls[-1] == ("PATCH", "/options/price", {"optionId": option, "price": {"value": 3.2}})
+        assert client.patch(root + f"/options/{option}/status", json={"status": "UNAVAILABLE"}).status_code == 200
+        assert calls[-1] == ("PATCH", "/options/status", {"optionId": option, "status": "UNAVAILABLE"})
+        assert client.patch(root + "/batches/price", json=[
+            {"product_id": product, "price": "5.00"}, {"product_id": option_product, "price": "6.00"},
+        ]).json() == {"batchId": batch}
+        assert calls[-1] == ("PATCH", "/items/price", {"prices": [
+            {"productId": product, "price": 5}, {"productId": option_product, "price": 6},
+        ]})
+        rows = [{"item_id": item, "status": "UNAVAILABLE"}, {"item_id": str(uuid4()), "status": "AVAILABLE"}]
+        assert client.patch(root + "/batches/status", json=rows).json() == {"batchId": batch}
+        assert calls[-1] == ("PATCH", "/items/status", {
+            "items": [{"id": row["item_id"], "status": row["status"]} for row in rows],
+        })
+        assert client.get(root + "/batches/" + batch).json() == {"batchStatus": "COMPLETED"}

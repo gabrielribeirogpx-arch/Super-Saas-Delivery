@@ -2609,6 +2609,57 @@
         "title": "IFoodCancellationRequest",
         "type": "object"
       },
+      "IFoodCatalogBatchPrice": {
+        "properties": {
+          "price": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,8}|(?=[\\d.]{1,11}0*$)\\d{0,8}\\.\\d{0,2}0*$)",
+                "type": "string"
+              }
+            ],
+            "title": "Price"
+          },
+          "product_id": {
+            "format": "uuid",
+            "title": "Product Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "product_id",
+          "price"
+        ],
+        "title": "IFoodCatalogBatchPrice",
+        "type": "object"
+      },
+      "IFoodCatalogBatchStatus": {
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "AVAILABLE",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "status"
+        ],
+        "title": "IFoodCatalogBatchStatus",
+        "type": "object"
+      },
       "IFoodCatalogCategory": {
         "properties": {
           "id": {
@@ -2729,6 +2780,20 @@
         "title": "IFoodCatalogGroup",
         "type": "object"
       },
+      "IFoodCatalogImage": {
+        "properties": {
+          "image": {
+            "maxLength": 7000000,
+            "title": "Image",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image"
+        ],
+        "title": "IFoodCatalogImage",
+        "type": "object"
+      },
       "IFoodCatalogItem": {
         "properties": {
           "category_id": {
@@ -2762,6 +2827,18 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "image_path": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Path"
           },
           "name": {
             "maxLength": 120,
@@ -2814,6 +2891,18 @@
             "title": "Id",
             "type": "string"
           },
+          "image_path": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Path"
+          },
           "name": {
             "maxLength": 120,
             "minLength": 1,
@@ -2836,6 +2925,15 @@
           "product_id": {
             "format": "uuid",
             "title": "Product Id",
+            "type": "string"
+          },
+          "status": {
+            "default": "AVAILABLE",
+            "enum": [
+              "AVAILABLE",
+              "UNAVAILABLE"
+            ],
+            "title": "Status",
             "type": "string"
           }
         },
@@ -2884,6 +2982,33 @@
           "price"
         ],
         "title": "IFoodCatalogPriceChange",
+        "type": "object"
+      },
+      "IFoodCatalogProductEdit": {
+        "properties": {
+          "image_path": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Path"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "IFoodCatalogProductEdit",
         "type": "object"
       },
       "IFoodCatalogStatusChange": {
