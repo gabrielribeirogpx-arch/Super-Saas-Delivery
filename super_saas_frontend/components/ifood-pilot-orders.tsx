@@ -61,6 +61,8 @@ export interface IFoodOrder {
   can_dispatch?: boolean;
   cancellation_status?: "pending" | "rejected" | null;
   can_cancel?: boolean;
+  can_request_shipping?: boolean;
+  shipping_status?: "pending" | "accepted" | "assigned" | "failed" | null;
 }
 
 export function IFoodItems({ items }: { items: IFoodItem[] }) {
@@ -107,6 +109,59 @@ function IFoodConfirmButton({ confirm, canConfirm }: ReturnType<typeof useIFoodC
       )}
     </>
   );
+}
+
+type ShippingQuote = {
+  quote_id: string;
+  expires_at: string;
+  price: number;
+  minimum_seconds: number;
+  maximum_seconds: number;
+};
+
+const shippingPrice = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+function IFoodShippingAction({ order, refresh }: { order: IFoodOrder; refresh: () => void }) {
+  const path = `${endpoint}/${order.order_id}/shipping`;
+  const quote = useMutation({ mutationFn: () => api.get<ShippingQuote>(path + "/quote") });
+  const request = useMutation({
+    mutationFn: (quoteId: string) => api.post(path + "/request", { quote_id: quoteId }),
+    onSuccess: refresh,
+  });
+  const messages = {
+    pending: "Solicitação de entrega em processamento no iFood.",
+    accepted: "O iFood aceitou a entrega. Aguardando a atribuição do entregador.",
+    assigned: "Entregador do iFood atribuído. Acompanhe em Entregas.",
+    failed: "O iFood não conseguiu alocar um entregador. Você pode consultar outra cotação.",
+  };
+  if (!order.can_request_shipping && !order.shipping_status && !request.isSuccess) return null;
+  const status = order.shipping_status ?? (request.isSuccess ? "pending" : null);
+  const estimate = quote.data;
+  const expiry = estimate ? Date.parse(estimate.expires_at) : NaN;
+  const validQuote = Number.isFinite(expiry) && expiry > Date.now();
+  return <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
+    <p className="font-medium">Solicitar entrega pelo iFood</p>
+    {status && <p role="status">{messages[status]}</p>}
+    {order.can_request_shipping && (!request.isSuccess || status === "failed") && <>
+      <Button type="button" size="sm" variant="outline" disabled={quote.isPending || request.isPending}
+        onClick={() => { request.reset(); quote.mutate(); }}>
+        {quote.isPending ? "Consultando…" : "Consultar preço e prazo"}
+      </Button>
+      {estimate && <div className="space-y-2">
+        <p>{shippingPrice.format(estimate.price)} · {Math.ceil(estimate.minimum_seconds / 60)}–{Math.ceil(estimate.maximum_seconds / 60)} min</p>
+        {!validQuote && <p>Consulte uma nova cotação para solicitar a entrega.</p>}
+        <Button type="button" size="sm" disabled={!validQuote || quote.isPending || request.isPending}
+          onClick={() => {
+            if (Date.now() >= expiry) { quote.reset(); return; }
+            request.mutate(estimate.quote_id);
+          }}>
+          {request.isPending ? "Solicitando…" : "Confirmar contratação"}
+        </Button>
+      </div>}
+      {quote.isError && <RequestErrorState error={quote.error} />}
+      {request.isError && <RequestErrorState error={request.error} />}
+    </>}
+  </div>;
 }
 
 function IFoodDispatchAction({ order, refresh }: { order: IFoodOrder; refresh: () => void }) {
@@ -302,6 +357,7 @@ function IFoodOrderRow({ order, refresh }: { order: IFoodOrder; refresh: () => v
               {order.observations && <p className="whitespace-pre-wrap break-words text-slate-600">{order.observations}</p>}
               <IFoodConfirmButton {...confirmation} />
               <IFoodDispatchAction order={order} refresh={refresh} />
+              <IFoodShippingAction order={order} refresh={refresh} />
               {order.can_cancel && (cancellationOpen ? (
                 <IFoodCancellationForm orderId={order.order_id} refresh={refresh} close={() => setCancellationOpen(false)} />
               ) : (

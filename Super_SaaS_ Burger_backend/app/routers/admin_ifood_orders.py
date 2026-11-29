@@ -12,10 +12,13 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.deps import require_role
 from app.models.admin_user import AdminUser
+from app.models.ifood_driver_delivery import IFoodDriverDelivery
 from app.models.ifood_event import IFoodEvent
 from app.models.ifood_order import IFoodOrder
 from app.services.ifood_connections import production_access
+from app.services.ifood_events import IFOOD_API
 from app.services.ifood_orders import CONFIRMATION_WINDOW, ORDERS_URL, latest_order_state, pilot_credentials, utc
+from app.services.ifood_shipping import shipping_active, shipping_event
 from app.services.ifood_tracking import fetch_ifood_tracking
 
 logger = logging.getLogger(__name__)
@@ -88,7 +91,7 @@ def _partner_deliveries(tenant_id: int, merchant_id: str):
         IFoodOrder.tenant_id == tenant_id,
         IFoodOrder.merchant_id == str(merchant_id),
         IFoodOrder.details["order_type"].as_string() == "DELIVERY",
-        IFoodOrder.details["delivered_by"].as_string() == "IFOOD",
+        (IFoodOrder.details["delivered_by"].as_string() == "IFOOD") | shipping_active(),
     )
 
 
@@ -160,19 +163,19 @@ def list_pilot_orders(
         return {"enabled": False, "orders": []}
     token, merchant, pilot = access
 
-    query = select(IFoodOrder, latest_order_state(), _latest_cancellation_failure()).where(IFoodOrder.tenant_id == user.tenant_id)
+    query = select(IFoodOrder, latest_order_state(), _latest_cancellation_failure(), shipping_event(), shipping_active()).where(IFoodOrder.tenant_id == user.tenant_id)
     if not pilot:
         query = query.where(IFoodOrder.merchant_id == merchant)
     rows = db.execute(query.order_by(IFoodOrder.created_at.desc()).limit(20)).all()
     now = datetime.now(timezone.utc)
     orders = []
-    for order, state, cancellation_failure in rows:
+    for order, state, cancellation_failure, shipping_update, shipping_in_progress in rows:
         state = state or "PLACED"
         deadline = utc(order.created_at) + CONFIRMATION_WINDOW
         pending = state == "PLACED" and order.confirmation_requested_at is not None
         ready_pending = state in READY_SOURCE_STATES and order.ready_requested_at is not None
         cancellation = _cancellation_status(order, state, cancellation_failure)
-        dispatchable = state == "READY_TO_PICKUP" and _has_merchant_delivery(order)
+        dispatchable = state == "READY_TO_PICKUP" and _has_merchant_delivery(order) and not shipping_in_progress
         dispatch_pending = dispatchable and order.dispatch_requested_at is not None
         orders.append({
             **order.details,
@@ -183,6 +186,14 @@ def list_pilot_orders(
             "ready_pending": ready_pending,
             "cancellation_status": cancellation,
             "dispatch_pending": dispatch_pending,
+            "shipping_status": (
+                {"ASSIGN_DRIVER": "assigned", "REQUEST_DRIVER_SUCCESS": "accepted"}.get(shipping_update, "pending")
+                if shipping_in_progress else "failed" if shipping_update == "REQUEST_DRIVER_FAILED" else None
+            ),
+            "can_request_shipping": (
+                user.role == "owner" and bool(token) and merchant == order.merchant_id
+                and dispatchable and not order.dispatch_requested_at and cancellation != "pending"
+            ),
             "can_dispatch": (
                 bool(token) and merchant == order.merchant_id and dispatchable
                 and not dispatch_pending and cancellation != "pending"
@@ -284,6 +295,8 @@ def mark_pilot_order_ready(
 
 
 def send_ifood_dispatch(db: Session, order: IFoodOrder, state: str, token: str) -> bool:
+    if db.scalar(select(shipping_active()).select_from(IFoodOrder).where(IFoodOrder.order_id == order.order_id)):
+        raise HTTPException(409, "Este pedido está com a logística do iFood.")
     if not _has_merchant_delivery(order):
         raise HTTPException(409, "O despacho pelo painel está disponível para entrega própria.")
     if state in {"DISPATCHED", "DELIVERED", "CONCLUDED"}:
@@ -418,3 +431,92 @@ def request_order_cancellation(
     order.cancellation_requested_at = requested_at
     db.commit()
     return {"cancellation_status": "pending"}
+
+
+shipping_owner = require_role(["owner"])
+
+
+class IFoodShippingRequest(BaseModel):
+    quote_id: UUID
+
+
+def _check_shipping_eligibility(db: Session, order: IFoodOrder, state: str):
+    if not _has_merchant_delivery(order) or state != "READY_TO_PICKUP" or order.dispatch_requested_at:
+        raise HTTPException(409, "A cotação está disponível para pedidos iFood prontos com entrega própria.")
+    active, assigned, failure = db.execute(select(
+        shipping_active(), _driver_assigned(), _latest_cancellation_failure(),
+    ).select_from(IFoodOrder).where(IFoodOrder.order_id == order.order_id)).one()
+    if active or assigned:
+        raise HTTPException(409, "Este pedido já tem uma solicitação ou um entregador do iFood.")
+    if _cancellation_status(order, state, failure) == "pending":
+        raise HTTPException(409, "O pedido está aguardando o retorno do cancelamento.")
+    if db.scalar(select(IFoodDriverDelivery.id).where(
+        IFoodDriverDelivery.order_id == order.order_id,
+        IFoodDriverDelivery.assigned_driver_id.is_not(None),
+    )) is not None:
+        raise HTTPException(409, "Já existe um entregador do restaurante atribuído a este pedido.")
+
+
+def _shipping_rejection(status: int):
+    if status in {401, 403}:
+        return HTTPException(409, "Confira a autorização do aplicativo e a contratação do Shipping para a loja.")
+    if status in {400, 404, 409, 422}:
+        return HTTPException(409, "O iFood não disponibilizou a entrega. Confira o pedido e consulte uma nova cotação.")
+    if status == 429:
+        return HTTPException(429, "O iFood limitou as consultas. Aguarde e tente novamente.")
+    return HTTPException(502, "O serviço de entregas do iFood está indisponível.")
+
+
+@router.get("/{order_id}/shipping/quote")
+def shipping_quote(
+    order_id: UUID, response: Response,
+    user: AdminUser = Depends(shipping_owner), db: Session = Depends(get_db),
+):
+    response.headers["Cache-Control"] = "no-store"
+    order, state, token = _get_pilot_order(order_id, user, db, lock=False)
+    _check_shipping_eligibility(db, order, state)
+    db.rollback()
+    try:
+        result = httpx.get(
+            f"{IFOOD_API}/shipping/v1.0/orders/{order_id}/deliveryAvailabilities",
+            headers={"Authorization": f"Bearer {token}"}, timeout=8,
+        )
+        result.raise_for_status()
+        quote = result.json()
+        return {
+            "quote_id": str(UUID(quote["id"])),
+            "expires_at": quote["expirationAt"],
+            "price": float(quote["quote"]["netValue"]),
+            "minimum_seconds": int(quote["deliveryTime"]["min"]),
+            "maximum_seconds": int(quote["deliveryTime"]["max"]),
+        }
+    except httpx.HTTPStatusError as exc:
+        raise _shipping_rejection(exc.response.status_code) from None
+    except (httpx.RequestError, ValueError, KeyError, TypeError, AttributeError):
+        raise HTTPException(502, "Não foi possível obter a cotação do iFood.") from None
+
+
+@router.post("/{order_id}/shipping/request", status_code=202)
+def request_shipping(
+    order_id: UUID, payload: IFoodShippingRequest,
+    user: AdminUser = Depends(shipping_owner), db: Session = Depends(get_db),
+):
+    order, state, token = _get_pilot_order(order_id, user, db)
+    _check_shipping_eligibility(db, order, state)
+    requested_at = datetime.now(timezone.utc)
+    try:
+        result = httpx.post(
+            f"{IFOOD_API}/shipping/v1.0/orders/{order_id}/requestDriver",
+            headers={"Authorization": f"Bearer {token}"}, timeout=8,
+            json={"quoteId": str(payload.quote_id)},
+        )
+    except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+        raise HTTPException(502, "Não foi possível conectar ao serviço de entregas do iFood.") from None
+    except httpx.RequestError:
+        result = None
+    if result is not None and result.status_code != 202 and result.status_code < 500:
+        raise _shipping_rejection(result.status_code)
+    # A timeout after sending or a server error can still mean the request was received.
+    order.shipping_requested_at = requested_at
+    db.commit()
+    return {"shipping_status": "pending"}

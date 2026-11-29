@@ -3056,6 +3056,20 @@
         "title": "IFoodIntegrationStatus",
         "type": "object"
       },
+      "IFoodShippingRequest": {
+        "properties": {
+          "quote_id": {
+            "format": "uuid",
+            "title": "Quote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id"
+        ],
+        "title": "IFoodShippingRequest",
+        "type": "object"
+      },
       "IngredientCreate": {
         "properties": {
           "inventory_item_id": {
