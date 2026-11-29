@@ -10,6 +10,7 @@ from app.models.ifood_driver_delivery import IFoodDriverDelivery
 from app.models.ifood_order import IFoodOrder
 from app.routers.admin_ifood_orders import _order_access, send_ifood_dispatch
 from app.services.ifood_orders import latest_order_state
+from app.services.ifood_shipping import shipping_active
 
 AVAILABLE = "READY_FOR_DELIVERY"
 ASSIGNED = "DRIVER_ASSIGNED"
@@ -21,7 +22,7 @@ CLOSED_ORDER_STATES = {"CANCELLED", "CONCLUDED", "DELIVERED"}
 def _query(tenant_id: int, merchant_id: str):
     return select(IFoodDriverDelivery, IFoodOrder, latest_order_state().label("state")).join(
         IFoodOrder, IFoodOrder.order_id == IFoodDriverDelivery.order_id,
-    ).where(IFoodOrder.tenant_id == tenant_id, IFoodOrder.merchant_id == merchant_id)
+    ).where(IFoodOrder.tenant_id == tenant_id, IFoodOrder.merchant_id == merchant_id, ~shipping_active())
 
 
 def _workflow(delivery: IFoodDriverDelivery, order: IFoodOrder, state: str | None) -> str | None:
