@@ -1,0 +1,73 @@
+import json
+from uuid import uuid4
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.core.database import get_db
+from app.deps import require_admin_user
+from app.models.admin_user import AdminUser
+from app.routers import admin_ifood_catalog, admin_store
+
+
+def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_updates(monkeypatch):
+    merchant, category, item, product, group, option, option_product = [str(uuid4()) for _ in range(7)]
+    requests = []
+
+    def upstream(request):
+        assert request.headers["Authorization"] == "Bearer test-token"
+        prefix = f"/catalog/v2.0/merchants/{merchant}"
+        assert request.url.path.startswith(prefix)
+        path = request.url.path.removeprefix(prefix)
+        requests.append((request.method, path, json.loads(request.content) if request.content else None))
+        if request.method == "GET":
+            return httpx.Response(200, json={} if path.endswith("/flat") else [])
+        return httpx.Response(204)
+
+    monkeypatch.setenv("IFOOD_PILOT_ENABLED", "true")
+    monkeypatch.setenv("IFOOD_PILOT_TENANT_ID", "1")
+    monkeypatch.setenv("IFOOD_PILOT_MERCHANT_ID", merchant)
+    monkeypatch.setenv("IFOOD_PILOT_ACCESS_TOKEN", "test-token")
+    app = FastAPI()
+    app.include_router(admin_store.router)
+    app.dependency_overrides[get_db] = lambda: None
+    app.dependency_overrides[require_admin_user] = lambda: AdminUser(id=1, tenant_id=1, role="owner")
+    base = "/api/admin/store/integrations/ifood/catalog"
+    with httpx.Client(transport=httpx.MockTransport(upstream)) as remote, TestClient(app) as client:
+        monkeypatch.setattr(admin_ifood_catalog.httpx, "request", remote.request)
+        for path in ("/catalogs", "/categories", f"/categories/{category}/items", f"/items/{item}"):
+            assert client.get(base + path).status_code == 200
+        assert client.post(base + "/categories", json={"name": "Lanches"}).status_code == 200
+        assert requests[-1] == ("POST", "/categories", {"name": "Lanches", "status": "AVAILABLE", "template": "DEFAULT"})
+        assert client.post(base + "/categories", json={"id": category, "name": "Hambúrgueres"}).status_code == 200
+        assert requests[-1][2]["id"] == category
+
+        payload = {
+            "id": item, "product_id": product, "category_id": category, "name": "X-Burger",
+            "description": "Pão e queijo", "price": "25.50", "status": "AVAILABLE",
+            "groups": [{
+                "id": group, "name": "Bebidas", "minimum": 0, "maximum": 1,
+                "options": [{"id": option, "product_id": option_product, "name": "Suco", "price": "3.50"}],
+            }],
+            "channels": [{"catalogContext": "INDOOR", "price": "22.00", "status": "AVAILABLE"}],
+        }
+        assert client.put(base + "/items", json=payload).status_code == 200
+        method, path, body = requests[-1]
+        assert (method, path) == ("PUT", "/items")
+        assert body["item"]["price"] == {"value": 25.5}
+        assert body["item"]["contextModifiers"][0]["catalogContext"] == "INDOOR"
+        assert body["products"][0]["optionGroups"] == [{"id": group, "min": 0, "max": 1}]
+        assert body["optionGroups"][0]["optionIds"] == [option]
+        assert body["options"][0]["productId"] == option_product
+        payload["groups"][0]["maximum"] = 2
+        assert client.put(base + "/items", json=payload).status_code == 422
+        assert len(requests) == 7
+        assert client.patch(base + f"/items/{item}/price", json={"price": "30.00", "channel": "WHITELABEL"}).status_code == 200
+        assert requests[-1] == ("PATCH", "/items/price", {
+            "itemId": item, "priceByCatalog": [{"catalogContext": "WHITELABEL", "value": 30}],
+        })
+        assert client.patch(base + f"/items/{item}/status", json={"status": "UNAVAILABLE"}).status_code == 200
+        assert requests[-1] == ("PATCH", "/items/status", {"itemId": item, "status": "UNAVAILABLE"})
+        app.dependency_overrides[require_admin_user] = lambda: AdminUser(id=2, tenant_id=1, role="operator")
+        assert client.get(base + "/catalogs").status_code == 403
