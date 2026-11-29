@@ -302,6 +302,16 @@ function CatalogItem({ listing, scope, refresh }: { listing: Listing; scope: str
         <Button size="sm" variant="outline" disabled={save.isPending}>{kind === "price" ? "Atualizar preço" : "Atualizar disponibilidade"}</Button>
       </form>)}
     </div>
+    <div className="space-y-2 border-t border-slate-200 pt-3">
+      {(flat?.item?.status ?? item.status) === "AVAILABLE" && <Button type="button" size="sm" variant="outline"
+        disabled={save.isPending} onClick={() => {
+          setNotice("");
+          const form = new FormData();
+          form.set("status", "UNAVAILABLE");
+          save.mutate({ form, kind: "status" });
+        }}>Pausar item no iFood</Button>}
+      <p className="text-xs text-slate-600">Para excluir este item definitivamente, use o Cardápio no Portal do Parceiro.</p>
+    </div>
     {save.isError && <RequestErrorState error={save.error} />}
     {notice && <p role="status">{notice}</p>}
   </details>;
@@ -389,6 +399,15 @@ function CatalogManager({ scope }: { scope: string }) {
       return result;
     },
   });
+  const [deletionNotice, setDeletionNotice] = useState("");
+  const removeCategory = useMutation({
+    mutationFn: (categoryId: string) => api.delete(endpoint + "/categories/" + categoryId),
+    onSuccess: async (_, categoryId) => {
+      setSelected((current) => current === categoryId ? "" : current);
+      setDeletionNotice("Categoria excluída do iFood.");
+      await categories.refetch();
+    },
+  });
   return <div className="space-y-4 border-t border-slate-200 p-4">
     {(catalogs.isPending || (categoryPath && categories.isPending)) && <p role="status">Consultando cardápio do iFood…</p>}
     {catalogs.isError && <RequestErrorState error={catalogs.error} />}
@@ -413,6 +432,10 @@ function CatalogManager({ scope }: { scope: string }) {
         {categories.data.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
       </select></label>
     </>}
+    {deletionNotice && <p role="status">{deletionNotice}</p>}
+    {removeCategory.error && <p role="alert" className="text-red-700">
+      {removeCategory.error instanceof ApiError ? removeCategory.error.message : "Não foi possível excluir a categoria."}
+    </p>}
     {category && <>
       {(!category.template || category.template === "DEFAULT") && <>
         <CategoryForm key={"category-" + category.id} path={categoryPath} category={category} refresh={() => categories.refetch()} />
@@ -421,7 +444,15 @@ function CatalogManager({ scope }: { scope: string }) {
       <h4 className="font-semibold">Itens da categoria</h4>
       {items.isPending && <p role="status">Consultando itens…</p>}
       {items.isError && <RequestErrorState error={items.error} />}
-      {items.data?.length === 0 && <p>Nenhum item nesta categoria.</p>}
+      {items.isSuccess && items.data.length === 0 && <div className="flex flex-wrap items-center gap-3">
+        <p>Nenhum item nesta categoria.</p>
+        <Button type="button" size="sm" variant="outline" className="text-red-700" disabled={removeCategory.isPending}
+          onClick={() => {
+            if (!window.confirm(`Excluir a categoria “${category.name}” do iFood?`)) return;
+            setDeletionNotice("");
+            removeCategory.mutate(category.id);
+          }}>Excluir categoria</Button>
+      </div>}
       {items.data && items.data.length > 1 && <BatchEditor key={selected} listings={items.data} scope={scope} refresh={() => items.refetch()} />}
       {items.data?.map((listing) => <CatalogItem key={"item" in listing ? listing.item.id : listing.id} listing={listing} scope={scope} refresh={() => items.refetch()} />)}
     </>}
