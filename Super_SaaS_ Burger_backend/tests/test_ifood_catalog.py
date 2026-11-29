@@ -159,3 +159,27 @@ def test_catalog_category_handles_wrapped_items_empty_and_invalid_responses(monk
             assert response.status_code == 200
             assert response.json() == expected
         assert client.get(path).status_code == 502
+
+
+def test_catalog_deletes_only_empty_categories(monkeypatch):
+    category, item = str(uuid4()), str(uuid4())
+    calls = []
+    items = [{"id": item}]
+
+    def upstream(access, method, path):
+        calls.append((method, path))
+        if method == "GET":
+            return {"items": items}
+        return None
+
+    monkeypatch.setattr(admin_ifood_catalog, "catalog_request", upstream)
+    app = FastAPI()
+    app.include_router(admin_ifood_catalog.router)
+    app.dependency_overrides[merchant_access] = lambda: ("token", str(uuid4()))
+    path = f"/integrations/ifood/catalog/categories/{category}"
+    with TestClient(app) as client:
+        assert client.delete(path).status_code == 409
+        assert calls == [("GET", f"/categories/{category}/items")]
+        items.clear()
+        assert client.delete(path).status_code == 204
+        assert calls[-1] == ("DELETE", f"/categories/{category}")

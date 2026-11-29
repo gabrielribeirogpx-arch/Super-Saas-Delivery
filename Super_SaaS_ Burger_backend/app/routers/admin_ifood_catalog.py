@@ -148,6 +148,13 @@ def list_items(category_id: UUID, access: Access):
     return items
 
 
+@router.delete("/categories/{category_id}", status_code=204)
+def delete_category(category_id: UUID, access: Access):
+    if list_items(category_id, access):
+        raise HTTPException(409, "Exclua ou mova os itens no Portal do Parceiro antes de excluir a categoria.")
+    catalog_request(access, "DELETE", f"/categories/{category_id}")
+
+
 @router.get("/items/{item_id}")
 def item_details(item_id: UUID, access: Access):
     return catalog_request(access, "GET", f"/items/{item_id}/flat")
