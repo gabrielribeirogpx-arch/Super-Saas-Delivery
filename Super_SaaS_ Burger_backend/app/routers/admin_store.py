@@ -27,6 +27,7 @@ from app.models.ifood_event import IFoodEvent
 from app.models.tenant import Tenant
 from app.routers.admin_ifood_orders import _order_access
 from app.routers.admin_ifood_catalog import router as ifood_catalog_router
+from app.routers.admin_ifood_review import router as ifood_review_router
 from app.routers.admin_ifood_merchant import router as ifood_merchant_router
 from app.services.ifood_connections import OAUTH_URL, exchange_tokens, production_access, production_oauth, seal, unseal
 from app.services.ifood_events import IFOOD_API
@@ -35,6 +36,7 @@ from app.services.ifood_orders import pilot_credentials
 router = APIRouter(prefix="/api/admin/store", tags=["admin-store"])
 router.include_router(ifood_merchant_router)
 router.include_router(ifood_catalog_router)
+router.include_router(ifood_review_router)
 
 
 class AdminStoreStatusPatch(BaseModel):

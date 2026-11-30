@@ -3181,6 +3181,21 @@
         "title": "IFoodIntegrationStatus",
         "type": "object"
       },
+      "IFoodReviewAnswer": {
+        "properties": {
+          "text": {
+            "maxLength": 300,
+            "minLength": 10,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "IFoodReviewAnswer",
+        "type": "object"
+      },
       "IFoodShippingRequest": {
         "properties": {
           "quote_id": {
