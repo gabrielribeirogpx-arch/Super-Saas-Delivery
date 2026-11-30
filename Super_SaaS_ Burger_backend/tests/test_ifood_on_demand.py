@@ -127,3 +127,30 @@ def test_native_order_contract_binds_quote_and_exposes_partner_tracking(tmp_path
         application.dependency_overrides[require_admin_user] = lambda: AdminUser(id=2, tenant_id=2, role="owner")
         assert client.get(path).status_code == 404
     engine.dispose()
+
+
+def test_quote_rejection_preserves_code_and_request_reference():
+    request_id = str(uuid4())
+    response = httpx.Response(
+        400,
+        headers={"x-ifood-request-id": request_id},
+        json={"error": {"code": "ServiceAreaMismatch", "message": "internal upstream details"}},
+    )
+
+    error = admin_ifood_on_demand._quote_rejection(response)
+
+    assert error.status_code == 409
+    assert "fora da área de entrega" in error.detail
+    assert "ServiceAreaMismatch" in error.detail
+    assert request_id in error.detail
+    assert "internal upstream details" not in error.detail
+
+
+def test_quote_rejection_handles_non_json_upstream():
+    response = httpx.Response(401, headers={"x-request-id": "invalid"}, text="unauthorized")
+
+    error = admin_ifood_on_demand._quote_rejection(response)
+
+    assert error.status_code == 409
+    assert "autorização" in error.detail
+    assert "invalid" not in error.detail
