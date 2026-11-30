@@ -2,7 +2,6 @@ from datetime import datetime, timezone
 from math import isfinite
 import re
 from typing import Literal
-from urllib.parse import urlparse
 from uuid import UUID, NAMESPACE_URL, uuid5
 
 import httpx
@@ -18,24 +17,10 @@ from app.models.ifood_event import IFoodEvent
 from app.models.order import Order
 from app.routers.admin_ifood_orders import _order_access, _shipping_rejection
 from app.services.ifood_events import IFOOD_API
+from app.services.ifood_shipping import DELIVERY_EVENTS, latest_on_demand_event, shipping_tracking_url
 
 router = APIRouter(prefix="/api/admin/ifood-on-demand", tags=["admin-ifood-on-demand"])
 owner = require_role(["owner"])
-DELIVERY_EVENTS = {
-    "ASSIGN_DRIVER": "assigned",
-    "GOING_TO_ORIGIN": "assigned",
-    "ARRIVED_AT_ORIGIN": "at_store",
-    "COLLECTED": "in_route",
-    "DISPATCHED": "in_route",
-    "GOING_TO_DESTINATION": "in_route",
-    "ARRIVED_AT_DESTINATION": "in_route",
-    "DELIVERED": "delivered",
-    "CONCLUDED": "concluded",
-    "CANCELLATION_REQUESTED": "cancellation_pending",
-    "CANCELLATION_REQUEST_FAILED": "cancellation_failed",
-    "CANCELLED": "cancelled",
-    "DELIVERY_CANCELLATION_REQUEST_ACCEPTED": "cancelled",
-}
 
 
 ADDRESS_EVENTS = {
@@ -218,14 +203,6 @@ def on_demand_quote(
     return quote
 
 
-def _tracking_url(raw):
-    if isinstance(raw, str):
-        parsed = urlparse(raw)
-        if parsed.scheme == "https" and parsed.netloc == "meupedido.ifood.com.br":
-            return raw
-    return None
-
-
 @router.post("/{order_id}/request", status_code=202)
 def on_demand_request(
     order_id: int, payload: OnDemandContractRequest, user: AdminUser = Depends(owner), db: Session = Depends(get_db),
@@ -255,7 +232,7 @@ def on_demand_request(
             raw = result.json()
             order.ifood_on_demand = {
                 **order.ifood_on_demand, "status": "requested", "id": str(UUID(raw["id"])),
-                "tracking_url": _tracking_url(raw.get("trackingUrl")),
+                "tracking_url": shipping_tracking_url(raw.get("trackingUrl")),
                 "pickup_code": raw.get("pickupCode") or (raw.get("delivery") or {}).get("pickupCode"),
             }
         elif 400 <= result.status_code < 500 and result.status_code != 409:
@@ -272,20 +249,8 @@ def on_demand_request(
     return {"status": order.ifood_on_demand["status"]}
 
 
-def _latest_event(db: Session, order: Order, codes):
-    shipment = order.ifood_on_demand
-    if not shipment.get("id"):
-        return None
-    return db.scalar(select(IFoodEvent).where(
-        IFoodEvent.tenant_id == order.tenant_id,
-        IFoodEvent.merchant_id == shipment["merchant"],
-        IFoodEvent.order_id == shipment["id"],
-        IFoodEvent.code.in_(codes),
-    ).order_by(IFoodEvent.occurred_at.desc(), IFoodEvent.event_id.desc()).limit(1))
-
-
 def _shipment_status(db: Session, order: Order):
-    event = _latest_event(db, order, DELIVERY_EVENTS)
+    event = latest_on_demand_event(db, order, DELIVERY_EVENTS)
     if event and DELIVERY_EVENTS[event.code] in TERMINAL_STATUSES:
         return DELIVERY_EVENTS[event.code]
     shipment = order.ifood_on_demand
@@ -302,7 +267,7 @@ def _shipment_status(db: Session, order: Order):
 
 
 def _pending_change(db: Session, order: Order):
-    event = _latest_event(db, order, ADDRESS_EVENTS)
+    event = latest_on_demand_event(db, order, ADDRESS_EVENTS)
     if (
         event and event.code == "DELIVERY_ADDRESS_CHANGE_REQUESTED"
         and event.event_id != order.ifood_on_demand.get("address_decision_event")

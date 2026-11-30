@@ -17,6 +17,7 @@ export function OrderSummary({ order, onBack }: { order: CachedTrackingOrder; on
   const [status, setStatus] = useState(normalizeTrackingStatus(order.status || "pending"));
   const [unavailable, setUnavailable] = useState(false);
   const [expired, setExpired] = useState(false);
+  const [partnerTracking, setPartnerTracking] = useState<{ url: string | null } | null>(null);
 
   useEffect(() => {
     let stopped = false;
@@ -26,6 +27,7 @@ export function OrderSummary({ order, onBack }: { order: CachedTrackingOrder; on
     setStatus(normalizeTrackingStatus(order.status || "pending"));
     setUnavailable(false);
     setExpired(false);
+    setPartnerTracking(null);
     const refresh = async () => {
       let completed = false;
       try {
@@ -45,6 +47,9 @@ export function OrderSummary({ order, onBack }: { order: CachedTrackingOrder; on
         if (stopped) return;
         const nextStatus = normalizeTrackingStatus(raw);
         setStatus(nextStatus);
+        setPartnerTracking(snapshot.delivery_tracking_provider === "ifood"
+          ? { url: typeof snapshot.delivery_tracking_url === "string" ? snapshot.delivery_tracking_url : null }
+          : null);
         setDetails((current) => ({
           ...current,
           orderNumber: snapshot.order_number ?? current.orderNumber,
@@ -68,7 +73,7 @@ export function OrderSummary({ order, onBack }: { order: CachedTrackingOrder; on
   }, [order.token, order.tenant]);
 
   const step = resolveTrackingStep(status);
-  const showMapLink = !expired && status === "delivering" && Boolean(order.token);
+  const showMapLink = !expired && status === "delivering" && Boolean(partnerTracking ? partnerTracking.url : order.token);
   const trackingHref = `/pedido/${encodeURIComponent(order.token)}${order.tenant ? `?tenant=${encodeURIComponent(order.tenant)}` : ""}`;
   return (
     <div className={styles.summary}>
@@ -97,7 +102,9 @@ export function OrderSummary({ order, onBack }: { order: CachedTrackingOrder; on
           })}
         </div>
       </>}
-      {showMapLink && <Link className={styles.mapButton} href={trackingHref}>Acompanhar entregador no mapa</Link>}
+      {showMapLink && (partnerTracking?.url
+        ? <a className={styles.mapButton} href={partnerTracking.url} target="_blank" rel="noopener noreferrer">Acompanhar entrega no iFood</a>
+        : <Link className={styles.mapButton} href={trackingHref}>Acompanhar entregador no mapa</Link>)}
       <Button className={`${styles.backButton} ${showMapLink ? styles.secondaryButton : ""}`} onClick={onBack}>Voltar ao cardápio</Button>
     </div>
   );

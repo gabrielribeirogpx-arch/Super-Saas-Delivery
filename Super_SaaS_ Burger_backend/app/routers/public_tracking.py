@@ -27,6 +27,7 @@ from app.services.directions_service import (
     get_route_data,
     get_route_metrics_with_fallback,
 )
+from app.services.ifood_shipping import DELIVERY_EVENTS, latest_on_demand_event, shipping_tracking_url
 from app.services.public_tracking import (
     default_tracking_expires_at,
     is_tracking_token_active,
@@ -490,6 +491,21 @@ def _build_public_order_payload(db: Session, order: Order) -> dict:
         .first()
     )
     raw_status, normalized_status, status_step, status_label = _resolve_tracking_metadata(order)
+    shipment = getattr(order, "ifood_on_demand", None)
+    tracking_url = None
+    if shipment:
+        # A pending cancellation is not a delivery milestone.
+        codes = DELIVERY_EVENTS.keys() - {"CANCELLATION_REQUESTED", "CANCELLATION_REQUEST_FAILED"}
+        event = latest_on_demand_event(db, order, codes)
+        if event and normalized_status not in {"delivered", "canceled"}:
+            progress = DELIVERY_EVENTS[event.code]
+            if progress == "in_route":
+                raw_status, normalized_status = "OUT_FOR_DELIVERY", "delivering"
+                tracking_url = shipping_tracking_url(shipment.get("tracking_url"))
+            elif progress in {"delivered", "concluded"}:
+                raw_status, normalized_status = "DELIVERED", "delivered"
+            status_step = STATUS_STEP[normalized_status]
+            status_label = STATUS_LABEL[normalized_status]
     estimated_minutes = _resolve_estimated_minutes(order)
     live_progress = _load_live_progress_snapshot(db, order)
     order_total_cents = getattr(order, "total_cents", None)
@@ -509,6 +525,7 @@ def _build_public_order_payload(db: Session, order: Order) -> dict:
         "status_label": status_label,
         "status_step": status_step,
         "order_type": _resolve_order_type_label(order),
+        **({"delivery_tracking_provider": "ifood", "delivery_tracking_url": tracking_url} if shipment else {}),
         "items": [{"name": str(item.name or ""), "quantity": int(item.quantity or 0)} for item in items],
         "total": float(order_total_cents or 0),
         "total_cents": int(order_total_cents or 0),
