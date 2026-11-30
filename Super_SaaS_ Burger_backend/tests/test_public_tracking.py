@@ -256,7 +256,14 @@ def test_build_public_tracking_snapshot_reads_delivery_name_from_admin_users():
 
 
 
-def test_build_public_order_payload_uses_public_settings_and_fallbacks():
+@pytest.mark.parametrize(("event_code", "expected_status", "show_link"), [
+    (None, "pending", False),
+    ("ASSIGN_DRIVER", "ready", False),
+    ("COLLECTED", "delivering", True),
+    ("DELIVERED", "delivered", False),
+    ("CANCELLED", "ready", False),
+])
+def test_build_public_order_payload_uses_public_settings_and_fallbacks(event_code, expected_status, show_link):
     from app.models.order_item import OrderItem
     from app.models.tenant import Tenant
     from app.models.tenant_public_settings import TenantPublicSettings
@@ -307,7 +314,20 @@ def test_build_public_order_payload_uses_public_settings_and_fallbacks():
         def query(self, model):
             return _Query(model)
 
-    payload = _build_public_order_payload(_Db(), order)
+    class _ShippingDb(_Db):
+        def scalar(self, _statement):
+            return SimpleNamespace(code=event_code)
+
+    link = "https://meupedido.ifood.com.br/test"
+    if event_code:
+        order.status = "PRONTO"
+        order.ifood_on_demand = {"id": "external-order", "merchant": "test-store", "tracking_url": link}
+
+    payload = _build_public_order_payload(_ShippingDb(), order)
+
+    assert payload["status"] == expected_status
+    assert payload.get("delivery_tracking_url") == (link if show_link else None)
+    assert payload.get("delivery_tracking_provider") == ("ifood" if event_code else None)
 
     assert payload["order_number"] == 44
     assert "order_id" not in payload
