@@ -145,6 +145,46 @@ def _contract_payload(order: Order, quote_id: str):
     }
 
 
+QUOTE_ERROR_MESSAGES = {
+    "DeliveryDistanceTooHigh": "O destino está longe demais da loja para a entrega do iFood.",
+    "ServiceAreaMismatch": "O endereço está fora da área de entrega do iFood para esta loja.",
+    "OriginNotFound": "O iFood não localizou a loja na área de atendimento da logística.",
+    "OffOpeningHours": "A logística do iFood está fora do horário de atendimento.",
+    "BadRequestMerchant": "A loja está temporariamente indisponível para entregas pelo iFood.",
+    "HighDemand": "O iFood está com alta demanda. Tente cotar novamente em alguns minutos.",
+    "UnavailableFleet": "O iFood está sem entregadores disponíveis para esta cotação.",
+}
+
+
+def _quote_rejection(response: httpx.Response) -> HTTPException:
+    error = _shipping_rejection(response.status_code)
+    details = {}
+    if response.status_code == 400:
+        try:
+            body = response.json()
+        except ValueError:
+            body = None
+        if isinstance(body, dict):
+            details = body.get("error", body)
+            if not isinstance(details, dict):
+                details = {}
+
+    code = details.get("code")
+    if isinstance(code, str) and re.fullmatch(r"[A-Za-z][A-Za-z0-9_.-]{0,79}", code):
+        error.detail = f"{QUOTE_ERROR_MESSAGES.get(code, error.detail)} Código iFood: {code}."
+
+    request_id = response.headers.get("x-ifood-request-id") or response.headers.get("ifood-request-id")
+    if not request_id:
+        request_id = response.headers.get("x-request-id")
+    if request_id:
+        try:
+            request_id = UUID(request_id)
+        except ValueError:
+            return error
+        error.detail = f"{error.detail} Referência da requisição: {request_id}."
+    return error
+
+
 @router.post("/{order_id}/quote")
 def on_demand_quote(
     order_id: int, response: Response, user: AdminUser = Depends(owner), db: Session = Depends(get_db),
@@ -170,7 +210,7 @@ def on_demand_quote(
         if expiry.utcoffset() is None or not isfinite(quote["price"]):
             raise ValueError("Invalid delivery quote")
     except httpx.HTTPStatusError as exc:
-        raise _shipping_rejection(exc.response.status_code) from None
+        raise _quote_rejection(exc.response) from None
     except (httpx.RequestError, ValueError, KeyError, TypeError, AttributeError):
         raise HTTPException(502, "Não foi possível obter uma cotação do iFood.") from None
     order.ifood_on_demand_quote = {**quote, "merchant": merchant, "address": address}
