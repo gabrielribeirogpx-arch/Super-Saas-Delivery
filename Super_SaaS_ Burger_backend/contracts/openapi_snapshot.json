@@ -4566,6 +4566,42 @@
         "title": "NativeSignupCodeRequest",
         "type": "object"
       },
+      "OnDemandAddressDecision": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "accept",
+              "deny"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "event_id": {
+            "format": "uuid",
+            "title": "Event Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "decision"
+        ],
+        "title": "OnDemandAddressDecision",
+        "type": "object"
+      },
+      "OnDemandCancellation": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "OnDemandCancellation",
+        "type": "object"
+      },
       "OnDemandContractRequest": {
         "properties": {
           "quote_id": {

@@ -42,6 +42,7 @@ export interface IFoodItem {
 export interface IFoodOrder {
   order_id: string;
   display_id: string;
+  pickup_code?: string | null;
   order_type: string;
   timing?: string;
   delivered_by?: string | null;
@@ -353,6 +354,7 @@ function IFoodOrderRow({ order, refresh }: { order: IFoodOrder; refresh: () => v
             <section id={detailsId} aria-label={`Detalhes do pedido iFood ${order.display_id}`}
               className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-left text-sm">
               <p className="font-semibold text-slate-950">Itens e observações · #{order.display_id}</p>
+              {order.pickup_code && <p>Código de coleta: <strong>{order.pickup_code}</strong></p>}
               <IFoodItems items={order.items} />
               {order.observations && <p className="whitespace-pre-wrap break-words text-slate-600">{order.observations}</p>}
               <IFoodConfirmButton {...confirmation} />
