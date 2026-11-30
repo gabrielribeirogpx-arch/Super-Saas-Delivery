@@ -49,6 +49,16 @@ def poll_ifood_events(
         if occurred_at.utcoffset() is None:
             raise ValueError("iFood event requires a timestamp with timezone")
         order_id = event.get("orderId")
+        proposed_address = None
+        if code == "DELIVERY_ADDRESS_CHANGE_REQUESTED":
+            metadata = event.get("metadata")
+            address = metadata.get("address") if isinstance(metadata, dict) else None
+            if isinstance(address, dict):
+                proposed_address = ", ".join(
+                    value.strip()[:200]
+                    for key in ("streetName", "streetNumber", "complement", "neighborhood", "city", "state", "reference")
+                    if isinstance(value := address.get(key), str) and value.strip()
+                ) or None
         rows[event_id] = {
             "event_id": event_id,
             "tenant_id": tenant_id,
@@ -56,6 +66,7 @@ def poll_ifood_events(
             "order_id": str(UUID(order_id)) if order_id else None,
             "code": code,
             "occurred_at": occurred_at,
+            "proposed_address": proposed_address,
         }
 
     if not rows:

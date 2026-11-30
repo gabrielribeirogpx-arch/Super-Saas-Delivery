@@ -11,6 +11,7 @@ class IFoodEvent(Base):
     merchant_id = sa.Column(sa.String(36), nullable=False)
     order_id = sa.Column(sa.String(36), nullable=True)
     code = sa.Column(sa.String(64), nullable=False)
+    proposed_address = sa.Column(sa.Text(), nullable=True)
     occurred_at = sa.Column(sa.DateTime(timezone=True), nullable=False)
     received_at = sa.Column(sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False)
 

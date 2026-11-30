@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 from math import isfinite
 import re
+from typing import Literal
 from urllib.parse import urlparse
 from uuid import UUID, NAMESPACE_URL, uuid5
 
@@ -30,9 +31,28 @@ DELIVERY_EVENTS = {
     "ARRIVED_AT_DESTINATION": "in_route",
     "DELIVERED": "delivered",
     "CONCLUDED": "concluded",
+    "CANCELLATION_REQUESTED": "cancellation_pending",
+    "CANCELLATION_REQUEST_FAILED": "cancellation_failed",
     "CANCELLED": "cancelled",
     "DELIVERY_CANCELLATION_REQUEST_ACCEPTED": "cancelled",
 }
+
+
+ADDRESS_EVENTS = {
+    "DELIVERY_ADDRESS_CHANGE_REQUESTED",
+    "DELIVERY_ADDRESS_CHANGE_ACCEPTED",
+    "DELIVERY_ADDRESS_CHANGE_DENIED",
+}
+TERMINAL_STATUSES = {"cancelled", "delivered", "concluded"}
+
+
+class OnDemandCancellation(BaseModel):
+    code: int
+
+
+class OnDemandAddressDecision(BaseModel):
+    event_id: UUID
+    decision: Literal["accept", "deny"]
 
 
 class OnDemandContractRequest(BaseModel):
@@ -196,6 +216,7 @@ def on_demand_request(
             order.ifood_on_demand = {
                 **order.ifood_on_demand, "status": "requested", "id": str(UUID(raw["id"])),
                 "tracking_url": _tracking_url(raw.get("trackingUrl")),
+                "pickup_code": raw.get("pickupCode") or (raw.get("delivery") or {}).get("pickupCode"),
             }
         elif 400 <= result.status_code < 500 and result.status_code != 409:
             rejection = _shipping_rejection(result.status_code)
@@ -211,6 +232,120 @@ def on_demand_request(
     return {"status": order.ifood_on_demand["status"]}
 
 
+def _latest_event(db: Session, order: Order, codes):
+    shipment = order.ifood_on_demand
+    if not shipment.get("id"):
+        return None
+    return db.scalar(select(IFoodEvent).where(
+        IFoodEvent.tenant_id == order.tenant_id,
+        IFoodEvent.merchant_id == shipment["merchant"],
+        IFoodEvent.order_id == shipment["id"],
+        IFoodEvent.code.in_(codes),
+    ).order_by(IFoodEvent.occurred_at.desc(), IFoodEvent.event_id.desc()).limit(1))
+
+
+def _shipment_status(db: Session, order: Order):
+    event = _latest_event(db, order, DELIVERY_EVENTS)
+    if event and DELIVERY_EVENTS[event.code] in TERMINAL_STATUSES:
+        return DELIVERY_EVENTS[event.code]
+    shipment = order.ifood_on_demand
+    cancel_at = shipment.get("cancel_requested_at")
+    if cancel_at:
+        if event and event.code == "CANCELLATION_REQUEST_FAILED":
+            occurred_at = event.occurred_at
+            if occurred_at.tzinfo is None:
+                occurred_at = occurred_at.replace(tzinfo=timezone.utc)
+            if occurred_at >= datetime.fromisoformat(cancel_at):
+                return "cancellation_failed"
+        return "cancellation_pending"
+    return DELIVERY_EVENTS[event.code] if event else shipment["status"]
+
+
+def _pending_change(db: Session, order: Order):
+    event = _latest_event(db, order, ADDRESS_EVENTS)
+    if (
+        event and event.code == "DELIVERY_ADDRESS_CHANGE_REQUESTED"
+        and event.event_id != order.ifood_on_demand.get("address_decision_event")
+    ):
+        return event
+    return None
+
+
+def _shipment_access(db: Session, user: AdminUser, order: Order):
+    token, merchant = _access(db, user)
+    shipment = order.ifood_on_demand or {}
+    if shipment.get("merchant") != merchant or not shipment.get("id"):
+        raise HTTPException(409, "A entrega ainda não está disponível na loja iFood vinculada.")
+    return f"{IFOOD_API}/shipping/v1.0/orders/{shipment['id']}", {"Authorization": f"Bearer {token}"}
+
+
+def _shipping_call(method, url, headers, **kwargs):
+    try:
+        result = method(url, headers=headers, timeout=8, **kwargs)
+        result.raise_for_status()
+        return result
+    except httpx.HTTPStatusError as exc:
+        raise _shipping_rejection(exc.response.status_code) from None
+    except httpx.RequestError:
+        raise HTTPException(502, "Não foi possível comunicar com o iFood.") from None
+
+
+def _cancellation_reasons(url, headers):
+    result = _shipping_call(httpx.get, f"{url}/cancellationReasons", headers)
+    if result.status_code == 204:
+        return {}
+    try:
+        return {
+            int(row["cancelCodeId"]): row["description"]
+            for row in result.json() if isinstance(row["description"], str) and row["description"].strip()
+        }
+    except (TypeError, ValueError, KeyError):
+        raise HTTPException(502, "O iFood retornou motivos de cancelamento inválidos.") from None
+
+
+@router.get("/{order_id}/cancellation-reasons")
+def on_demand_reasons(order_id: int, response: Response, user: AdminUser = Depends(owner), db: Session = Depends(get_db)):
+    response.headers["Cache-Control"] = "no-store"
+    order = _order(db, user, order_id)
+    url, headers = _shipment_access(db, user, order)
+    reasons = _cancellation_reasons(url, headers)
+    return {"reasons": [{"code": code, "description": description} for code, description in reasons.items()]}
+
+
+@router.post("/{order_id}/cancel", status_code=202)
+def on_demand_cancel(
+    order_id: int, payload: OnDemandCancellation, user: AdminUser = Depends(owner), db: Session = Depends(get_db),
+):
+    order = _order(db, user, order_id, lock=True)
+    url, headers = _shipment_access(db, user, order)
+    if _shipment_status(db, order) in TERMINAL_STATUSES | {"cancellation_pending"}:
+        raise HTTPException(409, "A entrega já foi finalizada ou tem um cancelamento em andamento.")
+    reason = _cancellation_reasons(url, headers).get(payload.code)
+    if not reason:
+        raise HTTPException(422, "Selecione um motivo de cancelamento disponível no iFood.")
+    requested_at = datetime.now(timezone.utc).isoformat()
+    _shipping_call(httpx.post, f"{url}/cancel", headers, json={"reason": reason, "cancellationCode": payload.code})
+    order.ifood_on_demand = {**order.ifood_on_demand, "cancel_requested_at": requested_at}
+    db.commit()
+    return {"status": "cancellation_pending"}
+
+
+@router.post("/{order_id}/address-change", status_code=202)
+def on_demand_address_decision(
+    order_id: int, payload: OnDemandAddressDecision, user: AdminUser = Depends(owner), db: Session = Depends(get_db),
+):
+    order = _order(db, user, order_id, lock=True)
+    url, headers = _shipment_access(db, user, order)
+    change = _pending_change(db, order)
+    if not change or change.event_id != str(payload.event_id) or _shipment_status(db, order) in TERMINAL_STATUSES:
+        raise HTTPException(409, "Esta solicitação de endereço não está mais pendente.")
+    action = "acceptDeliveryAddressChange" if payload.decision == "accept" else "denyDeliveryAddressChange"
+    _shipping_call(httpx.post, f"{url}/{action}", {**headers, "Content-Type": "application/json"})
+    order.ifood_on_demand = {**order.ifood_on_demand, "address_decision_event": str(payload.event_id)}
+    db.commit()
+    return {"status": "submitted"}
+
+
 @router.get("/{order_id}")
 def on_demand_status(
     order_id: int, response: Response, user: AdminUser = Depends(owner), db: Session = Depends(get_db),
@@ -220,13 +355,13 @@ def on_demand_status(
     shipment = order.ifood_on_demand
     if not shipment:
         return {"shipment": None}
-    remote_id = shipment.get("id")
-    code = None
-    if remote_id:
-        code = db.scalar(select(IFoodEvent.code).where(
-            IFoodEvent.tenant_id == user.tenant_id, IFoodEvent.merchant_id == shipment["merchant"],
-            IFoodEvent.order_id == remote_id, IFoodEvent.code.in_(DELIVERY_EVENTS),
-        ).order_by(IFoodEvent.occurred_at.desc(), IFoodEvent.event_id.desc()).limit(1))
+    status = _shipment_status(db, order)
+    change = _pending_change(db, order) if status not in TERMINAL_STATUSES else None
     return {"shipment": {
-        "status": DELIVERY_EVENTS.get(code, shipment["status"]), "tracking_url": shipment.get("tracking_url"),
+        "status": status,
+        "tracking_url": shipment.get("tracking_url"),
+        "pickup_code": shipment.get("pickup_code"),
+        "address_change_event": change.event_id if change else None,
+        "proposed_address": change.proposed_address if change else None,
+        "can_check_cancellation": bool(shipment.get("id")) and status not in TERMINAL_STATUSES | {"cancellation_pending"},
     }}

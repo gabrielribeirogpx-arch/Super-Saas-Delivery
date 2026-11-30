@@ -42,10 +42,19 @@ def test_native_order_contract_binds_quote_and_exposes_partner_tracking(tmp_path
 
     monkeypatch.setattr(admin_ifood_on_demand, "_order_access", lambda db, tenant: ("token", merchant, True))
     calls = []
+    decisions = []
 
     def upstream(request):
         assert request.headers["authorization"] == "Bearer token"
         prefix = f"/shipping/v1.0/merchants/{merchant}/"
+        shipment_path = f"/shipping/v1.0/orders/{remote_id}/"
+        if request.url.path == shipment_path + "cancellationReasons":
+            return httpx.Response(200, json=[{"cancelCodeId": "817", "description": "Cliente cancelou"}])
+        if request.url.path.startswith(shipment_path):
+            decisions.append(request.url.path.removeprefix(shipment_path))
+            if decisions[-1] == "cancel":
+                assert json.loads(request.content) == {"cancellationCode": 817, "reason": "Cliente cancelou"}
+            return httpx.Response(202)
         assert request.url.path.startswith(prefix)
         if request.method == "GET":
             assert request.url.path == prefix + "deliveryAvailabilities"
@@ -62,7 +71,7 @@ def test_native_order_contract_binds_quote_and_exposes_partner_tracking(tmp_path
         assert body["items"][0]["totalPrice"] == 25
         assert "payments" not in body
         return httpx.Response(202, json={
-            "id": remote_id, "trackingUrl": f"https://meupedido.ifood.com.br/{remote_id}",
+            "id": remote_id, "pickupCode": "0042", "trackingUrl": f"https://meupedido.ifood.com.br/{remote_id}",
         })
 
     application = FastAPI()
@@ -88,9 +97,33 @@ def test_native_order_contract_binds_quote_and_exposes_partner_tracking(tmp_path
                 code="ASSIGN_DRIVER", occurred_at=datetime.now(timezone.utc),
             ))
             db.commit()
-        assert client.get(path).json()["shipment"] == {
-            "status": "assigned", "tracking_url": f"https://meupedido.ifood.com.br/{remote_id}",
+        shipment = client.get(path).json()["shipment"]
+        assert shipment["status"] == "assigned"
+        assert shipment["pickup_code"] == "0042"
+        assert shipment["tracking_url"] == f"https://meupedido.ifood.com.br/{remote_id}"
+        for decision, action in (("accept", "acceptDeliveryAddressChange"), ("deny", "denyDeliveryAddressChange")):
+            event_id = str(uuid4())
+            with Session(engine) as db:
+                db.add(IFoodEvent(
+                    event_id=event_id, tenant_id=1, merchant_id=merchant, order_id=remote_id,
+                    code="DELIVERY_ADDRESS_CHANGE_REQUESTED", occurred_at=datetime.now(timezone.utc),
+                    proposed_address="Rua de Teste, 110",
+                ))
+                db.commit()
+            shipment = client.get(path).json()["shipment"]
+            assert shipment["address_change_event"] == event_id
+            assert shipment["proposed_address"] == "Rua de Teste, 110"
+            body = {"event_id": event_id, "decision": decision}
+            assert client.post(path + "/address-change", json=body).status_code == 202
+            assert decisions[-1] == action
+            assert client.post(path + "/address-change", json=body).status_code == 409
+        assert client.get(path + "/cancellation-reasons").json() == {
+            "reasons": [{"code": 817, "description": "Cliente cancelou"}],
         }
+        assert client.post(path + "/cancel", json={"code": 999}).status_code == 422
+        assert client.post(path + "/cancel", json={"code": 817}).status_code == 202
+        assert client.get(path).json()["shipment"]["status"] == "cancellation_pending"
+        assert client.post(path + "/cancel", json={"code": 817}).status_code == 409
         application.dependency_overrides[require_admin_user] = lambda: AdminUser(id=2, tenant_id=2, role="owner")
         assert client.get(path).status_code == 404
     engine.dispose()
