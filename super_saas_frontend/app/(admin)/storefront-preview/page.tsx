@@ -797,12 +797,25 @@ export default function StorefrontPreviewPage() {
             </div>
             <div className="space-y-2 pt-2">
               <label className="text-sm font-medium">Cor secundária</label>
-              <p className="text-xs text-slate-500">Usada em fundos e elementos de apoio</p>
+              <p className="text-xs text-slate-500">Usada no fundo do selo Especial, quando o produto tem essa etiqueta.</p>
               <div className="flex gap-2">
                 <input type="color" aria-label="Escolher cor secundária" value={isHexColor(secondaryColor) ? secondaryColor : DEFAULT_APPEARANCE.secondary_color} onChange={(event) => setSecondaryColor(event.target.value)} className="h-11 w-14 shrink-0 rounded border border-slate-200" />
                 <input aria-label="Código da cor secundária" className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-base" value={secondaryColor} onChange={(event) => setSecondaryColor(event.target.value)} />
               </div>
             </div>
+            <fieldset className="space-y-2 pt-2">
+              <legend className="text-sm font-medium">Cor dos ícones sobre a cor primária</legend>
+              <p className="text-xs text-slate-500">Afeta o ícone da categoria selecionada e o botão de adicionar produto.</p>
+              <div className="flex flex-wrap gap-2">
+                {([["auto", "Automática"], ["dark", "Escura"], ["light", "Branca"]] as const).map(([tone, label]) => (
+                  <button key={tone} type="button" aria-pressed={(design.action_icon_tone ?? "auto") === tone}
+                    onClick={() => setDesign(current => ({ ...current, action_icon_tone: tone }))}
+                    className="min-h-11 rounded-lg border border-slate-200 px-3 text-sm aria-pressed:border-slate-800 aria-pressed:bg-slate-900 aria-pressed:text-white">
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
           </section>}
 
           {activeSection === "typography" && <section aria-label="Tipografia e layout" className="space-y-5">

@@ -37,5 +37,6 @@ class StorefrontBanner(BaseModel):
 
 
 class StorefrontDesign(BaseModel):
+    action_icon_tone: Literal["auto", "dark", "light"] = "auto"
     banners: list[StorefrontBanner] = Field(default_factory=list, max_length=20)
     category_icons: dict[int, CategoryIcon] = Field(default_factory=dict)

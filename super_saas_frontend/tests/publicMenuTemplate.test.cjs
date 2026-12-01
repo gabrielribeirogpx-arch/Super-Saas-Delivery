@@ -219,6 +219,17 @@ test('install card and store status use the expected colors in both themes', { s
       await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${closed}`);
       assert.equal(await page.$eval('.storeStatus', status => getComputedStyle(status).backgroundColor), variant.closed);
     }
+    for (const [tone, color] of [['auto', 'rgb(23, 17, 10)'], ['light', 'rgb(255, 255, 255)'], ['dark', 'rgb(23, 17, 10)']]) {
+      const iconMenu = { ...menu, public_settings: {
+        ...menu.public_settings,
+        primary_color: '#ff5900',
+        storefront_design: { banners: [], category_icons: {}, action_icon_tone: tone },
+      } };
+      await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${render(iconMenu)}`);
+      for (const selector of ['.pillActive svg', '.highlightAdd', '.addBtn']) {
+        assert.equal(await page.$eval(selector, element => getComputedStyle(element).color), color);
+      }
+    }
     const coverMenu = { ...menu, public_settings: { ...menu.public_settings, cover_image_url: '/cover.png' } };
     for (const theme of ['white', 'dark']) {
       await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${render(coverMenu, { forcedTheme: theme })}`);

@@ -54,12 +54,14 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
   const rgb = [1, 3, 5].map(offset => parseInt(premiumAccent.slice(offset, offset + 2), 16) / 255).map(value => value <= .04045 ? value / 12.92 : ((value + .055) / 1.055) ** 2.4);
   const premiumInk = .2126 * rgb[0] + .7152 * rgb[1] + .0722 * rgb[2] > .179 ? "#17110a" : "#ffffff";
   const usesDefaultTemplate = menu.public_settings?.primary_color?.toLowerCase() === "#dc2626";
+  const actionIconTone = menu.public_settings?.storefront_design?.action_icon_tone;
   const secondaryColor = menu.public_settings?.secondary_color;
   const displayFont = menu.public_settings?.font_family;
   const buttonRadius = menu.public_settings?.button_radius;
   const menuStyle = {
     "--premium-accent": premiumAccent,
     "--premium-ink": premiumInk,
+    "--action-icon-ink": actionIconTone === "light" ? "#ffffff" : actionIconTone === "dark" ? "#17110a" : premiumInk,
     "--accent": premiumAccent,
     "--accent-text": premiumAccent,
     "--pill-underline": premiumAccent,

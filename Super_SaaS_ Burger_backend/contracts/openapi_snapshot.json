@@ -6886,6 +6886,16 @@
       },
       "StorefrontDesign": {
         "properties": {
+          "action_icon_tone": {
+            "default": "auto",
+            "enum": [
+              "auto",
+              "dark",
+              "light"
+            ],
+            "title": "Action Icon Tone",
+            "type": "string"
+          },
           "banners": {
             "items": {
               "$ref": "#/components/schemas/StorefrontBanner"

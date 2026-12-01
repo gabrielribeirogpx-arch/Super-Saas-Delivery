@@ -66,6 +66,7 @@ export interface StorefrontBanner {
 }
 
 export interface StorefrontDesign {
+  action_icon_tone?: "auto" | "dark" | "light";
   banners: StorefrontBanner[];
   category_icons: Record<number, CategoryIconKey>;
 }
