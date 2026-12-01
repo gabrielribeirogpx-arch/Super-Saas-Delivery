@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { CalendarRange, MessageSquare, Star } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { RequestErrorState } from "@/components/request-error-state";
@@ -43,7 +44,7 @@ function ReviewDetails({ review, scope }: { review: Review; scope: readonly unkn
   };
   return (
     <details className="rounded-xl border border-slate-200 bg-white p-4" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer text-sm font-medium">
+      <summary className="cursor-pointer rounded text-sm font-medium text-slate-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-red-500">
         {review.score != null ? `Nota ${review.score} · ` : ""}
         {labels[review.status] ?? review.status}
         {review.visibility && ` · ${labels[review.visibility] ?? review.visibility}`}
@@ -101,10 +102,16 @@ export function IFoodReviewPanel({ tenantId, merchantId }: { tenantId: number; m
   const data = result.data;
   return (
     <div className="space-y-4">
-      {summary.data?.score != null && <p className="text-sm">
-        <strong>Nota da loja {summary.data.score.toLocaleString("pt-BR")}</strong>
-        {summary.data.validReviewsCount != null && ` · ${summary.data.validReviewsCount} avaliações válidas`}
-      </p>}
+      {summary.data?.score != null && <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <span className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-700"><Star className="size-5" aria-hidden="true" /></span>
+          <div><p className="text-xs text-slate-600">Nota da loja</p><p className="text-xl font-semibold">{summary.data.score.toLocaleString("pt-BR")}</p></div>
+        </div>
+        {summary.data.validReviewsCount != null && <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <span className="grid size-10 place-items-center rounded-xl bg-red-50 text-red-700"><MessageSquare className="size-5" aria-hidden="true" /></span>
+          <div><p className="text-xs text-slate-600">Avaliações válidas</p><p className="text-xl font-semibold">{summary.data.validReviewsCount}</p></div>
+        </div>}
+      </div>}
       <form className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4" onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
@@ -113,7 +120,7 @@ export function IFoodReviewPanel({ tenantId, merchantId }: { tenantId: number; m
       }}>
         <label className="text-xs">Data inicial<input name="start" type="date" className={inputClass} /></label>
         <label className="text-xs">Data final<input name="end" type="date" className={inputClass} /></label>
-        <Button size="sm" variant="outline">Filtrar avaliações</Button>
+        <Button size="sm" variant="outline"><CalendarRange className="mr-2 size-4" aria-hidden="true" />Filtrar avaliações</Button>
       </form>
       {result.isPending && <p role="status" className="text-sm">Carregando avaliações…</p>}
       {result.isError && <RequestErrorState error={result.error} />}
