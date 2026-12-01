@@ -202,5 +202,24 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
             assert kds.ready_food99_kds_order(request, order_id, 17, db, None) == {"status": "ready"}
         assert kds.accept_food99_kds_order(request, order_id, 17, db, None) == {"status": "ready"}
         assert db.get(Food99TestOrder, (17, order_id)).card["status"] == "ready"
+        delivered = []
+        monkeypatch.setattr(kds, "deliver_order", lambda *args: delivered.append(args[-1]))
+        monkeypatch.setattr(kds, "fetch_order", lambda *args: {"delivery_type": 1})
+        assert kds.update_food99_delivery_order(request, order_id, "check", 17, db, None) == {"status": "ready"}
+        assert kds.list_food99_delivery_orders(request, 17, db, None)[0]["delivery_type"] == 1
+        with pytest.raises(HTTPException) as wrong_mode:
+            kds.update_food99_delivery_order(request, order_id, "dispatch", 17, db, None)
+        assert wrong_mode.value.status_code == 409
+
+        monkeypatch.setattr(kds, "fetch_order", lambda *args: {
+            "delivery_type": 2,
+            "receive_address": {"poi_address": "Rua de teste", "house_number": "10"},
+        })
+        assert kds.update_food99_delivery_order(request, order_id, "dispatch", 17, db, None) == {"status": "out_for_delivery"}
+        assert kds.list_food99_delivery_orders(request, 17, db, None)[0]["delivery_address"] == "Rua de teste, 10"
+        assert kds.update_food99_delivery_order(request, order_id, "delivered", 17, db, None) == {"status": "delivered"}
+        assert delivered == [order_id]
+        assert kds.list_food99_delivery_orders(request, 17, db, None) == []
+
     assert attempts == [order_id, order_id]
     assert ready_attempts == [order_id, order_id]
