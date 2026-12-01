@@ -804,8 +804,8 @@ export default function StorefrontPreviewPage() {
               </div>
             </div>
             <fieldset className="space-y-2 pt-2">
-              <legend className="text-sm font-medium">Cor dos ícones sobre a cor primária</legend>
-              <p className="text-xs text-slate-500">Afeta o ícone da categoria selecionada e o botão de adicionar produto.</p>
+              <legend className="text-sm font-medium">Cor dos ícones e textos sobre a cor primária</legend>
+              <p className="text-xs text-slate-500">Afeta a categoria selecionada, o botão de adicionar produto e a ação Instalar app.</p>
               <div className="flex flex-wrap gap-2">
                 {([["auto", "Automática"], ["dark", "Escura"], ["light", "Branca"]] as const).map(([tone, label]) => (
                   <button key={tone} type="button" aria-pressed={(design.action_icon_tone ?? "auto") === tone}
