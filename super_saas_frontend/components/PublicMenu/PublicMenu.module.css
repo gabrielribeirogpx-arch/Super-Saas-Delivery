@@ -598,7 +598,7 @@
   background: linear-gradient(180deg, rgba(248,245,239,.22), rgba(248,245,239,.42) 42%, #f8f5ef 96%);
 }
 .page.premium[data-theme="white"] .hero[data-has-cover="true"] .heroOverlay {
-  background: linear-gradient(180deg, rgba(248,245,239,.18), rgba(248,245,239,.52) 48%, #f8f5ef 96%);
+  background: linear-gradient(180deg, rgba(248,245,239,.08) 15%, rgba(248,245,239,.78) 61%, #f8f5ef 94%);
 }
 .page.premium[data-theme="white"] .hero .storeName,
 .page.premium.defaultTemplate[data-theme="white"] .hero[data-has-cover="false"] .storeName {
@@ -688,8 +688,8 @@
   background: linear-gradient(180deg, #1e10091a 8%, #170c0966 42%, #170c09ed 100%);
 }
 
-.page.premium .hero[data-has-cover="true"] .storeName,
-.page.premium .hero[data-has-cover="true"] .storeSlug {
+.page.premium[data-theme="dark"] .hero[data-has-cover="true"] .storeName,
+.page.premium[data-theme="dark"] .hero[data-has-cover="true"] .storeSlug {
   color: #fff;
 }
 
