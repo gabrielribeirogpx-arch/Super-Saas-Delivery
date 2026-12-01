@@ -43,7 +43,36 @@ export interface PublicMenuCategory {
   items: PublicMenuItem[];
 }
 
+export type CategoryIconKey = "burger" | "meal" | "drink" | "pizza" | "dessert" | "generic";
+
+export interface StorefrontBanner {
+  name: string;
+  image_url: string;
+  desktop_image_url?: string | null;
+  image_only: boolean;
+  title: string;
+  subtitle: string;
+  button_label: string;
+  text_color: string;
+  button_color: string;
+  position: "left" | "center" | "right";
+  overlay: number;
+  active: boolean;
+  starts_on?: string | null;
+  ends_on?: string | null;
+  action: "none" | "product" | "category" | "coupon" | "menu" | "external";
+  target_id?: number | null;
+  external_url?: string | null;
+}
+
+export interface StorefrontDesign {
+  banners: StorefrontBanner[];
+  category_icons: Record<number, CategoryIconKey>;
+}
+
 export interface PublicSettings {
+  storefront_design?: StorefrontDesign | null;
+  banner_coupon_codes?: Record<number, string>;
   cover_image_url?: string | null;
   cover_video_url?: string | null;
   logo_url?: string | null;

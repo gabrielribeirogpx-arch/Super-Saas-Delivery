@@ -1350,6 +1350,20 @@
         "title": "Body_update_item_api_admin_menu_items__item_id__put",
         "type": "object"
       },
+      "Body_upload_storefront_banner_api_admin_tenant_storefront_banner_post": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_upload_storefront_banner_api_admin_tenant_storefront_banner_post",
+        "type": "object"
+      },
       "Body_upload_storefront_file_storefront_upload_post": {
         "properties": {
           "file": {
@@ -6085,6 +6099,16 @@
             ],
             "title": "Primary Color"
           },
+          "storefront_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontDesign"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "theme": {
             "anyOf": [
               {
@@ -6691,6 +6715,188 @@
           "total_spent"
         ],
         "title": "StoreCustomerStatsRead",
+        "type": "object"
+      },
+      "StorefrontBanner": {
+        "properties": {
+          "action": {
+            "default": "none",
+            "enum": [
+              "none",
+              "product",
+              "category",
+              "coupon",
+              "menu",
+              "external"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "button_color": {
+            "default": "#c2410c",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Button Color",
+            "type": "string"
+          },
+          "button_label": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Button Label",
+            "type": "string"
+          },
+          "desktop_image_url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Desktop Image Url"
+          },
+          "ends_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ends On"
+          },
+          "external_url": {
+            "anyOf": [
+              {
+                "format": "uri",
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Url"
+          },
+          "image_only": {
+            "default": false,
+            "title": "Image Only",
+            "type": "boolean"
+          },
+          "image_url": {
+            "format": "uri",
+            "minLength": 1,
+            "title": "Image Url",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "overlay": {
+            "default": 65,
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Overlay",
+            "type": "integer"
+          },
+          "position": {
+            "default": "left",
+            "enum": [
+              "left",
+              "center",
+              "right"
+            ],
+            "title": "Position",
+            "type": "string"
+          },
+          "starts_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Starts On"
+          },
+          "subtitle": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Subtitle",
+            "type": "string"
+          },
+          "target_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Id"
+          },
+          "text_color": {
+            "default": "#ffffff",
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "title": "Text Color",
+            "type": "string"
+          },
+          "title": {
+            "default": "",
+            "maxLength": 100,
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "image_url"
+        ],
+        "title": "StorefrontBanner",
+        "type": "object"
+      },
+      "StorefrontDesign": {
+        "properties": {
+          "banners": {
+            "items": {
+              "$ref": "#/components/schemas/StorefrontBanner"
+            },
+            "maxItems": 20,
+            "title": "Banners",
+            "type": "array"
+          },
+          "category_icons": {
+            "additionalProperties": {
+              "enum": [
+                "burger",
+                "meal",
+                "drink",
+                "pizza",
+                "dessert",
+                "generic"
+              ],
+              "type": "string"
+            },
+            "title": "Category Icons",
+            "type": "object"
+          }
+        },
+        "title": "StorefrontDesign",
         "type": "object"
       },
       "StripeCheckoutRead": {
@@ -7376,6 +7582,16 @@
             ],
             "title": "Primary Color"
           },
+          "storefront_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontDesign"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tenant_id": {
             "title": "Tenant Id",
             "type": "integer"
@@ -7576,6 +7792,13 @@
       },
       "app__routers__public_menu__PublicSettingsResponse": {
         "properties": {
+          "banner_coupon_codes": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Banner Coupon Codes",
+            "type": "object"
+          },
           "button_radius": {
             "anyOf": [
               {
@@ -7663,6 +7886,16 @@
               }
             ],
             "title": "Secondary Color"
+          },
+          "storefront_design": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorefrontDesign"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "theme": {
             "anyOf": [

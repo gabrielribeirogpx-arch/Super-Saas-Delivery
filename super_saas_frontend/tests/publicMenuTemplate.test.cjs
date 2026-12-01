@@ -88,7 +88,18 @@ test('the published menu and editor preview preserve a custom font name', () => 
 });
 test('fallback layout fits 320–520px in Chromium even inside a wider desktop page', { skip: !fs.existsSync('/usr/bin/chromium') }, async () => {
   const css = fs.readFileSync(path.join(root, 'styles/menu-tokens.css'), 'utf8') + fs.readFileSync(path.join(root, 'components/PublicMenu/PublicMenu.module.css'), 'utf8');
-  const variants = [render(), render({ ...menu, categories: [] }), render(menu, { enableCart: false, forcedTheme: 'white', hideThemeToggle: true })];
+  const bannerMenu = {
+    ...menu,
+    public_settings: {
+      ...menu.public_settings,
+      storefront_design: { category_icons: {}, banners: [{
+        name: 'Oferta', title: 'Oferta do dia', image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+        action: 'coupon', target_id: 7, active: true,
+      }] },
+      banner_coupon_codes: { 7: 'OFERTA' },
+    },
+  };
+  const variants = [render(), render({ ...menu, categories: [] }), render(bannerMenu, { enableCart: false, forcedTheme: 'white', hideThemeToggle: true })];
   const frames = [320, 360, 390, 430, 520].flatMap(width => variants.map(markup => {
     const content = `<style>*{box-sizing:border-box}body{margin:0}${css}</style>${markup}`;
     return `<iframe width="${width}" height="1200" srcdoc="${content.replaceAll('&', '&amp;').replaceAll('"', '&quot;')}"></iframe>`;
@@ -198,4 +209,20 @@ test('install card and store status use the expected colors in both themes', { s
     if (browser) await browser.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('a promotion banner requires a public coupon linked to its target', () => {
+  const banner = {
+    name: 'Oferta do dia',
+    title: 'Desconto de hoje',
+    image_url: 'https://example.com/banner.webp',
+    action: 'coupon',
+    target_id: 7,
+    active: true,
+  };
+  const settings = { ...menu.public_settings, storefront_design: { banners: [banner], category_icons: {} } };
+  assert.doesNotMatch(render({ ...menu, public_settings: settings }), /Desconto de hoje/);
+  const html = render({ ...menu, public_settings: { ...settings, banner_coupon_codes: { 7: 'OFERTA' } } });
+  assert.match(html, /Desconto de hoje/);
+  assert.match(html, /Usar cupom/);
 });

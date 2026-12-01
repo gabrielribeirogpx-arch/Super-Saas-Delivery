@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 from io import BytesIO
 from types import SimpleNamespace
@@ -14,6 +15,10 @@ from app.core.database import get_db
 from app.deps import require_role
 from app.models.admin_user import AdminUser
 from app.models.tenant import Tenant
+from app.models.coupon import Coupon
+from app.models.menu_category import MenuCategory
+from app.models.menu_item import MenuItem
+from app.schemas.storefront_design import StorefrontDesign
 from app.services.plan_access import require_feature
 from app.services.printing import TicketPaperWidth, render_ticket_pdf
 from app.models.tenant_public_settings import TenantPublicSettings
@@ -38,6 +43,7 @@ class TenantResponse(BaseModel):
 
 
 class PublicSettingsPayload(BaseModel):
+    storefront_design: StorefrontDesign | None = None
     cover_image_url: str | None = None
     cover_video_url: str | None = None
     logo_url: str | None = None
@@ -201,6 +207,7 @@ def get_public_settings(
         )
     return PublicSettingsResponse(
         tenant_id=settings.tenant_id,
+        storefront_design=settings.storefront_design,
         cover_image_url=settings.cover_image_url,
         cover_video_url=settings.cover_video_url,
         logo_url=settings.logo_url,
@@ -224,6 +231,29 @@ def update_public_settings(
         settings = TenantPublicSettings(tenant_id=user.tenant_id)
         db.add(settings)
 
+    if payload.storefront_design is not None:
+        design = payload.storefront_design
+        if design.banners:
+            asset_base = os.environ.get("R2_PUBLIC_URL", "").rstrip("/")
+            asset_prefix = f"{asset_base}/tenants/{user.tenant_id}/storefront/banner/"
+            for banner in design.banners:
+                for image in (banner.image_url, banner.desktop_image_url):
+                    if image and (not asset_base or not re.fullmatch(re.escape(asset_prefix) + r"[0-9a-f]{32}\.(?i:png|jpe?g|webp)", str(image))):
+                        raise HTTPException(status_code=422, detail="Envie as imagens dos banners pelo painel desta loja.")
+        category_ids = set(design.category_icons)
+        category_ids.update(banner.target_id for banner in design.banners if banner.action == "category")
+        product_ids = {banner.target_id for banner in design.banners if banner.action == "product"}
+        coupon_ids = {banner.target_id for banner in design.banners if banner.action == "coupon"}
+        for model, ids in ((MenuCategory, category_ids), (MenuItem, product_ids), (Coupon, coupon_ids)):
+            if ids:
+                query = db.query(model.id).filter(model.tenant_id == user.tenant_id, model.id.in_(ids))
+                if model is Coupon:
+                    query = query.filter(Coupon.vip_only.is_(False))
+                owned = {row.id for row in query}
+                if owned != ids:
+                    raise HTTPException(status_code=422, detail="Selecione produtos, categorias e cupons públicos desta loja.")
+        settings.storefront_design = design.model_dump(mode="json")
+
     settings.cover_image_url = payload.cover_image_url
     settings.cover_video_url = payload.cover_video_url
     settings.logo_url = payload.logo_url
@@ -235,6 +265,7 @@ def update_public_settings(
 
     return PublicSettingsResponse(
         tenant_id=settings.tenant_id,
+        storefront_design=settings.storefront_design,
         cover_image_url=settings.cover_image_url,
         cover_video_url=settings.cover_video_url,
         logo_url=settings.logo_url,

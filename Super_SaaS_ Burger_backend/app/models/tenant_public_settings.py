@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, JSON, String, Text, UniqueConstraint, func
 
 from app.core.database import Base
 
@@ -11,6 +11,7 @@ class TenantPublicSettings(Base):
 
     id = Column(Integer, primary_key=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True, unique=True)
+    storefront_design = Column(JSON, nullable=True)
     cover_image_url = Column(Text, nullable=True)
     cover_video_url = Column(Text, nullable=True)
     logo_url = Column(Text, nullable=True)

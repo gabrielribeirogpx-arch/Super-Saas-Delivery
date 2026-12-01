@@ -105,6 +105,7 @@ def list_coupons(
             "valid_until": coupon.valid_until,
             "active": coupon.active,
             "uses_count": coupon.uses_count,
+            "vip_only": coupon.vip_only,
         }
         for coupon in coupons
     ]

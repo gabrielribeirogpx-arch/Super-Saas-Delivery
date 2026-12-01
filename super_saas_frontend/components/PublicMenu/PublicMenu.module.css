@@ -683,3 +683,158 @@
 }
 .page.premium .installButton:focus-visible { outline: 2px solid var(--premium-accent); outline-offset: 3px; }
 @media (min-width: 768px) { .page.premium[data-theme] .installSection { display: none; } }
+
+.page.premium .hero[data-has-cover="true"] .heroOverlay {
+  background: linear-gradient(180deg, #1e10091a 8%, #170c0966 42%, #170c09ed 100%);
+}
+
+.page.premium .hero[data-has-cover="true"] .storeName,
+.page.premium .hero[data-has-cover="true"] .storeSlug {
+  color: #fff;
+}
+
+.page.premium .infoBar {
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.page.premium .chipHead svg {
+  display: block;
+  width: 15px;
+  height: 15px;
+  color: var(--premium-accent);
+}
+
+.page.premium .chip strong {
+  font-weight: 700;
+}
+
+.page.premium .searchWrap {
+  padding-bottom: 10px;
+}
+
+.page.premium .categoryNav {
+  border-bottom: 0;
+  margin-bottom: 10px;
+}
+
+.page.premium .pill,
+.page.premium .label,
+.page.premium .sectionTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.page.premium .pill {
+  min-height: 44px;
+  padding: 10px 15px;
+}
+
+.page.premium .label > svg,
+.page.premium .sectionTitle > svg {
+  flex: none;
+  color: var(--premium-accent);
+}
+
+.page.premium .highlights {
+  scroll-snap-type: x proximity;
+  padding-bottom: 16px;
+}
+
+.page.premium .highlightCard {
+  flex: 0 0 calc((100% - 14px) / 2);
+  min-width: 0;
+  width: auto;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 6px 15px color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.highlightFooter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: auto;
+}
+
+.highlightAdd {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--premium-ink);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.page.premium .itemCard {
+  position: relative;
+  padding-right: 56px;
+  box-shadow: 0 5px 15px color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.page.premium .itemMedia {
+  order: -1;
+}
+
+.page.premium .itemCard > .addBtn {
+  right: 8px;
+  bottom: 10px;
+}
+
+@media (min-width: 768px) {
+  .page.premium .highlightCard {
+    flex-basis: calc((100% - 42px) / 4);
+  }
+}
+
+@media (max-width: 359px) {
+  .page.premium .chipHead svg {
+    display: none;
+  }
+
+  .page.premium .itemMedia {
+    width: 68px;
+    height: 82px;
+  }
+
+  .page.premium .hPrice {
+    font-size: 14px;
+  }
+
+  .highlightAdd {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+.bannerSection { margin: 12px 20px 0; }
+.bannerTrack { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.bannerSlide { position: relative; flex: 0 0 100%; min-height: clamp(160px, 39vw, 310px); scroll-snap-align: start; display: grid; isolation: isolate; overflow: hidden; border-radius: 22px; background: var(--bg-card); }
+.bannerSlide picture, .bannerSlide img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -1; }
+.bannerCopy { padding: clamp(16px, 4vw, 40px); align-content: center; overflow-wrap: anywhere; }
+.bannerCopy h2 { margin: 0 0 5px; font-size: clamp(22px, 5vw, 42px); font-weight: 750; line-height: 1.12; }
+.bannerCopy p { margin: 0 0 10px; }
+.bannerCopy button { min-height: 44px; padding: 8px 17px; color: white; font-weight: 700; border-radius: 999px; }
+.bannerImageAction { width: 100%; min-height: 100%; }
+.bannerImageAction:focus-visible { outline-offset: -5px; }
+.bannerPages { display: flex; justify-content: center; flex-wrap: wrap; }
+.bannerPages button { width: 28px; height: 30px; display: grid; place-items: center; }
+.bannerPages button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--border-medium); }
+.bannerPages button[aria-current="true"]::before { background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) { .bannerTrack { scroll-behavior: smooth; } }
+
+.bannerCoupon {
+  margin: 8px 20px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-default);
+  border-radius: 12px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
