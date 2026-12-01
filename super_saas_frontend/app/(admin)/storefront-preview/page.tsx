@@ -142,10 +142,10 @@ export default function StorefrontPreviewPage() {
 
   const [uploadingField, setUploadingField] = useState<"logo" | "coverImage" | "coverVideo" | null>(null);
   const [isSaving, setIsSaving] = useState(false);
-  const [previewWidth, setPreviewWidth] = useState<390 | 640>(640);
+  const [previewMode, setPreviewMode] = useState<"mobile" | "expanded">("expanded");
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [previewHeight, setPreviewHeight] = useState(480);
-  const [focusMode, setFocusMode] = useState(true);
+  const [focusMode, setFocusMode] = useState(false);
   const [activeSection, setActiveSection] = useState<"identity" | "colors" | "typography" | "design">("identity");
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
@@ -664,7 +664,7 @@ export default function StorefrontPreviewPage() {
   };
 
   return (
-    <div className="storefront-editor-workspace flex min-w-0 flex-col pb-20 lg:h-[calc(100dvh-40px)] lg:gap-4 lg:overflow-hidden lg:pb-0" data-focus-mode={focusMode}>
+    <div className="storefront-editor-workspace flex min-w-0 flex-col pb-20 lg:h-full lg:gap-4 lg:overflow-hidden lg:pb-0" data-focus-mode={focusMode}>
       {toast ? (
         <div role="status" className={`fixed left-4 right-4 top-20 z-40 break-words rounded-xl px-4 py-3 text-sm text-white shadow-lg lg:left-auto lg:right-5 lg:top-5 lg:max-w-sm ${toast.type === "success" ? "bg-emerald-600" : "bg-red-600"}`}>
           {toast.message}
@@ -678,7 +678,7 @@ export default function StorefrontPreviewPage() {
         </div>
         <div className="flex items-center gap-3">
           <span className={`text-xs font-medium ${hasUnsavedChanges ? "text-amber-700" : "text-slate-500"}`}>{hasUnsavedChanges ? "Alterações não salvas" : "Tudo salvo"}</span>
-          <Button type="button" variant="outline" onClick={() => setFocusMode((current) => !current)} className="gap-2 rounded-xl">
+          <Button type="button" variant="outline" onClick={() => setFocusMode((current) => !current)} aria-pressed={focusMode} className="gap-2 rounded-xl">
             {focusMode ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
             {focusMode ? "Mostrar menu" : "Modo foco"}
           </Button>
@@ -855,25 +855,25 @@ export default function StorefrontPreviewPage() {
         {!isHexColor(primaryColor) || !isHexColor(secondaryColor) ? <p role="alert" className="mt-2 text-center text-xs text-red-600">Informe cores no formato #RRGGBB para salvar.</p> : null}
       </div>}
 
-      <section className={`${mobileView === "preview" ? "block" : "hidden"} min-w-0 flex-1 pt-5 lg:block lg:h-full lg:overflow-y-auto lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:px-6 lg:py-5 lg:shadow-sm`}>
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3">
+      <section className={`${mobileView === "preview" ? "block" : "hidden"} min-w-0 flex-1 pt-5 lg:flex lg:h-full lg:flex-col lg:overflow-hidden lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:px-6 lg:py-5 lg:shadow-sm`}>
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
           <div><p className="text-base font-bold text-slate-900">Como o cliente vê sua loja</p><p className="text-xs text-slate-500">As mudanças aparecem aqui antes de salvar.</p></div>
           <div className="flex flex-wrap items-center gap-2">
             <div className="hidden rounded-lg border border-slate-200 bg-white p-1 lg:flex" role="group" aria-label="Largura da prévia">
-              <button type="button" onClick={() => setPreviewWidth(390)} aria-pressed={previewWidth === 390} className={`rounded-md px-3 py-1.5 text-xs font-medium ${previewWidth === 390 ? "bg-slate-900 text-white" : "text-slate-600"}`}>Celular</button>
-              <button type="button" onClick={() => setPreviewWidth(640)} aria-pressed={previewWidth === 640} className={`rounded-md px-3 py-1.5 text-xs font-medium ${previewWidth === 640 ? "bg-slate-900 text-white" : "text-slate-600"}`}>Ampliada</button>
+              <button type="button" onClick={() => setPreviewMode("mobile")} aria-pressed={previewMode === "mobile"} className={`rounded-md px-3 py-1.5 text-xs font-medium ${previewMode === "mobile" ? "bg-slate-900 text-white" : "text-slate-600"}`}>Celular</button>
+              <button type="button" onClick={() => setPreviewMode("expanded")} aria-pressed={previewMode === "expanded"} className={`rounded-md px-3 py-1.5 text-xs font-medium ${previewMode === "expanded" ? "bg-slate-900 text-white" : "text-slate-600"}`}>Ampliada</button>
             </div>
             <span className="rounded-full border border-slate-200 px-2 py-1 text-xs text-slate-600">{theme === "dark" ? "Dark" : "White"}</span>
             <Button variant="outline" onClick={handleOpenPreview}>Abrir em nova aba</Button>
           </div>
         </div>
 
-        <div className="mt-4 flex justify-center max-lg:-mx-4">
-          <div className={`storefront-preview-frame-shell w-full overflow-hidden bg-white lg:max-w-full lg:rounded-[28px] lg:border lg:border-black/10 lg:shadow-[0_10px_30px_rgba(0,0,0,0.08)] lg:h-[min(860px,calc(100vh-170px))] lg:min-h-[540px] ${previewWidth === 640 ? "lg:w-[640px]" : "lg:w-[390px]"}`} style={{ "--mobile-preview-height": `${previewHeight}px` } as CSSProperties}>
+        <div className="mt-4 flex justify-center max-lg:-mx-4 lg:min-h-0 lg:flex-1">
+          <div className={`storefront-preview-frame-shell w-full overflow-hidden bg-white lg:max-w-full lg:rounded-[28px] lg:border lg:border-black/10 lg:shadow-[0_10px_30px_rgba(0,0,0,0.08)] lg:h-full ${previewMode === "mobile" ? "lg:w-[390px]" : ""}`} style={{ "--mobile-preview-height": `${previewHeight}px` } as CSSProperties}>
             <iframe ref={previewFrameRef} src="/storefront-preview-frame" title="Prévia interativa do cardápio" className="block h-full w-full border-0" />
           </div>
         </div>
-        <p className="mt-3 text-center text-xs text-slate-500 lg:block hidden">A prévia usa a largura escolhida e mostra o cardápio como no celular.</p>
+        <p className="mt-3 text-center text-xs text-slate-500 lg:block hidden">Use Celular para conferir o cardápio em uma tela menor.</p>
       </section>
       </div>
       <dialog

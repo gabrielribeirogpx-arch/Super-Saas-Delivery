@@ -44,6 +44,9 @@ test('public and administrative preview share PublicMenuPage', () => {
   }
   const editorSource = fs.readFileSync(path.join(root, 'app/(admin)/storefront-preview/page.tsx'), 'utf8');
   assert.match(editorSource, /<iframe[^>]+src="\/storefront-preview-frame"/);
+  assert.match(editorSource, /\[focusMode, setFocusMode\] = useState\(false\)/);
+  assert.match(editorSource, /storefront-editor-workspace[^"]*lg:h-full/);
+  assert.match(editorSource, /storefront-preview-frame-shell[^\n]*lg:h-full/);
   for (const html of [render(), render(menu, { enableCart: false, forcedTheme: 'white' })]) {
     assert.match(html, /defaultTemplate/);
     assert.match(html, /--premium-accent:#dc2626/);
