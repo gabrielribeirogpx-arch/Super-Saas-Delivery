@@ -7,7 +7,7 @@ const ts = require("typescript");
 test("same-origin storefront uploads are routed to the backend legacy endpoint", async () => {
   const config = (await import("../next.config.mjs?storefront-upload-test")).default;
   const routes = await config.rewrites();
-  const upload = routes.find((route) => route.source === "/storefront/upload");
+  const upload = (Array.isArray(routes) ? routes : routes.afterFiles).find((route) => route.source === "/storefront/upload");
   assert.ok(upload);
   assert.match(upload.destination, /\/storefront\/upload$/);
 });
@@ -19,7 +19,7 @@ test("storefront upload sends multipart data and reports the failing step", asyn
   const context = {
     exports: {}, FormData, Response, URLSearchParams,
     require: (name) => name === "@/lib/api" ? {
-      apiFetch: async (url, options) => { requestedUrl = url; requestedBody = options.body; return response; },
+      apiFetch: async (url, options) => { requestedUrl = url; requestedBody = options.body; return response.clone(); },
     } : require(name),
   };
   const source = fs.readFileSync("lib/storefrontUpload.ts", "utf8");
@@ -28,6 +28,9 @@ test("storefront upload sends multipart data and reports the failing step", asyn
 
   assert.equal(await context.exports.uploadStorefrontAsset(file, 7, "logo"), "https://cdn.example.com/logo.png");
   assert.equal(requestedUrl, "/storefront/upload?tenant_id=7&category=storefront&subfolder=logo");
+  assert.equal(requestedBody.get("file").name, "logo.png");
+  await context.exports.uploadStorefrontAsset(file, 7, "banner");
+  assert.equal(requestedUrl, "/api/admin/tenant/storefront-banner");
   assert.equal(requestedBody.get("file").name, "logo.png");
 
   response = new Response(JSON.stringify({ detail: "A logo excede o limite de 1 MB." }), { status: 413 });

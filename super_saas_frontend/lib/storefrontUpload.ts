@@ -1,11 +1,12 @@
 import { apiFetch } from "@/lib/api";
 
-export type StorefrontAssetField = "logo" | "coverImage" | "coverVideo";
+export type StorefrontAssetField = "logo" | "coverImage" | "coverVideo" | "banner";
 
 const assetNames: Record<StorefrontAssetField, string> = {
   logo: "logo",
   coverImage: "imagem de capa",
   coverVideo: "capa em vídeo",
+  banner: "imagem do banner",
 };
 
 export async function uploadStorefrontAsset(file: File, tenantId: number, field: StorefrontAssetField): Promise<string> {
@@ -16,7 +17,7 @@ export async function uploadStorefrontAsset(file: File, tenantId: number, field:
 
   let response: Response;
   try {
-    response = await apiFetch(`/storefront/upload?${params.toString()}`, { method: "POST", body: formData });
+    response = await apiFetch(field === "banner" ? "/api/admin/tenant/storefront-banner" : `/storefront/upload?${params.toString()}`, { method: "POST", body: formData });
   } catch {
     throw new Error(`Não foi possível enviar a ${assetName}. Verifique a conexão e tente novamente.`);
   }

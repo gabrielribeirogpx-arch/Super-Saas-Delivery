@@ -4,7 +4,9 @@ import { Eye, FilePenLine, PanelLeftClose, PanelLeftOpen, SlidersHorizontal } fr
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 
-import type { PublicMenuResponse } from "@/components/storefront/types";
+import { useQuery } from "@tanstack/react-query";
+import { StorefrontDesignEditor, type BannerCoupon } from "@/components/PublicMenu/StorefrontDesignEditor";
+import type { PublicMenuResponse, StorefrontDesign } from "@/components/storefront/types";
 import { Button } from "@/components/ui/button";
 import { LoadingExperience } from "@/components/ui/loading-experience";
 import { api } from "@/lib/api";
@@ -13,6 +15,7 @@ import { uploadStorefrontAsset } from "@/lib/storefrontUpload";
 
 interface PublicSettingsResponse {
   tenant_id: number;
+  storefront_design?: StorefrontDesign | null;
   cover_image_url: string | null;
   cover_video_url: string | null;
   logo_url: string | null;
@@ -110,6 +113,9 @@ export default function StorefrontPreviewPage() {
   const [menu, setMenu] = useState<PublicMenuResponse | null>(null);
   const [tenantId, setTenantId] = useState<number | null>(null);
 
+  const [design, setDesign] = useState<StorefrontDesign>({ banners: [], category_icons: {} });
+  const [initialDesign, setInitialDesign] = useState<StorefrontDesign | null>(null);
+  const [uploadingBanner, setUploadingBanner] = useState(false);
   const [logoUrl, setLogoUrl] = useState("");
   const [coverImageUrl, setCoverImageUrl] = useState("");
   const [coverVideoUrl, setCoverVideoUrl] = useState("");
@@ -140,7 +146,7 @@ export default function StorefrontPreviewPage() {
   const [mobileView, setMobileView] = useState<"edit" | "preview">("edit");
   const [previewHeight, setPreviewHeight] = useState(480);
   const [focusMode, setFocusMode] = useState(true);
-  const [activeSection, setActiveSection] = useState<"identity" | "colors" | "typography">("identity");
+  const [activeSection, setActiveSection] = useState<"identity" | "colors" | "typography" | "design">("identity");
   const previewFrameRef = useRef<HTMLIFrameElement>(null);
   const editorScrollRef = useRef<HTMLDivElement>(null);
 
@@ -188,6 +194,9 @@ export default function StorefrontPreviewPage() {
           }
         }
 
+        const nextDesign = publicSettings.storefront_design ?? { banners: [], category_icons: {} };
+        setDesign(nextDesign);
+        setInitialDesign(nextDesign);
         const nextLogoUrl = normalizeStringUrl(publicSettings.logo_url);
         const nextCoverImageUrl = normalizeStringUrl(publicSettings.cover_image_url);
         const nextCoverVideoUrl = normalizeStringUrl(publicSettings.cover_video_url);
@@ -224,6 +233,7 @@ export default function StorefrontPreviewPage() {
         setCoverMode(nextCoverVideoUrl && !nextCoverImageUrl ? "video" : "image");
 
         const snapshot = JSON.stringify({
+          storefront_design: nextDesign,
           logo_url: nextLogoUrl,
           cover_image_url: nextCoverImageUrl,
           cover_video_url: nextCoverVideoUrl,
@@ -266,6 +276,7 @@ export default function StorefrontPreviewPage() {
   const currentSnapshot = useMemo(
     () =>
       JSON.stringify({
+        storefront_design: design,
         logo_url: logoUrl,
         cover_image_url: coverImageUrl,
         cover_video_url: coverVideoUrl,
@@ -279,6 +290,7 @@ export default function StorefrontPreviewPage() {
         cover_mode: coverMode,
       }),
     [
+      design,
       logoUrl,
       coverImageUrl,
       coverVideoUrl,
@@ -352,6 +364,17 @@ export default function StorefrontPreviewPage() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
+  const couponQuery = useQuery({
+    queryKey: ["storefront-banner-coupons", tenantId],
+    queryFn: async () => {
+      const coupons = await api.get<BannerCoupon[]>("/api/admin/marketing/coupons?active=true");
+      return coupons.filter((coupon) => !coupon.vip_only
+        && (!coupon.valid_until || Date.parse(coupon.valid_until) >= Date.now())
+        && (coupon.max_uses == null || coupon.uses_count < coupon.max_uses));
+    },
+    enabled: tenantId !== null && activeSection === "design",
+    retry: false,
+  });
   const previewMenu = useMemo(() => {
     if (!menu) return null;
     return {
@@ -362,6 +385,10 @@ export default function StorefrontPreviewPage() {
       },
       public_settings: {
         ...menu.public_settings,
+        storefront_design: design,
+        banner_coupon_codes: couponQuery.data
+          ? Object.fromEntries(couponQuery.data.map((coupon) => [coupon.id, coupon.code]))
+          : menu.public_settings?.banner_coupon_codes,
         logo_url: logoPreview ?? logoUrl ?? menu.public_settings?.logo_url,
         cover_image_url: coverMode === "image" ? coverPreview ?? coverImageUrl ?? menu.public_settings?.cover_image_url : null,
         cover_video_url: coverMode === "video" ? coverVideoUrl || menu.public_settings?.cover_video_url : null,
@@ -373,7 +400,7 @@ export default function StorefrontPreviewPage() {
         layout_variant: layoutVariant,
       },
     } as PublicMenuResponse;
-  }, [menu, estimatedPrepTime, logoPreview, logoUrl, coverMode, coverPreview, coverImageUrl, coverVideoUrl, theme, primaryColor, secondaryColor, buttonRadius, fontFamily, layoutVariant]);
+  }, [menu, design, couponQuery.data, estimatedPrepTime, logoPreview, logoUrl, coverMode, coverPreview, coverImageUrl, coverVideoUrl, theme, primaryColor, secondaryColor, buttonRadius, fontFamily, layoutVariant]);
 
   useEffect(() => {
     const sendPreview = () => {
@@ -522,7 +549,9 @@ export default function StorefrontPreviewPage() {
   };
 
   const handleSave = async () => {
-    if (isSaving) {
+    if (isSaving || uploadingBanner) return;
+    if (design.banners.some((banner) => !banner.name.trim() || !banner.image_url)) {
+      setToast({ type: "error", message: "Informe o nome e a imagem principal de cada banner." });
       return;
     }
 
@@ -553,7 +582,9 @@ export default function StorefrontPreviewPage() {
       }
 
       saveStep = "dados públicos";
+      const designChanged = JSON.stringify(design) !== JSON.stringify(initialDesign);
       await api.patch("/api/admin/tenant/public-settings", {
+        ...(designChanged ? { storefront_design: design } : {}),
         cover_image_url: nextCoverImage || null,
         cover_video_url: nextCoverVideo || null,
         logo_url: nextLogo || null,
@@ -575,6 +606,7 @@ export default function StorefrontPreviewPage() {
         layout_variant: layoutVariant,
       });
 
+      setInitialDesign(design);
       setLogoUrl(nextLogo);
       setCoverImageUrl(nextCoverImage);
       setCoverVideoUrl(nextCoverVideo);
@@ -583,6 +615,7 @@ export default function StorefrontPreviewPage() {
       setCoverVideoFile(null);
 
       const snapshot = JSON.stringify({
+        storefront_design: design,
         logo_url: nextLogo,
         cover_image_url: nextCoverImage,
         cover_video_url: nextCoverVideo,
@@ -612,7 +645,7 @@ export default function StorefrontPreviewPage() {
   const fileInputClassName =
     "block w-full max-w-full min-w-0 text-sm text-slate-600 file:mr-3 file:min-h-11 file:rounded-xl file:border file:border-slate-200 file:bg-slate-50 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-slate-700 hover:file:bg-slate-100";
 
-  const saveDisabled = isSaving || uploadingField !== null || Boolean(logoError || coverError) || !isHexColor(primaryColor) || !isHexColor(secondaryColor);
+  const saveDisabled = isSaving || uploadingBanner || uploadingField !== null || Boolean(logoError || coverError) || !isHexColor(primaryColor) || !isHexColor(secondaryColor);
 
   const saveButton = (className = "") => (
     <Button className={`h-12 w-full rounded-xl text-sm font-bold ${className}`} onClick={handleSave} disabled={saveDisabled}>
@@ -625,7 +658,7 @@ export default function StorefrontPreviewPage() {
     window.scrollTo({ top: 0, behavior: "auto" });
   };
 
-  const selectSection = (section: "identity" | "colors" | "typography") => {
+  const selectSection = (section: "identity" | "colors" | "typography" | "design") => {
     setActiveSection(section);
     editorScrollRef.current?.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -664,8 +697,8 @@ export default function StorefrontPreviewPage() {
       <aside className={`${mobileView === "edit" ? "block" : "hidden"} min-w-0 w-full rounded-2xl border border-slate-200 bg-white lg:flex lg:h-full lg:w-[clamp(390px,35vw,460px)] lg:flex-shrink-0 lg:flex-col lg:overflow-hidden lg:shadow-sm`}>
         <div className="border-b border-slate-100 px-4 pb-3 pt-5 lg:px-5">
           <div className="mb-3 lg:hidden"><h2 className="text-lg font-bold text-slate-950">Personalize sua loja</h2><p className="mt-1 text-sm text-slate-600">Edite uma seção por vez e confira em Visualizar.</p></div>
-          <nav className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1" aria-label="Seções de edição">
-            {([{ key: "identity", label: "Identidade" }, { key: "colors", label: "Cores" }, { key: "typography", label: "Layout" }] as const).map(({ key, label }) => (
+          <nav className="grid grid-cols-4 gap-1 rounded-xl bg-slate-100 p-1" aria-label="Seções de edição">
+            {([{ key: "identity", label: "Identidade" }, { key: "colors", label: "Cores" }, { key: "typography", label: "Layout" }, { key: "design", label: "Banners e ícones" }] as const).map(({ key, label }) => (
               <button key={key} type="button" aria-pressed={activeSection === key} onClick={() => selectSection(key)} className={`min-h-11 rounded-lg px-2 py-2 text-xs font-semibold transition-colors sm:text-sm ${activeSection === key ? "bg-white text-brand-700 shadow-sm" : "text-slate-600 hover:text-slate-900"}`}>{label}</button>
             ))}
           </nav>
@@ -743,6 +776,8 @@ export default function StorefrontPreviewPage() {
               <input id="storefront-prep-time" className="min-h-11 w-full rounded-xl border border-slate-200 px-3 py-2 text-base" value={estimatedPrepTime} onChange={(event) => setEstimatedPrepTime(event.target.value)} placeholder="Ex.: 35 min" />
             </div>
           </section>}
+
+          {activeSection === "design" && <StorefrontDesignEditor design={design} menu={menu} tenantId={tenantId} coupons={couponQuery.data ?? []} couponError={couponQuery.isError} onChange={setDesign} onUploading={setUploadingBanner} />}
 
           {activeSection === "colors" && <section aria-label="Cores e tema" className="space-y-5">
             <div className="space-y-2">

@@ -85,6 +85,7 @@ interface CheckoutOrderResponse {
 }
 
 interface CheckoutModalProps {
+  initialCouponCode?: string;
   productImages?: Record<number, string>;
   recommendations?: PublicMenuItem[];
   isOpen: boolean;
@@ -101,7 +102,7 @@ interface CheckoutModalProps {
   theme?: "dark" | "white";
 }
 
-export function CheckoutModal({ isOpen, onClose, cartItems, onCartChange, onOrderSuccess, tenant, productImages = {}, recommendations = [], theme = "white" }: CheckoutModalProps) {
+export function CheckoutModal({ isOpen, onClose, cartItems, onCartChange, onOrderSuccess, tenant, productImages = {}, recommendations = [], theme = "white", initialCouponCode = "" }: CheckoutModalProps) {
   const [localCartItems, setLocalCartItems] = useState(cartItems);
   const [checkoutStep, setCheckoutStep] = useState<CheckoutStep>("cart");
   const [customerName, setCustomerName] = useState("");
@@ -223,7 +224,7 @@ export function CheckoutModal({ isOpen, onClose, cartItems, onCartChange, onOrde
       pointsEarned: 0,
     });
     setShowNewAddressForm(false);
-    setCouponCode("");
+    setCouponCode(initialCouponCode);
     setRedeemPoints("0");
     setSubmissionError("");
     submissionInFlight.current = false;
@@ -257,7 +258,7 @@ export function CheckoutModal({ isOpen, onClose, cartItems, onCartChange, onOrde
       if (!controller.signal.aborted) setProfileLoading(false);
     });
     return () => controller.abort();
-  }, [isOpen, tenant.slug]);
+  }, [isOpen, tenant.slug, initialCouponCode]);
 
   useEffect(() => {
     if (!isOpen) {

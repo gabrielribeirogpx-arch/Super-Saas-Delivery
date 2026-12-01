@@ -3,10 +3,12 @@ import hmac
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, File, Header, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile as MultipartUploadFile
 
+from app.deps import require_role
+from app.models.admin_user import AdminUser
 from app.services.r2_storage import upload_driver_apk, upload_file
 
 router = APIRouter()
@@ -116,6 +118,9 @@ def upload_storefront_file(
     category: str = Query(...),
     subfolder: str | None = Query(default=None),
 ):
+    key_parts = "/".join((tenant_id, category, subfolder or "")).lower().split("/")
+    if any(part.strip() == "banner" for part in key_parts):
+        raise HTTPException(status_code=403, detail="Use o upload de banners do painel.")
     try:
         _validate_upload(file, category=category, subfolder=subfolder)
         file_url = upload_file(
@@ -129,6 +134,18 @@ def upload_storefront_file(
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Erro ao enviar arquivo.") from exc
+
+
+@router.post("/api/admin/tenant/storefront-banner")
+def upload_storefront_banner(
+    file: UploadFile = File(...),
+    user: AdminUser = Depends(require_role(["admin", "owner"])),
+):
+    _validate_upload(file, category="storefront", subfolder="coverImage")
+    try:
+        return {"url": upload_file(file, str(user.tenant_id), "storefront", "banner")}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail="Erro ao enviar imagem do banner.") from exc
 
 
 @router.post("/internal/releases/driver-apk-1-0-5")

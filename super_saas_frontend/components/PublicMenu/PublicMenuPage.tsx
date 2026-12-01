@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Smartphone } from "lucide-react";
+import { ArrowRight, Flame, Smartphone } from "lucide-react";
 
 import { CheckoutModal } from "@/components/CheckoutModal";
 import { OrderSummary } from "@/components/storefront/OrderSummary";
@@ -24,6 +24,9 @@ import {
   writeStorefrontCart,
 } from "@/lib/storefrontCart";
 
+import { CategoryIcon } from "./CategoryIcon";
+import { PromotionalBanners } from "./PromotionalBanners";
+import type { StorefrontDesign } from "@/components/storefront/types";
 import styles from "./PublicMenu.module.css";
 
 type ThemeMode = "white" | "dark";
@@ -35,6 +38,8 @@ interface PublicMenuPageProps {
   onPreviewThemeChange?: (theme: ThemeMode) => void;
   hideThemeToggle?: boolean;
 }
+
+const normalizeMenuText = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
 const getItemBadge = (item: PublicMenuItem) => {
   if (item.featured || item.is_popular) return { label: "Destaque", className: styles.badgeAccent };
@@ -156,7 +161,7 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
   }, [menu.categories, menu.items_without_category]);
 
   const filteredSections = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = normalizeMenuText(searchQuery.trim());
     return normalizedSections
       .filter((section) => activeCategory === "all" || String(section.id) === activeCategory)
       .map((section) => ({
@@ -164,7 +169,7 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
         items: section.items.filter((item) => {
           if (item.is_active === false || item.isAvailable === false) return false;
           if (!query) return true;
-          return `${item.name} ${item.description ?? ""}`.toLowerCase().includes(query);
+          return normalizeMenuText(`${item.name} ${item.description ?? ""} ${section.name}`).includes(query);
         }),
       }))
       .filter((section) => section.items.length > 0);
@@ -218,6 +223,16 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
   const cartCount = cartIsHydrated ? getCartItemCount(cartItems) : 0;
   const cartTotal = cartIsHydrated ? getCartTotalInCents(cartItems) : 0;
 
+  const design = menu.public_settings?.storefront_design;
+  const couponCodes = menu.public_settings?.banner_coupon_codes;
+  const [bannerCoupon, setBannerCoupon] = useState<{ slug: string; code: string } | null>(null);
+  const selectedCoupon = bannerCoupon?.slug === menu.slug ? bannerCoupon.code : "";
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const banners = (design?.banners ?? []).filter((banner) =>
+    banner.active && Boolean(banner.image_url) && (!banner.starts_on || banner.starts_on <= today) && (!banner.ends_on || banner.ends_on >= today)
+    && (banner.action !== "coupon" || Boolean(banner.target_id && couponCodes?.[banner.target_id]))
+    && (banner.action !== "product" || allItems.some((item) => item.id === banner.target_id && item.is_active !== false && item.isAvailable !== false))
+    && (banner.action !== "category" || normalizedSections.some((section) => section.id === banner.target_id)));
   const hideDiscovery = searchQuery.trim().length > 0;
 
   useEffect(() => {
@@ -268,19 +283,38 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
 
         <MenuSearch onSearch={(query) => { setSearchQuery(query); setActiveCategory("all"); }} searchQuery={searchQuery} />
 
-        <MenuInstallSection storeName={menu.tenant.name} interactive={enableCart} />
 
-        {!hideDiscovery && activeCategory === "all" && highlightedItems.length > 0 && <MenuHighlights items={highlightedItems} onAdd={handleItemClick} />}
+        {!hideDiscovery && activeCategory === "all" && <PromotionalBanners banners={banners} onAction={(banner) => {
+          if (banner.action === "external" && banner.external_url && /^https?:\/\//i.test(banner.external_url)) {
+            window.open(banner.external_url, "_blank", "noopener,noreferrer");
+          } else if (banner.action === "coupon") {
+            const code = banner.target_id && couponCodes?.[banner.target_id];
+            if (code) setBannerCoupon({ slug: menu.slug, code });
+          } else if (banner.action === "product") {
+            const item = allItems.find((entry) => entry.id === banner.target_id);
+            if (item) setSelectedItem(item);
+          } else if (banner.action === "category" || banner.action === "menu") {
+            setActiveCategory(banner.action === "category" ? String(banner.target_id) : "all");
+            document.getElementById("storefront-sections")?.scrollIntoView({ block: "start" });
+          }
+        }} />}
+
+        {selectedCoupon && <p role="status" className={styles.bannerCoupon}>
+          Cupom <strong>{selectedCoupon}</strong>{enableCart ? " selecionado para o próximo pedido." : ""}
+        </p>}
 
         {!hideDiscovery && (
           <MenuCategoryNav
+            icons={design?.category_icons}
             categories={normalizedSections}
             activeCategory={activeCategory}
             onSelect={(id) => setActiveCategory(id)}
           />
         )}
 
-        <MenuSections sections={filteredSections} onAdd={handleItemClick} onCustomize={setSelectedItem} quantityByItem={quantityByItem} popItemId={popItemId} />
+        {!hideDiscovery && activeCategory === "all" && highlightedItems.length > 0 && <MenuHighlights items={highlightedItems} onAdd={handleItemClick} />}
+
+        <MenuSections icons={design?.category_icons} sections={filteredSections} onAdd={handleItemClick} onCustomize={setSelectedItem} quantityByItem={quantityByItem} popItemId={popItemId} />
 
         {filteredSections.length === 0 && <div className={styles.empty} role="status">
           <SearchIcon />
@@ -295,11 +329,13 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
         {enableCart && <CheckoutModal
           recommendations={[...menu.categories.flatMap(category => category.items), ...(menu.items_without_category ?? [])].filter(item => item.is_active !== false && item.isAvailable !== false && !(item.modifier_groups ?? []).some(group => group.required || group.min_selection > 0))}
           productImages={Object.fromEntries([...menu.categories.flatMap(category => category.items), ...(menu.items_without_category ?? [])].filter(item => item.image_url).map(item => [item.id, item.image_url as string]))}
+          initialCouponCode={selectedCoupon}
           isOpen={checkoutOpen}
           onClose={() => setCheckoutOpen(false)}
           cartItems={cartIsHydrated ? cartItems : []}
           onCartChange={(items) => setCartItems(items as CartItemWithModifiers[])}
           onOrderSuccess={() => {
+            setBannerCoupon(null);
             setCartItems([]);
             clearStorefrontCart(localStorage, menu.slug);
             setCheckoutOpen(false);
@@ -320,6 +356,7 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
           />
         ) : null}
 
+        <MenuInstallSection storeName={menu.tenant.name} interactive={enableCart} />
         <CustomerInstallPrompt storeName={menu.tenant.name} />
         <CustomerBottomNav slug={menu.slug} />
         <MenuFooter />
@@ -393,7 +430,7 @@ function MenuHero({
 }) {
   return (
     <header className={styles.hero} data-has-cover={Boolean(coverUrl)}>
-      {coverUrl ? <Image src={coverUrl} alt={storeName} fill style={{ objectFit: "cover" }} /> : <PlaceholderIcon className={styles.heroFallback} />}
+      {coverUrl ? <Image src={coverUrl} alt={storeName} fill priority sizes="(min-width: 768px) 1020px, 100vw" style={{ objectFit: "cover" }} /> : <PlaceholderIcon className={styles.heroFallback} />}
       <div className={styles.heroOverlay} />
       <div className={styles.heroActions}>
         {hideThemeToggle ? null : <MenuThemeToggle onToggle={onToggleTheme} theme={theme} />}
@@ -446,7 +483,7 @@ function MenuSearch({ onSearch, searchQuery }: { onSearch: (query: string) => vo
 function MenuHighlights({ items, onAdd }: { items: PublicMenuItem[]; onAdd: (item: PublicMenuItem) => void }) {
   return (
     <section className={styles.sectionPad}>
-      <div className={styles.sectionHeading}><div><h2 className={styles.label}>Para dar água na boca</h2></div><span className={styles.swipeHint}>Deslize para ver →</span></div>
+      <div className={styles.sectionHeading}><div><h2 className={styles.label}><Flame aria-hidden="true" />Para dar água na boca</h2></div><span className={styles.swipeHint}>Deslize para ver →</span></div>
       <div className={styles.highlights}>
         {items.map((item) => {
           const badge = getItemBadge(item);
@@ -455,7 +492,7 @@ function MenuHighlights({ items, onAdd }: { items: PublicMenuItem[]; onAdd: (ite
               <div className={styles.highlightMedia}>{item.image_url ? <Image src={item.image_url} alt={item.name} width={132} height={86} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <PlaceholderIcon className={styles.imageFallback} />}</div>
               {badge ? <span className={`${styles.badge} ${badge.className}`}>{badge.label}</span> : null}
               <h3 className={styles.hName}>{item.name}</h3><p className={styles.hDescription}>{item.description}</p>
-              <p className={styles.hPrice}>{formatCurrencyFromCents(item.price_cents)}</p>
+              <div className={styles.highlightFooter}><span className={styles.hPrice}>{formatCurrencyFromCents(item.price_cents)}</span><span className={styles.highlightAdd} aria-hidden="true">+</span></div>
             </button>
           );
         })}
@@ -464,22 +501,22 @@ function MenuHighlights({ items, onAdd }: { items: PublicMenuItem[]; onAdd: (ite
   );
 }
 
-function MenuCategoryNav({ categories, activeCategory, onSelect }: { categories: PublicMenuCategory[]; activeCategory: string; onSelect: (categoryId: string) => void }) {
+function MenuCategoryNav({ categories, activeCategory, onSelect, icons }: { icons?: StorefrontDesign["category_icons"]; categories: PublicMenuCategory[]; activeCategory: string; onSelect: (categoryId: string) => void }) {
   return (
     <nav className={styles.categoryNav} aria-label="Categorias do cardápio">
       {[{ id: "all", name: "Todos" }, ...categories.map((category) => ({ id: String(category.id), name: category.name }))].map((category) => (
-        <button key={category.id} type="button" className={`${styles.pill} ${activeCategory === category.id ? styles.pillActive : ""}`} aria-current={activeCategory === category.id ? "true" : undefined} onClick={() => onSelect(category.id)}>{category.name}</button>
+        <button key={category.id} type="button" className={`${styles.pill} ${activeCategory === category.id ? styles.pillActive : ""}`} aria-current={activeCategory === category.id ? "true" : undefined} onClick={() => onSelect(category.id)}><CategoryIcon name={category.name} selected={icons?.[Number(category.id)]} />{category.name}</button>
       ))}
     </nav>
   );
 }
 
-function MenuSections({ sections, onAdd, onCustomize, quantityByItem, popItemId }: { sections: PublicMenuCategory[]; onAdd: (item: PublicMenuItem) => void; onCustomize: (item: PublicMenuItem) => void; quantityByItem: Record<number, number>; popItemId: number | null }) {
+function MenuSections({ sections, onAdd, onCustomize, quantityByItem, popItemId, icons }: { icons?: StorefrontDesign["category_icons"]; sections: PublicMenuCategory[]; onAdd: (item: PublicMenuItem) => void; onCustomize: (item: PublicMenuItem) => void; quantityByItem: Record<number, number>; popItemId: number | null }) {
   return (
-    <section className={styles.sectionPad}>
+    <section id="storefront-sections" className={styles.sectionPad}>
       {sections.map((section) => (
         <div key={section.id}>
-          <div className={styles.categoryHeading}><h2 className={styles.sectionTitle}>{section.name === "Sem categoria" ? "Nosso cardápio" : section.name}</h2>
+          <div className={styles.categoryHeading}><h2 className={styles.sectionTitle}><CategoryIcon name={section.name} selected={icons?.[section.id]} />{section.name === "Sem categoria" ? "Nosso cardápio" : section.name}</h2>
           <span className={styles.sectionSubtitle}>{section.items.length} {section.items.length === 1 ? "item" : "itens"}</span></div>
           <div className={styles.itemGrid}>{section.items.map((item) => (
             <MenuItemCard key={item.id} item={item} onAdd={onAdd} onCustomize={onCustomize} quantity={quantityByItem[item.id] ?? 0} pop={popItemId === item.id} />
@@ -504,12 +541,12 @@ function MenuItemCard({ item, onAdd, onCustomize, quantity, pop }: { item: Publi
         </div>
       </div>
       <div className={styles.itemMedia}>
-        {item.image_url ? <Image src={item.image_url} alt={item.name} fill style={{ objectFit: "cover" }} /> : <PlaceholderIcon className={styles.imageFallback} />}
-        <button type="button" aria-label={`Adicionar ${item.name}`} className={`${styles.addBtn} ${pop ? styles.pop : ""}`} onClick={(event) => { event.stopPropagation(); onAdd(item); }}>
-          +
-          {quantity > 0 ? <span className={styles.qtyBadge}>{quantity}</span> : null}
-        </button>
+        {item.image_url ? <Image src={item.image_url} alt={item.name} fill sizes="110px" style={{ objectFit: "cover" }} /> : <PlaceholderIcon className={styles.imageFallback} />}
       </div>
+      <button type="button" aria-label={`Adicionar ${item.name}`} className={`${styles.addBtn} ${pop ? styles.pop : ""}`} onClick={(event) => { event.stopPropagation(); onAdd(item); }}>
+        +
+        {quantity > 0 ? <span className={styles.qtyBadge}>{quantity}</span> : null}
+      </button>
     </article>
   );
 }

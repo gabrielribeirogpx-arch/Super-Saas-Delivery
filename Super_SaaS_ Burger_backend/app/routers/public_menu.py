@@ -6,7 +6,9 @@ from app.services.plan_access import require_feature, feature_allowed
 from app.services.appearance_service import appearance_service
 
 import json
+from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 import logging
 import re
 import uuid
@@ -32,6 +34,7 @@ from app.models.order import Order
 from app.models.marketing import CustomerPointTransaction
 from app.models.tenant import Tenant
 from app.models.tenant_public_settings import TenantPublicSettings
+from app.schemas.storefront_design import StorefrontDesign
 from app.services.finance import maybe_create_payment_for_order, create_order_payment
 from app.services.checkout_policy import enforce_checkout_payment, resolve_checkout_policy, payment_method, METHODS
 from app.services.order_outbox import enqueue_order_created
@@ -132,6 +135,8 @@ class PublicMenuCategory(BaseModel):
 
 
 class PublicSettingsResponse(BaseModel):
+    storefront_design: StorefrontDesign | None = None
+    banner_coupon_codes: dict[int, str] = Field(default_factory=dict)
     cover_image_url: Optional[str]
     cover_video_url: Optional[str]
     logo_url: Optional[str]
@@ -419,7 +424,28 @@ def _build_menu_payload(
     public_settings = None
     if settings:
         appearance = appearance_service.from_public_settings(settings)
+        design = StorefrontDesign.model_validate(settings.storefront_design) if settings.storefront_design else None
+        today = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+        coupon_ids = {
+            banner.target_id
+            for banner in (design.banners if design else [])
+            if banner.action == "coupon" and banner.active
+            and (banner.starts_on is None or banner.starts_on <= today)
+            and (banner.ends_on is None or banner.ends_on >= today)
+        }
+        coupon_codes = {}
+        if coupon_ids and feature_allowed(db, tenant.id, "coupons"):
+            coupon_codes = dict(db.query(Coupon.id, Coupon.code).filter(
+                Coupon.tenant_id == tenant.id,
+                Coupon.id.in_(coupon_ids),
+                Coupon.active.is_(True),
+                Coupon.vip_only.is_(False),
+                or_(Coupon.valid_until.is_(None), Coupon.valid_until >= func.now()),
+                or_(Coupon.max_uses.is_(None), Coupon.uses_count < Coupon.max_uses),
+            ).all())
         public_settings = PublicSettingsResponse(
+            storefront_design=design,
+            banner_coupon_codes=coupon_codes,
             cover_image_url=_resolve_image_url(base_url, settings.cover_image_url),
             cover_video_url=_resolve_image_url(base_url, settings.cover_video_url),
             logo_url=_resolve_image_url(base_url, settings.logo_url),
@@ -770,7 +796,12 @@ def _persist_order_transaction(
         require_feature(db, tenant.id, "coupons")
         coupon = (
             db.query(Coupon)
-            .filter(Coupon.tenant_id == tenant.id, func.upper(Coupon.code) == coupon_code, Coupon.active.is_(True))
+            .filter(
+                Coupon.tenant_id == tenant.id, func.upper(Coupon.code) == coupon_code, Coupon.active.is_(True),
+                or_(Coupon.valid_until.is_(None), Coupon.valid_until >= func.now()),
+                or_(Coupon.max_uses.is_(None), Coupon.uses_count < Coupon.max_uses),
+            )
+            .with_for_update()
             .first()
         )
         if coupon and (coupon.min_order_value is None or Decimal(str(calculated_total_cents / 100)) >= Decimal(str(coupon.min_order_value))):
