@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { BookOpen, ChevronDown, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 
 import { RequestErrorState } from "@/components/request-error-state";
 import { Button } from "@/components/ui/button";
@@ -86,7 +86,7 @@ function CategoryForm({ path, category, refresh }: { path: string; category?: Ca
   return <form className={surface} onSubmit={(event) => {
     event.preventDefault(); setNotice(""); save.mutate(new FormData(event.currentTarget));
   }}>
-    <h4 className="font-semibold">{category ? "Editar categoria" : "Nova categoria"}</h4>
+    {category && <h4 className="font-semibold">Editar categoria</h4>}
     <div className="grid gap-3 sm:grid-cols-2">
       <label className="grid gap-1">Nome<input className={input} name="name" defaultValue={category?.name} required maxLength={120} /></label>
       <label className="grid gap-1">Disponibilidade<Availability name="status" value={category?.status} /></label>
@@ -410,30 +410,42 @@ function CatalogManager({ scope }: { scope: string }) {
       await categories.refetch();
     },
   });
-  return <div className="space-y-4 border-t border-slate-200 p-4">
+  return <div className="space-y-4">
     {(catalogs.isPending || (categoryPath && categories.isPending)) && <p role="status">Consultando cardápio do iFood…</p>}
     {catalogs.isError && <RequestErrorState error={catalogs.error} />}
     {categories.isError && <RequestErrorState error={categories.error} />}
-    {catalogs.isSuccess && <div className={surface}>
-      <h4 className="font-semibold">Catálogos da loja</h4>
+    {catalogs.isSuccess && <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
       {!catalogs.data.length && <p>Nenhum catálogo disponível no iFood.</p>}
-      {catalogId && <label className="grid max-w-lg gap-1">Catálogo<select className={input} value={catalogId} onChange={(event) => {
-        selectCatalog(event.target.value);
-        setSelected("");
-      }}>
-        {catalogs.data.map((catalog) => <option key={catalog.catalogId} value={catalog.catalogId}>
-          {(catalog.context ?? []).map((context) => channels.find(([key]) => key === context)?.[1] ?? context).join(", ") || catalog.catalogId}
-          {" · "}{catalog.status === "AVAILABLE" ? "Disponível" : catalog.status}
-        </option>)}
-      </select></label>}
+      {catalogId && <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+          Catálogo
+          <select className={input} value={catalogId} onChange={(event) => {
+            selectCatalog(event.target.value);
+            setSelected("");
+          }}>
+            {catalogs.data.map((catalog) => <option key={catalog.catalogId} value={catalog.catalogId}>
+              {(catalog.context ?? []).map((context) => channels.find(([key]) => key === context)?.[1] ?? context).join(", ") || catalog.catalogId}
+              {" · "}{catalog.status === "AVAILABLE" ? "Disponível" : catalog.status}
+            </option>)}
+          </select>
+        </label>
+        {categories.isSuccess && <label className="grid gap-1.5 text-sm font-medium text-slate-700">
+          Categoria
+          <select className={input} value={selected} onChange={(event) => setSelected(event.target.value)}>
+            <option value="">Selecione uma categoria</option>
+            {categories.data.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
+          </select>
+        </label>}
+      </div>}
     </div>}
-    {categories.isSuccess && <>
-      <CategoryForm key={catalogId} path={categoryPath} refresh={() => categories.refetch()} />
-      <label className="grid max-w-lg gap-1">Categoria<select className={input} value={selected} onChange={(event) => setSelected(event.target.value)}>
-        <option value="">Selecione uma categoria</option>
-        {categories.data.map(({ id, name }) => <option value={id} key={id}>{name}</option>)}
-      </select></label>
-    </>}
+    {categories.isSuccess && (
+      <details key={catalogId} className="rounded-xl border border-slate-200 bg-white">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-slate-950">Nova categoria</summary>
+        <div className="px-3 pb-3">
+          <CategoryForm path={categoryPath} refresh={() => categories.refetch()} />
+        </div>
+      </details>
+    )}
     {deletionNotice && <p role="status">{deletionNotice}</p>}
     {removeCategory.error && <p role="alert" className="text-red-700">
       {removeCategory.error instanceof ApiError ? removeCategory.error.message : "Não foi possível excluir a categoria."}
@@ -462,19 +474,5 @@ function CatalogManager({ scope }: { scope: string }) {
 }
 
 export function IFoodCatalogPanel({ tenantId, merchantId }: { tenantId: number; merchantId: string }) {
-  const [open, setOpen] = useState(false);
-  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 text-sm">
-    <button type="button" aria-expanded={open} onClick={() => setOpen(!open)}
-      className="flex w-full items-center gap-3 p-4 text-left hover:bg-red-50/60 sm:p-5">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-100 text-red-700">
-        <BookOpen className="size-5" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-semibold text-slate-950">Cardápio iFood</span>
-        <span className="block text-slate-600">Categorias, produtos, complementos e preços</span>
-      </span>
-      <ChevronDown className={`size-5 shrink-0 text-slate-500 ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-    </button>
-    {open && <CatalogManager scope={`${tenantId}-${merchantId}`} />}
-  </section>;
+  return <CatalogManager scope={`${tenantId}-${merchantId}`} />;
 }

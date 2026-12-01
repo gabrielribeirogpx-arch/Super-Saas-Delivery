@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
-import { ArrowUpRight, CircleAlert, CircleCheck, Link2, RefreshCw, ShoppingBag, Truck } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { ArrowUpRight, BookOpen, CircleAlert, CircleCheck, LayoutGrid, Link2, MessageSquare, RefreshCw, ShoppingBag, Store, Truck } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Badge } from "@/components/ui/badge";
@@ -118,7 +119,43 @@ function IFoodAutoAcceptSetting({ enabled, refresh }: { enabled: boolean; refres
   );
 }
 
-export default function IntegrationsPage() {
+const integrationPath = "/minha-loja/integracoes";
+const sections = [
+  { id: "visao-geral", label: "Visão geral", icon: LayoutGrid },
+  { id: "loja", label: "Operação da loja", icon: Store, detail: "Consulte a disponibilidade e ajuste pausas e horários." },
+  { id: "cardapio", label: "Cardápio", icon: BookOpen, detail: "Gerencie categorias, produtos, complementos e preços no iFood." },
+  { id: "avaliacoes", label: "Avaliações", icon: MessageSquare, detail: "Consulte o feedback dos clientes e responda pelo Fomizero." },
+] as const;
+
+type Area = typeof sections[number]["id"];
+
+function IFoodModules({ area, tenantId, merchantId }: { area: Area; tenantId: number; merchantId: string }) {
+  const [visited, setVisited] = useState<ReadonlySet<Area>>(() => new Set([area]));
+  useEffect(() => {
+    setVisited((current) => current.has(area) ? current : new Set([...current, area]));
+  }, [area]);
+
+  return sections.slice(1).map((section) => {
+    if (!("detail" in section) || (section.id !== area && !visited.has(section.id))) return null;
+    const Panel = {
+      loja: IFoodMerchantPanel,
+      cardapio: IFoodCatalogPanel,
+      avaliacoes: IFoodReviewPanel,
+    }[section.id];
+    return (
+      <section key={section.id} hidden={section.id !== area} aria-labelledby={`ifood-area-${section.id}`}>
+        <div className="mb-5">
+          <h2 id={`ifood-area-${section.id}`} className="text-xl font-semibold tracking-tight text-slate-950">{section.label} iFood</h2>
+          <p className="mt-1 text-sm text-slate-600">{section.detail}</p>
+        </div>
+        <Panel tenantId={tenantId} merchantId={merchantId} />
+      </section>
+    );
+  });
+}
+
+function IntegrationsContent() {
+  const searchParams = useSearchParams();
   const { data: session } = useSession();
   const integration = useQuery({
     queryKey: ["tenant", session?.tenant_id, "ifood-integration"],
@@ -149,6 +186,12 @@ export default function IntegrationsPage() {
       ? "Autorize o Fomizero no iFood para começar a receber pedidos desta loja."
       : "A conexão com o iFood ainda não está disponível para esta loja.",
   }[status];
+  const merchantId = integration.data?.merchant_id;
+  const owner = session?.role === "owner";
+  const requestedArea = searchParams.get("area");
+  const area = owner && merchantId
+    ? sections.find((section) => section.id === requestedArea)?.id ?? "visao-geral"
+    : "visao-geral";
   const eventLabels: Record<string, string> = {
     PLACED: "Pedido recebido", CONFIRMED: "Pedido confirmado",
     PREPARATION_STARTED: "Preparo iniciado", READY_TO_PICKUP: "Pronto para coleta",
@@ -158,26 +201,51 @@ export default function IntegrationsPage() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-2 sm:px-6">
+    <div className="mx-auto w-full max-w-7xl space-y-5 px-4 py-4 sm:px-6 lg:py-6">
       <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-950">Integrações</h1>
-        <p className="mt-1 text-sm text-slate-600">Gerencie a conexão e a operação da sua loja no iFood.</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Integrações</h1>
       </header>
-      <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-4 border-b border-red-100 bg-gradient-to-r from-red-50 via-white to-white px-5 py-6 sm:px-7">
-          <span className="grid h-14 w-20 shrink-0 place-items-center rounded-2xl border border-red-100 bg-white shadow-sm">
-            <img src="/brand/ifood.svg" alt="" width={52} height={28} />
+      <Card className="overflow-hidden rounded-2xl border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-4 border-b border-red-100 bg-gradient-to-br from-red-50 via-white to-white px-4 py-5 sm:px-7 sm:py-6">
+          <span className="grid h-12 w-16 shrink-0 place-items-center rounded-xl border border-red-100 bg-white shadow-sm">
+            <img src="/brand/ifood.svg" alt="" width={46} height={24} />
           </span>
-          <div>
-            <h2 className="text-lg font-semibold text-slate-950">iFood</h2>
-            <p className="text-sm text-slate-600">Pedidos, entregas e operação da loja</p>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-semibold tracking-tight text-slate-950">iFood</h2>
+            {merchantId && <p className="break-words text-sm text-slate-600">{integration.data?.merchant_name || "Loja de teste iFood"}</p>}
           </div>
           {environment && (
-            <Badge variant="outline" className="border-slate-200 bg-white text-slate-700 sm:ml-auto">
+            <Badge variant="outline" className="border-slate-200 bg-white text-slate-700">
               {environment === "test" ? "Ambiente de teste" : "Produção"}
             </Badge>
           )}
+          {(merchantId || event) && (
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+              <Button asChild variant="outline" size="sm">
+                <Link href="/orders"><ShoppingBag className="mr-2 size-4" aria-hidden="true" />Pedidos</Link>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/admin/${session?.tenant_id}/delivery`}><Truck className="mr-2 size-4" aria-hidden="true" />Entregas</Link>
+              </Button>
+            </div>
+          )}
         </div>
+        {owner && merchantId && (
+          <nav aria-label="Áreas da integração iFood" className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50/75 px-3 py-2 sm:flex sm:flex-wrap sm:px-6">
+            {sections.map(({ id, label, icon: Icon }) => (
+              <Link key={id} href={id === "visao-geral" ? integrationPath : `${integrationPath}?area=${id}`}
+                scroll={false} aria-current={id === area ? "page" : undefined}
+                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:px-4 ${
+                  id === area
+                    ? "bg-white text-red-700 shadow-sm ring-1 ring-slate-200"
+                    : "text-slate-600 hover:bg-white hover:text-slate-950"
+                }`}>
+                <Icon className="size-4 shrink-0" aria-hidden="true" />
+                {label}
+              </Link>
+            ))}
+          </nav>
+        )}
         <CardContent className="space-y-5 p-5 sm:p-6">
           {integration.isPending ? (
             <LoadingExperience label="Consultando a integração do iFood" compact />
@@ -185,87 +253,79 @@ export default function IntegrationsPage() {
             <RequestErrorState error={integration.error} />
           ) : (
             <>
-              <div role="status" className={`flex items-start gap-3 rounded-xl border p-4 ${
-                connected ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                  : needsAttention ? "border-amber-200 bg-amber-50 text-amber-950"
-                  : "border-slate-200 bg-slate-50 text-slate-800"
-              }`}>
-                <StatusIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-                <div>
-                  <p className="font-semibold">{statusLabel}</p>
-                  <p className="mt-1 text-sm">{statusDescription}</p>
-                </div>
-              </div>
-              {(integration.data?.merchant_id || event) && (
-                <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                  {integration.data?.merchant_id && (
-                    <div className="min-w-0 rounded-xl border border-slate-200 p-4">
-                      <dt className="font-medium text-slate-600">Loja vinculada</dt>
-                      <dd className="mt-1 font-semibold text-slate-950">
-                        {integration.data.merchant_name || "Loja de teste iFood"}
-                      </dd>
-                      <dd className="mt-1 break-all text-xs text-slate-500">{integration.data.merchant_id}</dd>
-                    </div>
-                  )}
-                  <div className="rounded-xl border border-slate-200 p-4">
-                    <dt className="font-medium text-slate-600">Última atividade recebida</dt>
-                    {event ? (
-                      <>
-                        <dd className="mt-1 font-semibold text-slate-950">{eventLabels[event.code] ?? "Atualização do iFood"}</dd>
-                        <dd className="mt-1 text-xs text-slate-500">
-                          <time dateTime={event.received_at}>{dateTime.format(new Date(event.received_at))}</time>
-                        </dd>
-                      </>
-                    ) : <dd className="mt-1 text-slate-600">Nenhuma atividade recebida ainda.</dd>}
+              {area === "visao-geral" && <div className="space-y-5">
+                <div role="status" className={`flex items-start gap-3 rounded-xl border p-4 ${
+                  connected ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                    : needsAttention ? "border-amber-200 bg-amber-50 text-amber-950"
+                    : "border-slate-200 bg-slate-50 text-slate-800"
+                }`}>
+                  <StatusIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="font-semibold">{statusLabel}</p>
+                    <p className="mt-1 text-sm">{statusDescription}</p>
                   </div>
-                </dl>
-              )}
-              {session?.role === "owner" && typeof integration.data?.auto_accept_enabled === "boolean" && (
-                <IFoodAutoAcceptSetting key={`${session.tenant_id}-${integration.data.merchant_id}`}
-                  enabled={integration.data.auto_accept_enabled} refresh={() => integration.refetch()} />
-              )}
-              {session?.role === "owner" && integration.data?.production_available && (
-                <ConnectIFood key={`${session.tenant_id}-${integration.data.merchant_id ?? ""}`}
-                  integration={integration.data} refresh={() => { void integration.refetch(); }} />
-              )}
-              {session?.role === "owner" && integration.data?.merchant_id && (
-                <IFoodMerchantPanel key={`${session.tenant_id}-${integration.data.merchant_id}`}
-                  tenantId={session.tenant_id} merchantId={integration.data.merchant_id} />
-              )}
-              {session?.role === "owner" && integration.data?.merchant_id && (
-                <IFoodCatalogPanel key={`${session.tenant_id}-${integration.data.merchant_id}-catalog`}
-                  tenantId={session.tenant_id} merchantId={integration.data.merchant_id} />
-              )}
-              {session?.role === "owner" && integration.data?.merchant_id && (
-                <IFoodReviewPanel key={`${session.tenant_id}-${integration.data.merchant_id}-review`}
-                  tenantId={session.tenant_id} merchantId={integration.data.merchant_id} />
-              )}
-              <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
+                </div>
                 {(integration.data?.merchant_id || event) && (
-                  <>
-                    <Button asChild variant="outline" size="sm">
-                      <Link href="/orders"><ShoppingBag className="mr-2 h-4 w-4" aria-hidden="true" />Ver pedidos</Link>
-                    </Button>
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={`/admin/${session?.tenant_id}/delivery`}><Truck className="mr-2 h-4 w-4" aria-hidden="true" />Ver entregas</Link>
-                    </Button>
-                  </>
+                  <dl className="grid gap-4 text-sm sm:grid-cols-2">
+                    {integration.data?.merchant_id && (
+                      <div className="min-w-0 rounded-xl border border-slate-200 p-4">
+                        <dt className="font-medium text-slate-600">Loja vinculada</dt>
+                        <dd className="mt-1 font-semibold text-slate-950">
+                          {integration.data.merchant_name || "Loja de teste iFood"}
+                        </dd>
+                        <dd className="mt-1 break-all text-xs text-slate-500">{integration.data.merchant_id}</dd>
+                      </div>
+                    )}
+                    <div className="rounded-xl border border-slate-200 p-4">
+                      <dt className="font-medium text-slate-600">Última atividade recebida</dt>
+                      {event ? (
+                        <>
+                          <dd className="mt-1 font-semibold text-slate-950">{eventLabels[event.code] ?? "Atualização do iFood"}</dd>
+                          <dd className="mt-1 text-xs text-slate-500">
+                            <time dateTime={event.received_at}>{dateTime.format(new Date(event.received_at))}</time>
+                          </dd>
+                        </>
+                      ) : <dd className="mt-1 text-slate-600">Nenhuma atividade recebida ainda.</dd>}
+                    </div>
+                  </dl>
                 )}
-                {session?.role === "owner" && (
-                  <Button asChild variant="outline" size="sm">
-                    <a href="https://portal.ifood.com.br/services" target="_blank" rel="noopener noreferrer">
-                      Opções de entrega no iFood <ArrowUpRight className="ml-1 h-4 w-4" aria-hidden="true" />
-                    </a>
+                {session?.role === "owner" && typeof integration.data?.auto_accept_enabled === "boolean" && (
+                  <IFoodAutoAcceptSetting key={`${session.tenant_id}-${integration.data.merchant_id}`}
+                    enabled={integration.data.auto_accept_enabled} refresh={() => integration.refetch()} />
+                )}
+                {session?.role === "owner" && integration.data?.production_available && (
+                  <ConnectIFood key={`${session.tenant_id}-${integration.data.merchant_id ?? ""}`}
+                    integration={integration.data} refresh={() => { void integration.refetch(); }} />
+                )}
+                <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-4">
+                  {session?.role === "owner" && (
+                    <Button asChild variant="outline" size="sm">
+                      <a href="https://portal.ifood.com.br/services" target="_blank" rel="noopener noreferrer">
+                        Opções de entrega no iFood <ArrowUpRight className="ml-1 h-4 w-4" aria-hidden="true" />
+                      </a>
+                    </Button>
+                  )}
+                  <Button type="button" variant="ghost" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
+                    <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />Atualizar status
                   </Button>
-                )}
-                <Button type="button" variant="ghost" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
-                  <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />Atualizar status
-                </Button>
-              </div>
+                </div>
+              </div>}
+              {owner && session && merchantId && (
+                <IFoodModules key={`${session.tenant_id}-${merchantId}`} area={area}
+                  tenantId={session.tenant_id} merchantId={merchantId} />
+              )}
             </>
           )}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function IntegrationsPage() {
+  return (
+    <Suspense fallback={<LoadingExperience label="Carregando integrações" compact />}>
+      <IntegrationsContent />
+    </Suspense>
   );
 }

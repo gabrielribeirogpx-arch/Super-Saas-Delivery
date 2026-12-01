@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Activity, CalendarClock, ChevronDown, CirclePause, Plus, RefreshCw, Store } from "lucide-react";
 
@@ -284,38 +284,25 @@ function MerchantStore({ path, name }: { path: string; name: string }) {
 }
 
 export function IFoodMerchantPanel({ tenantId, merchantId }: { tenantId: number; merchantId: string }) {
-  const panelId = useId();
-  const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState("");
-  const stores = useQuery({ queryKey: ["ifood-merchants", tenantId, merchantId], enabled: open, queryFn: () => api.get<Merchant[]>(endpoint) });
-  const store = stores.data?.find((item) => item.id === selected) ?? (stores.data?.length === 1 ? stores.data[0] : undefined);
-  return <section className="overflow-hidden rounded-2xl border border-slate-200 bg-slate-50 text-sm">
-    <button type="button" aria-expanded={open} aria-controls={panelId} onClick={() => setOpen(!open)}
-      className="flex w-full items-center gap-3 p-4 text-left transition-colors hover:bg-red-50/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-red-500 sm:p-5">
-      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-100 text-red-700">
-        <Store className="size-5" aria-hidden="true" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-base font-semibold text-slate-950">Gerenciar lojas iFood</span>
-        <span className="block text-slate-600">Disponibilidade, pausas e horários</span>
-      </span>
-      <ChevronDown className={`size-5 shrink-0 text-slate-500 transition-transform ${open ? "rotate-180" : ""}`} aria-hidden="true" />
-    </button>
-    <div id={panelId} hidden={!open}>
-      {open && <div className="space-y-4 border-t border-slate-200 p-3 sm:p-5">
-        {stores.isPending && <p role="status">Consultando lojas vinculadas…</p>}
-        {stores.isError && <div className="space-y-2"><RequestErrorState error={stores.error} />
-          <Button variant="outline" size="sm" onClick={() => void stores.refetch()}>Consultar novamente</Button></div>}
-        {stores.data?.length === 0 && <p>O iFood não retornou nenhuma loja vinculada a este restaurante.</p>}
-        {!!stores.data?.length && <label className="grid max-w-lg gap-1.5 font-medium text-slate-700">
-          Loja vinculada
-          <select className={field} value={store?.id ?? ""} onChange={(event) => setSelected(event.target.value)}>
-            {!store && <option value="" disabled>Selecione uma loja</option>}
-            {stores.data.map((item) => <option key={item.id} value={item.id}>{item.name || item.corporateName || item.id}</option>)}
-          </select>
-        </label>}
-        {store && <MerchantStore key={store.id} path={endpoint + "/" + store.id} name={store.name || store.corporateName || store.id} />}
-      </div>}
-    </div>
-  </section>;
+  const stores = useQuery({
+    queryKey: ["ifood-merchants", tenantId, merchantId],
+    queryFn: () => api.get<Merchant[]>(endpoint),
+  });
+  const store = stores.data?.find((item) => item.id === selected)
+    ?? (stores.data?.length === 1 ? stores.data[0] : undefined);
+  return <div className="space-y-4 text-sm">
+    {stores.isPending && <p role="status">Consultando lojas vinculadas…</p>}
+    {stores.isError && <div className="space-y-2"><RequestErrorState error={stores.error} />
+      <Button variant="outline" size="sm" onClick={() => void stores.refetch()}>Consultar novamente</Button></div>}
+    {stores.data?.length === 0 && <p>O iFood não retornou nenhuma loja vinculada a este restaurante.</p>}
+    {!!stores.data?.length && <label className="grid max-w-lg gap-1.5 font-medium text-slate-700">
+      Loja vinculada
+      <select className={field} value={store?.id ?? ""} onChange={(event) => setSelected(event.target.value)}>
+        {!store && <option value="" disabled>Selecione uma loja</option>}
+        {stores.data.map((item) => <option key={item.id} value={item.id}>{item.name || item.corporateName || item.id}</option>)}
+      </select>
+    </label>}
+    {store && <MerchantStore key={store.id} path={endpoint + "/" + store.id} name={store.name || store.corporateName || store.id} />}
+  </div>;
 }

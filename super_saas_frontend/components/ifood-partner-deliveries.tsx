@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
@@ -115,7 +117,12 @@ export function IFoodPartnerDeliveries({ tenantId }: { tenantId: number }) {
 
   return (
     <Card>
-      <CardHeader><CardTitle>Entregas parceiras iFood</CardTitle></CardHeader>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+        <CardTitle>Entregas parceiras iFood</CardTitle>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/minha-loja/integracoes">Integração iFood</Link>
+        </Button>
+      </CardHeader>
       <CardContent>
         {orders.data.deliveries.length === 0 ? (
           <p className="text-sm text-slate-600">
