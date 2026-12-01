@@ -500,9 +500,11 @@ function MenuHighlights({ items, onAdd }: { items: PublicMenuItem[]; onAdd: (ite
 function MenuCategoryNav({ categories, activeCategory, onSelect, icons }: { icons?: StorefrontDesign["category_icons"]; categories: PublicMenuCategory[]; activeCategory: string; onSelect: (categoryId: string) => void }) {
   return (
     <nav className={styles.categoryNav} aria-label="Categorias do cardápio">
-      {[{ id: "all", name: "Todos" }, ...categories.map((category) => ({ id: String(category.id), name: category.name }))].map((category) => (
-        <button key={category.id} type="button" className={`${styles.pill} ${activeCategory === category.id ? styles.pillActive : ""}`} aria-current={activeCategory === category.id ? "true" : undefined} onClick={() => onSelect(category.id)}><CategoryIcon name={category.name} selected={icons?.[Number(category.id)]} />{category.name}</button>
-      ))}
+      <div className={styles.categoryScroll}>
+        {[{ id: "all", name: "Todos" }, ...categories.map((category) => ({ id: String(category.id), name: category.name }))].map((category) => (
+          <button key={category.id} type="button" className={`${styles.pill} ${activeCategory === category.id ? styles.pillActive : ""}`} aria-current={activeCategory === category.id ? "true" : undefined} onClick={() => onSelect(category.id)}><CategoryIcon name={category.name} selected={icons?.[Number(category.id)]} />{category.name}</button>
+        ))}
+      </div>
     </nav>
   );
 }

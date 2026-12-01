@@ -47,7 +47,7 @@
 .note textarea { width: 100%; resize: vertical; border: 1px solid var(--border-medium); border-radius: 12px; padding: 10px; background: var(--bg-card); color: var(--text-primary); font: inherit; }
 .actions { flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border-default); background: var(--bg-page); }
 .quantity span { min-width: 20px; text-align: center; font-weight: 700; }
-.addButton { flex: 1; min-width: 0; min-height: 48px; padding: 8px; border: 0; border-radius: var(--button-radius, 14px); background: var(--cart-bg); color: var(--cart-text); font-size: 14px; font-weight: 700; }
+.addButton { flex: 1; min-width: 0; min-height: 48px; padding: 8px; border: 0; border-radius: var(--button-radius, 14px); background: var(--premium-accent, var(--cart-bg)); color: var(--action-icon-ink, var(--cart-text)); font-size: 14px; font-weight: 700; }
 .addButton:disabled { opacity: .55; }
 .closeButton:focus-visible, .option:focus-visible, .stepper button:focus-visible, .actions button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 

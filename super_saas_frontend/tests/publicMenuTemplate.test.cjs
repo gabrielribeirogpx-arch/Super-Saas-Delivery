@@ -26,6 +26,7 @@ for (const extension of ['.ts', '.tsx']) {
   }).outputText, filename);
 }
 const { PublicMenuPage } = require('../components/PublicMenu/PublicMenuPage.tsx');
+const { ItemDetailSheet } = require('../components/ItemDetailSheet/index.tsx');
 Module._load = originalLoad;
 const menu = {
   slug: 'loja', tenant_id: 1, tenant: { name: 'Sabores da Casa com um nome bem longo', estimated_prep_time: '25-40 min' },
@@ -90,6 +91,9 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
   const css = fs.readFileSync(path.join(root, 'styles/menu-tokens.css'), 'utf8') + fs.readFileSync(path.join(root, 'components/PublicMenu/PublicMenu.module.css'), 'utf8');
   const bannerMenu = {
     ...menu,
+    categories: [...menu.categories, ...['Burgers', 'Pratos', 'Porções', 'Bebidas', 'Sobremesas'].map((name, index) => ({
+      id: index + 2, name, items: [],
+    }))],
     public_settings: {
       ...menu.public_settings,
       primary_color: "#f97316",
@@ -125,10 +129,16 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
       const categoryGap = categoryButtons.length > 1
         ? categoryButtons[1].getBoundingClientRect().left - categoryButtons[0].getBoundingClientRect().right
         : null;
+      const categoryScroller = d.querySelector('.categoryScroll');
+      const categoryGutter = categoryScroller.getBoundingClientRect().left;
+      categoryScroller.scrollLeft = categoryScroller.scrollWidth;
+      const canScrollCategories = categoryScroller.scrollLeft > 0;
       const titleStyle = getComputedStyle(d.querySelector('h1.storeName'));
       return {
         banner: banner ? { ratio: banner.clientWidth / banner.clientHeight, fit: getComputedStyle(banner.querySelector('img')).objectFit } : null,
         categoryGap,
+        categoryGutter,
+        canScrollCategories,
         width: Number(f.width), scroll: d.documentElement.scrollWidth,
         height: d.querySelector('.hero').getBoundingClientRect().height,
         theme: d.querySelector('main').dataset.theme,
@@ -156,6 +166,8 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
     }
     for (const result of results) {
       assert.ok(result.scroll <= result.width, JSON.stringify(result));
+      assert.ok(result.categoryGutter >= 20);
+      if (result.banner) assert.ok(result.canScrollCategories);
       assert.equal(result.height, 330);
       assert.equal(result.overlay, 'block');
       assert.match(result.titleFont, /^Inter,/);
@@ -231,6 +243,15 @@ test('compact install action appears before categories and store status keeps th
       for (const selector of ['.pillActive', '.pillActive svg', '.highlightAdd', '.addBtn', '.installButton']) {
         assert.equal(await page.$eval(selector, element => getComputedStyle(element).color), color);
       }
+      const sheetMarkup = renderToStaticMarkup(React.createElement(ItemDetailSheet, {
+        item: menu.categories[0].items[0], theme: 'white', onClose() {}, onAddToCart() {},
+      }));
+      const sheetCss = fs.readFileSync(path.join(root, 'components/ItemDetailSheet/ItemDetailSheet.module.css'), 'utf8');
+      await page.setContent(`<style>${css}${sheetCss}</style>${render(iconMenu).replace('</main>', sheetMarkup + '</main>')}`);
+      const sheetButton = await page.$eval('.sheet .addButton', button => ({
+        color: getComputedStyle(button).color, background: getComputedStyle(button).backgroundColor,
+      }));
+      assert.deepEqual(sheetButton, { color, background: 'rgb(255, 89, 0)' });
     }
     const coverMenu = { ...menu, public_settings: { ...menu.public_settings, cover_image_url: '/cover.png' } };
     for (const theme of ['white', 'dark']) {
