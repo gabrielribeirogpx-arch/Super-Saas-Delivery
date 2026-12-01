@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError } from "@/components/request-error-state";
 
+import { Food99Deliveries } from "@/components/delivery/Food99Deliveries";
 import { IFoodOnDemandAction } from "@/components/delivery/IFoodOnDemandAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -152,7 +153,7 @@ export default function DeliveryPage() {
         {ordersQuery.data.length === 0 && (
           <Card>
             <CardContent className="pt-6 text-sm text-slate-500">
-              Nenhum pedido aguardando entrega.
+              Nenhum pedido nativo aguardando entrega.
             </CardContent>
           </Card>
         )}
@@ -221,6 +222,7 @@ export default function DeliveryPage() {
           );
         })}
       </div>
+      <Food99Deliveries tenantId={session?.tenant_id ?? undefined} />
     </div>
   );
 }

@@ -140,6 +140,22 @@ def ready_order(client, app_id, secret, app_shop_id, order_id):
         raise Food99Error("A 99Food não confirmou o fim do preparo")
 
 
+def deliver_order(client, app_id, secret, app_shop_id, order_id):
+    delivered = _send_order_action(client, app_id, secret, app_shop_id, order_id, "GET", "delivered")
+    if delivered is False:
+        raise Food99Error("A 99Food não confirmou a entrega")
+
+
+def delivery_details(order):
+    result = {"delivery_type": order.get("delivery_type"), "delivery_address": None}
+    if result["delivery_type"] == 2:
+        address = order.get("receive_address")
+        if isinstance(address, dict):
+            parts = (address.get(key) for key in ("poi_address", "house_number", "city"))
+            result["delivery_address"] = ", ".join(part for part in parts if isinstance(part, str) and part)
+    return result
+
+
 def kitchen_card(order, order_id, received_at):
     if order.get("cancel_time") or order.get("complete_time"):
         return None

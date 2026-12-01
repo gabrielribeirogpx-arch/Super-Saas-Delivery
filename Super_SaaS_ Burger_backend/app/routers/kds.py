@@ -4,7 +4,7 @@ import json
 import os
 import re
 from datetime import datetime, timezone
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -24,7 +24,7 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.tenant import Tenant
 from app.services.admin_audit import log_admin_action
-from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, confirm_order, fetch_order, ready_order
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, confirm_order, deliver_order, delivery_details, fetch_order, ready_order
 from app.services.order_outbox import enqueue_order_status_changed
 
 router = APIRouter(tags=["kds"])
@@ -158,6 +158,7 @@ def list_kds_orders(
         test_cards = list(db.scalars(select(Food99TestOrder.card).where(
             Food99TestOrder.tenant_id == tenant_id,
             Food99TestOrder.card.is_not(None),
+            Food99TestOrder.card["status"].as_string() != "out_for_delivery",
         )).all())
     if not orders:
         return test_cards
@@ -308,6 +309,38 @@ def ready_food99_kds_order(
     return _advance_food99_order(request, order_id, tenant_id, db, user, target="ready")
 
 
+@router.get("/api/delivery/99food/orders")
+def list_food99_delivery_orders(
+    request: Request,
+    tenant_id: int = Depends(get_request_tenant_id),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_admin_user),
+):
+    require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
+    cards = db.scalars(select(Food99TestOrder.card).where(
+        Food99TestOrder.tenant_id == tenant_id,
+        Food99TestOrder.card["status"].as_string().in_(["ready", "out_for_delivery"]),
+    ))
+    return [{
+        key: card.get(key) for key in (
+            "food99_order_id", "daily_order_number", "status", "delivery_type", "delivery_address",
+        )
+    } for card in cards]
+
+
+@router.post("/api/delivery/99food/orders/{order_id}/{action}")
+def update_food99_delivery_order(
+    request: Request,
+    order_id: str,
+    action: Literal["check", "dispatch", "delivered"],
+    tenant_id: int = Depends(get_request_tenant_id),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_admin_user),
+):
+    target = {"check": "delivery_check", "dispatch": "out_for_delivery", "delivered": "delivered"}[action]
+    return _advance_food99_order(request, order_id, tenant_id, db, user, target=target)
+
+
 def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
     if not re.fullmatch(r"[1-9][0-9]{0,18}", order_id) or int(order_id) > MAX_ID:
@@ -322,11 +355,19 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
         Food99TestOrder.tenant_id == tenant_id,
         Food99TestOrder.order_id == order_id,
     ).with_for_update())
+    if test_order is not None and test_order.card is None and target == "delivered":
+        return {"status": "closed"}
     if test_order is None or test_order.card is None:
         raise HTTPException(404, "Pedido 99Food indisponível")
 
     current = test_order.card["status"]
-    if current == target or (current == "ready" and target == "preparing"):
+    if current == target or (current in {"ready", "out_for_delivery"} and target == "preparing"):
+        return {"status": current}
+    if target in {"delivery_check", "out_for_delivery"} and current != "ready":
+        raise HTTPException(409, "Marque o pedido como pronto antes de iniciar a entrega")
+    if target == "delivered" and current != "out_for_delivery":
+        raise HTTPException(409, "Registre a saída antes de confirmar a entrega")
+    if target == "ready" and current == "out_for_delivery":
         return {"status": current}
     if target == "ready" and current != "preparing":
         raise HTTPException(409, "Aceite o pedido 99Food antes de marcar como pronto")
@@ -345,17 +386,31 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
                 test_order.card = None
                 db.commit()
                 raise HTTPException(409, "O pedido já foi encerrado na 99Food")
-            if target == "ready":
+            if target in {"out_for_delivery", "delivered"} and details.get("delivery_type") != 2:
+                raise HTTPException(409, "Esta ação é exclusiva para entrega própria da loja")
+            if target == "delivered":
+                deliver_order(client, app_id, secret, app_shop_id, order_id)
+            elif target == "ready":
                 ready_order(client, app_id, secret, app_shop_id, order_id)
-            elif not details.get("shop_confirm_time"):
+            elif target == "preparing" and not details.get("shop_confirm_time"):
                 confirm_order(client, app_id, secret, app_shop_id, order_id)
     except Food99Error as exc:
-        action = "marcar o pedido como pronto" if target == "ready" else "aceitar o pedido"
+        action = {
+            "ready": "marcar o pedido como pronto",
+            "preparing": "aceitar o pedido",
+            "delivery_check": "consultar a modalidade",
+            "out_for_delivery": "registrar a saída",
+            "delivered": "confirmar a entrega",
+        }[target]
         raise HTTPException(502, f"Não foi possível {action}. {exc}") from None
 
-    test_order.card = {**test_order.card, "status": target}
+    status = current if target == "delivery_check" else target
+    if target == "delivered":
+        test_order.card = None
+    else:
+        test_order.card = {**test_order.card, **delivery_details(details), "status": status}
     db.commit()
-    return {"status": target}
+    return {"status": status}
 
 
 @router.post("/api/kds/orders/{order_id}/start")
