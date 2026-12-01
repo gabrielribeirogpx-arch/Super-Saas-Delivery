@@ -92,6 +92,7 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
     ...menu,
     public_settings: {
       ...menu.public_settings,
+      primary_color: "#f97316",
       storefront_design: { category_icons: {}, banners: [{
         name: 'Oferta', title: 'Oferta do dia', image_only: true, image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
         action: 'coupon', target_id: 7, active: true,
@@ -120,9 +121,14 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
       const image = d.querySelector('.highlightMedia');
       const thumbnail = d.querySelector('.itemMedia');
       const banner = d.querySelector('.bannerSlide[data-image-only="true"]');
+      const categoryButtons = [...d.querySelectorAll('.categoryNav .pill')];
+      const categoryGap = categoryButtons.length > 1
+        ? categoryButtons[1].getBoundingClientRect().left - categoryButtons[0].getBoundingClientRect().right
+        : null;
       const titleStyle = getComputedStyle(d.querySelector('h1.storeName'));
       return {
         banner: banner ? { ratio: banner.clientWidth / banner.clientHeight, fit: getComputedStyle(banner.querySelector('img')).objectFit } : null,
+        categoryGap,
         width: Number(f.width), scroll: d.documentElement.scrollWidth,
         height: d.querySelector('.hero').getBoundingClientRect().height,
         theme: d.querySelector('main').dataset.theme,
@@ -164,6 +170,7 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
       }
       assert.notEqual(result.installVisible, 'none');
       if (result.ratio) assert.ok(Math.abs(result.ratio - 1) < .03);
+      if (result.categoryGap !== null) assert.equal(result.categoryGap, 8);
       if (result.thumbnailRatio) assert.equal(result.thumbnailRatio, 1);
     }
   } finally {
