@@ -23,7 +23,7 @@ export function PromotionalBanners({ banners, onAction }: Props) {
           const label = banner.button_label || (banner.action === "coupon" ? "Usar cupom" : "Ver oferta");
           const hasAction = banner.action !== "none";
           return (
-            <div className={styles.bannerSlide} key={index}>
+            <div className={styles.bannerSlide} data-image-only={banner.image_only || undefined} key={index}>
               <picture>
                 {banner.desktop_image_url && <source media="(min-width: 768px)" srcSet={banner.desktop_image_url} />}
                 <img src={banner.image_url} alt={banner.image_only ? banner.name : ""} loading={index ? "lazy" : "eager"} />
