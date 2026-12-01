@@ -93,7 +93,7 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
     public_settings: {
       ...menu.public_settings,
       storefront_design: { category_icons: {}, banners: [{
-        name: 'Oferta', title: 'Oferta do dia', image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+        name: 'Oferta', title: 'Oferta do dia', image_only: true, image_url: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
         action: 'coupon', target_id: 7, active: true,
       }] },
       banner_coupon_codes: { 7: 'OFERTA' },
@@ -119,8 +119,10 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
       const d = f.contentDocument;
       const image = d.querySelector('.highlightMedia');
       const thumbnail = d.querySelector('.itemMedia');
+      const banner = d.querySelector('.bannerSlide[data-image-only="true"]');
       const titleStyle = getComputedStyle(d.querySelector('h1.storeName'));
       return {
+        banner: banner ? { ratio: banner.clientWidth / banner.clientHeight, fit: getComputedStyle(banner.querySelector('img')).objectFit } : null,
         width: Number(f.width), scroll: d.documentElement.scrollWidth,
         height: d.querySelector('.hero').getBoundingClientRect().height,
         theme: d.querySelector('main').dataset.theme,
@@ -141,6 +143,11 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
       };
     }));
     assert.equal(results.length, 15);
+    assert.equal(results.filter(result => result.banner).length, 5);
+    for (const { banner } of results.filter(result => result.banner)) {
+      assert.ok(Math.abs(banner.ratio - 3) < .04);
+      assert.equal(banner.fit, 'contain');
+    }
     for (const result of results) {
       assert.ok(result.scroll <= result.width, JSON.stringify(result));
       assert.equal(result.height, 330);
