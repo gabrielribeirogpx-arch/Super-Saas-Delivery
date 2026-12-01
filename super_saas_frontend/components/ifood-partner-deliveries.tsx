@@ -1,14 +1,10 @@
 "use client";
 
-import Link from "next/link";
-
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { RequestErrorState } from "@/components/request-error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api } from "@/lib/api";
 
 const endpoint = "/api/admin/ifood-orders";
@@ -24,7 +20,7 @@ const deliveryStatuses: Record<string, string> = {
   CANCELLED: "Cancelado",
 };
 
-interface PartnerDelivery {
+export interface PartnerDelivery {
   order_id: string;
   display_id: string;
   state: string;
@@ -78,15 +74,21 @@ function DeliveryTracking({ tenantId, orderId }: { tenantId: number; orderId: st
   );
 }
 
-function PartnerDeliveryCard({ tenantId, delivery }: { tenantId: number; delivery: PartnerDelivery }) {
+export function PartnerDeliveryCard({ tenantId, delivery }: { tenantId: number; delivery: PartnerDelivery }) {
   const [trackingOpen, setTrackingOpen] = useState(false);
+  const stateTone = ["DELIVERED", "CONCLUDED"].includes(delivery.state) ? "bg-emerald-50 text-emerald-800"
+    : delivery.state === "DISPATCHED" ? "bg-violet-50 text-violet-800"
+    : delivery.state === "CANCELLED" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900";
   return (
-    <article className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700">
+    <article className="flex h-full min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 border-t-2 border-t-red-500 bg-white p-4 text-sm text-slate-700 shadow-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="font-semibold text-slate-950">Pedido #{delivery.display_id}</h3>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-red-600">
+          <img src="/brand/ifood.svg" width={23} height={13} className="brightness-0 invert" alt="" />
+        </span>
+        <h3 className="text-base font-semibold text-slate-950">Pedido #{delivery.display_id}</h3>
         <Badge className="border-red-200 bg-red-50 text-red-700" variant="outline">Entrega parceira iFood</Badge>
       </div>
-      <p role="status" className="font-semibold">{deliveryStatuses[delivery.state] ?? "Status indisponível"}</p>
+      <p role="status" className={`rounded-xl px-3 py-2.5 font-semibold ${stateTone}`}>{deliveryStatuses[delivery.state] ?? "Status indisponível"}</p>
       {delivery.ready_pending && <p>Aviso de pedido pronto enviado. Aguardando retorno do iFood.</p>}
       {delivery.state === "READY_TO_PICKUP" && !delivery.driver_assigned && (
         <p>O iFood ainda não informou a atribuição do entregador.</p>
@@ -105,38 +107,12 @@ function PartnerDeliveryCard({ tenantId, delivery }: { tenantId: number; deliver
   );
 }
 
-export function IFoodPartnerDeliveries({ tenantId }: { tenantId: number }) {
-  const orders = useQuery({
+export function useIFoodPartnerDeliveries(tenantId: number | null, enabled: boolean) {
+  return useQuery({
     queryKey: ["tenant", tenantId, "ifood-partner-deliveries"],
     queryFn: () => api.get<{ enabled: boolean; deliveries: PartnerDelivery[] }>(`${endpoint}/deliveries`),
+    enabled,
     refetchInterval: (query) => query.state.data?.enabled ? 10_000 : false,
     retry: false,
   });
-  if (orders.isError) return <RequestErrorState error={orders.error} />;
-  if (!orders.data?.enabled) return null;
-
-  return (
-    <Card>
-      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
-        <CardTitle>Entregas parceiras iFood</CardTitle>
-        <Button asChild variant="outline" size="sm">
-          <Link href="/minha-loja/integracoes">Integração iFood</Link>
-        </Button>
-      </CardHeader>
-      <CardContent>
-        {orders.data.deliveries.length === 0 ? (
-          <p className="text-sm text-slate-600">
-            Os pedidos aparecem aqui assim que são recebidos com a modalidade Entrega parceira do iFood.
-            Confira a modalidade no card do pedido no KDS.
-          </p>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {orders.data.deliveries.map((delivery) => (
-              <PartnerDeliveryCard key={delivery.order_id} tenantId={tenantId} delivery={delivery} />
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
-  );
 }

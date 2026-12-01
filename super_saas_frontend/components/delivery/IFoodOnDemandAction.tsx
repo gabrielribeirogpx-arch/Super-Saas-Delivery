@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -32,10 +32,20 @@ const statusLabels: Record<string, string> = {
   cancelled: "Entrega cancelada pelo iFood",
 };
 
+export function ifoodShipmentQuery(tenantId: number | null, orderId: number) {
+  return {
+    queryKey: ["ifood-on-demand", tenantId, orderId],
+    queryFn: () => api.get<{ shipment: Shipment | null }>(`/api/admin/ifood-on-demand/${orderId}`),
+  };
+}
+
 export function IFoodOnDemandAction({
-  orderId, tenantId, hasShipment, refresh,
+  orderId, tenantId, hasShipment, refresh, ownDispatch, ownDispatchPending = false, managedStatus = false,
 }: {
   orderId: number; tenantId: number; hasShipment: boolean; refresh: () => void;
+  ownDispatch?: (busy: boolean) => ReactNode;
+  ownDispatchPending?: boolean;
+  managedStatus?: boolean;
 }) {
   const path = `/api/admin/ifood-on-demand/${orderId}`;
   const quote = useMutation({ mutationFn: () => api.post<Quote>(path + "/quote") });
@@ -45,8 +55,9 @@ export function IFoodOnDemandAction({
   });
   const active = hasShipment || request.isSuccess;
   const status = useQuery({
-    queryKey: ["ifood-on-demand", tenantId, orderId], enabled: active,
-    queryFn: () => api.get<{ shipment: Shipment | null }>(path), refetchInterval: 30_000,
+    ...ifoodShipmentQuery(tenantId, orderId),
+    enabled: active && !(managedStatus && hasShipment),
+    refetchInterval: 30_000,
   });
   const [selectedCode, setSelectedCode] = useState("");
   const reasons = useMutation({
@@ -66,8 +77,17 @@ export function IFoodOnDemandAction({
   const acting = address.isPending || cancel.isPending;
   const nextStatus = shipment?.status ?? request.data?.status;
   const error = request.error ?? quote.error ?? status.error ?? address.error ?? cancel.error ?? reasons.error;
-  return <section className="space-y-2 rounded-xl border border-red-100 bg-red-50/40 p-3 text-sm">
-    <h3 className="flex items-center gap-2 font-semibold text-slate-950"><Truck className="size-4 text-red-600" aria-hidden="true" /> Entrega pelo iFood</h3>
+  const quoteButton = (
+    <Button type="button" size="sm" variant="outline"
+      className={ownDispatch ? "h-auto min-h-10 whitespace-normal px-2 py-2 leading-tight" : undefined}
+      disabled={quote.isPending || request.isPending || ownDispatchPending}
+      onClick={() => { request.reset(); quote.mutate(); }}>
+      {ownDispatch && <img src="/brand/ifood.svg" width={24} height={13} className="mr-1.5 shrink-0" alt="" />}
+      {quote.isPending ? "Consultando…" : "Cotar entrega pelo iFood"}
+    </Button>
+  );
+  return <section className={ownDispatch && !active ? "space-y-3 text-sm" : "space-y-2 rounded-xl border border-red-100 bg-red-50/40 p-3 text-sm"}>
+    {(!ownDispatch || active) && <h3 className="flex items-center gap-2 font-semibold text-slate-950"><Truck className="size-4 text-red-600" aria-hidden="true" /> Entrega pelo iFood</h3>}
     {active ? <>
       <p role="status">{nextStatus ? statusLabels[nextStatus] ?? "Entrega encaminhada ao iFood" : "Consultando entrega…"}</p>
       {shipment?.pickup_code && <p>Código de coleta: <strong>{shipment.pickup_code}</strong></p>}
@@ -104,13 +124,13 @@ export function IFoodOnDemandAction({
         <p className="text-xs text-slate-600">Compartilhe o link com o cliente para que ele acompanhe a entrega.</p>
       </>}
     </> : <>
-      <Button type="button" size="sm" variant="outline" disabled={quote.isPending || request.isPending}
-        onClick={() => { request.reset(); quote.mutate(); }}>
-        {quote.isPending ? "Consultando…" : "Cotar entrega pelo iFood"}
-      </Button>
+      {ownDispatch ? <div className="grid gap-2 min-[480px]:grid-cols-2">
+        {ownDispatch(request.isPending)}
+        {quoteButton}
+      </div> : quoteButton}
       {quote.data && <div className="space-y-2">
         <p className="font-medium">{money.format(quote.data.price)} · {Math.ceil(quote.data.minimum_seconds / 60)}–{Math.ceil(quote.data.maximum_seconds / 60)} min</p>
-        <Button type="button" size="sm" disabled={request.isPending || quote.isPending} onClick={() => {
+        <Button type="button" size="sm" disabled={request.isPending || quote.isPending || ownDispatchPending} onClick={() => {
           const estimate = quote.data;
           if (!estimate) return;
           if (Date.parse(estimate.expires_at) <= Date.now()) { quote.mutate(); return; }
