@@ -49,7 +49,7 @@ test('public and administrative preview share PublicMenuPage', () => {
     assert.match(html, /data-has-cover="false"/);
     assert.match(html, /logoFallback/);
     assert.match(html, /Hambúrguer da Casa/);
-    assert.match(html, /Tenha a Sabores da Casa com um nome bem longo no seu celular/);
+    assert.match(html, /Instalar o aplicativo de Sabores da Casa com um nome bem longo/);
   }
 });
 test('public menu and preview use the same saved colors, typography and layout in both themes', () => {
@@ -64,7 +64,7 @@ test('public menu and preview use the same saved colors, typography and layout i
       assert.match(html, /--badge-special:#abcdef/);
       assert.match(html, /--button-radius:32px/);
       assert.match(html, /--font-display:Roboto/);
-      assert.match(html, /Instalar aplicativo/);
+      assert.match(html, /Instalar app/);
     }
   }
 });
@@ -179,11 +179,11 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
   }
 });
 
-test('install card and store status use the expected colors in both themes', { skip: !fs.existsSync('/usr/bin/chromium') }, async () => {
+test('compact install action appears before categories and store status keeps theme colors', { skip: !fs.existsSync('/usr/bin/chromium') }, async () => {
   const css = fs.readFileSync(path.join(root, 'styles/menu-tokens.css'), 'utf8') + fs.readFileSync(path.join(root, 'components/PublicMenu/PublicMenu.module.css'), 'utf8');
   const variants = [
-    { color: '#eab308', theme: 'white', foreground: 'rgb(23, 17, 10)', open: 'rgb(220, 252, 231)', closed: 'rgb(255, 228, 230)' },
-    { color: '#123456', theme: 'dark', foreground: 'rgb(255, 255, 255)', open: 'rgb(35, 56, 36)', closed: 'rgb(72, 41, 45)' },
+    { color: '#eab308', theme: 'white', open: 'rgb(220, 252, 231)', closed: 'rgb(255, 228, 230)' },
+    { color: '#123456', theme: 'dark', open: 'rgb(35, 56, 36)', closed: 'rgb(72, 41, 45)' },
   ];
   const dir = fs.mkdtempSync('/tmp/public-menu-install-');
   let browser;
@@ -204,15 +204,17 @@ test('install card and store status use the expected colors in both themes', { s
         const button = card.querySelector('.installButton');
         return {
           background: getComputedStyle(button).backgroundColor,
-          foreground: getComputedStyle(button).color,
+          tapHeight: button.getBoundingClientRect().height,
+          beforeCategories: card.getBoundingClientRect().bottom <= document.querySelector(".categoryNav").getBoundingClientRect().top,
           cardWidth: card.getBoundingClientRect().width,
           buttonWidth: button.getBoundingClientRect().width,
           pageWidth: document.documentElement.scrollWidth,
         };
       });
-      assert.equal(result.background, `rgb(${parseInt(variant.color.slice(1, 3), 16)}, ${parseInt(variant.color.slice(3, 5), 16)}, ${parseInt(variant.color.slice(5, 7), 16)})`);
-      assert.equal(result.foreground, variant.foreground);
-      assert.ok(result.buttonWidth >= result.cardWidth - 32, JSON.stringify(result));
+      assert.equal(result.background, 'rgba(0, 0, 0, 0)');
+      assert.ok(result.buttonWidth < result.cardWidth / 2, JSON.stringify(result));
+      assert.ok(result.tapHeight >= 44);
+      assert.ok(result.beforeCategories);
       assert.ok(result.pageWidth <= 390, JSON.stringify(result));
       assert.equal(await page.$eval('.storeStatus', status => getComputedStyle(status).backgroundColor), variant.open);
       const closed = render({ ...menu, tenant: { ...menu.tenant, is_open: false } }, { forcedTheme: variant.theme });
