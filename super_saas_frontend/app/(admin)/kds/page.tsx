@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { LoadingExperience } from "@/components/ui/loading-experience";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 interface KdsItem {
@@ -29,6 +29,27 @@ interface KdsItem {
   note?: string;
   production_area?: string;
   options?: IFoodItem[];
+}
+
+function Food99AcceptButton({ orderId }: { orderId: string }) {
+  const queryClient = useQueryClient();
+  const accept = useMutation({
+    mutationFn: () => api.post(`/api/kds/99food/orders/${orderId}/accept`),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["kds"] }),
+  });
+
+  return (
+    <div className="space-y-2">
+      <Button size="lg" className="w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
+        {accept.isPending ? "Confirmando com a 99Food…" : "Aceitar pedido"}
+      </Button>
+      {accept.isError && (
+        <p role="alert" className="text-sm text-red-700">
+          {accept.error instanceof ApiError ? accept.error.message : "Não foi possível aceitar o pedido."}
+        </p>
+      )}
+    </div>
+  );
 }
 
 interface KdsOrder {
@@ -963,6 +984,9 @@ export default function KdsPage() {
 
                         {order.ifood && (
                           <IFoodKdsActions order={order.ifood} refresh={() => { void ifoodOrders.refetch(); }} />
+                        )}
+                        {order.food99OrderId && column.key === "pending" && (
+                          <Food99AcceptButton orderId={order.food99OrderId} />
                         )}
                         {typeof orderId === "number" && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <Button

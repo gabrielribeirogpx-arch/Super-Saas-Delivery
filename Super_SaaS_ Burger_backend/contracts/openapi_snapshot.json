@@ -10557,6 +10557,46 @@
         ]
       }
     },
+    "/api/kds/99food/orders/{order_id}/accept": {
+      "post": {
+        "operationId": "accept_food99_kds_order_api_kds_99food_orders__order_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Accept Food99 Kds Order",
+        "tags": [
+          "kds"
+        ]
+      }
+    },
     "/api/kds/orders": {
       "get": {
         "operationId": "list_kds_orders_api_kds_orders_get",
