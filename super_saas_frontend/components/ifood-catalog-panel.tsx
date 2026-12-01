@@ -528,8 +528,13 @@ function CatalogManager({ scope }: { scope: string }) {
                   return <tr key={entry.id} className={`transition-colors hover:bg-slate-50 motion-reduce:transition-none ${entry.id === selected ? "bg-red-50/70" : ""}`}>
                     <th scope="row" className="px-2 py-2 font-medium [overflow-wrap:anywhere] sm:px-4">
                       <button type="button" aria-pressed={entry.id === selected}
-                        className="rounded py-1.5 text-left hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
-                        onClick={() => setSelected(entry.id)}>{entry.name}</button>
+                        className="flex min-w-0 items-center gap-2 rounded py-1.5 text-left hover:text-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500"
+                        onClick={() => setSelected(entry.id)}>
+                        <span aria-hidden="true" className={`grid size-6 shrink-0 place-items-center rounded-md text-xs font-semibold sm:size-8 ${entry.id === selected ? "bg-red-100 text-red-800" : "bg-slate-100 text-slate-700"}`}>
+                          {Array.from(entry.name.trim())[0]?.toLocaleUpperCase("pt-BR")}
+                        </span>
+                        <span>{entry.name}</span>
+                      </button>
                     </th>
                     <td className="px-1 py-2 sm:px-3">
                       {editable && (active || entry.status === "UNAVAILABLE") ? (

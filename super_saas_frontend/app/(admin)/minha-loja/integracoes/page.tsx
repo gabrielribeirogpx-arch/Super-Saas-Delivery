@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useId, useState, type FormEvent } from "react";
 import { ArrowUpRight, ChevronRight, BookOpen, CircleAlert, CircleCheck, LayoutGrid, Link2, MessageSquare, RefreshCw, ShoppingBag, Store, Truck } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -94,28 +94,27 @@ function ConnectIFood({ integration, refresh }: { integration: IFoodIntegrationS
 }
 
 function IFoodAutoAcceptSetting({ enabled, refresh }: { enabled: boolean; refresh: () => Promise<unknown> }) {
+  const descriptionId = useId();
   const update = useMutation({
     mutationFn: (next: boolean) => api.patch(`${integrationEndpoint}/auto-accept`, { enabled: next }),
     onSuccess: refresh,
   });
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4">
-      <label className="flex cursor-pointer items-start gap-3">
-        <input type="checkbox" checked={enabled} disabled={update.isPending}
-          className="mt-1 h-4 w-4 shrink-0 accent-red-600"
-          onChange={(event) => update.mutate(event.target.checked)} />
-        <span>
-          <span className="block text-sm font-semibold text-slate-950">Aceitar pedidos automaticamente</span>
-          <span className="mt-1 block text-sm text-slate-600">
-            Novos pedidos do iFood ficam pendentes no KDS por cerca de 5 segundos antes do aceite automático. Ative quando a loja puder atender os pedidos que chegarem.
-          </span>
+    <div className="max-w-full">
+      <button type="button" role="switch" aria-checked={enabled} aria-describedby={descriptionId}
+        disabled={update.isPending} onClick={() => update.mutate(!enabled)}
+        className="flex min-h-9 items-center gap-2.5 rounded-lg border border-red-100 bg-white/80 px-3 py-1.5 text-left text-xs font-semibold text-slate-800 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 disabled:opacity-60">
+        Aceitar pedidos automaticamente
+        <span aria-hidden="true" className={`relative h-5 w-9 shrink-0 rounded-full motion-safe:transition-colors ${enabled ? "bg-emerald-600" : "bg-slate-400"}`}>
+          <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow-sm ${enabled ? "right-0.5" : "left-0.5"}`} />
         </span>
-      </label>
-      {update.isPending && <p role="status" className="mt-2 text-sm text-slate-600">Salvando preferência…</p>}
-      {update.error && <p role="alert" className="mt-2 text-sm text-red-700">
+      </button>
+      <p id={descriptionId} className="sr-only">Quando ativo, novos pedidos do iFood são aceitos automaticamente após cerca de cinco segundos no KDS.</p>
+      {update.isPending && <p role="status" className="mt-1 text-xs text-slate-600">Salvando preferência…</p>}
+      {update.error && <p role="alert" className="mt-1 text-xs text-red-700">
         {update.error instanceof ApiError ? update.error.message : "Não foi possível salvar a preferência."}
       </p>}
-    </section>
+    </div>
   );
 }
 
@@ -246,6 +245,10 @@ function IntegrationsContent() {
             </Badge>
           )}
           </div>
+          {owner && session && typeof integration.data?.auto_accept_enabled === "boolean" && (
+            <IFoodAutoAcceptSetting key={`${session.tenant_id}-${merchantId}`}
+              enabled={integration.data.auto_accept_enabled} refresh={() => integration.refetch()} />
+          )}
           {(merchantId || event) && (
             <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               <Button asChild variant="outline" size="sm">
@@ -318,10 +321,6 @@ function IntegrationsContent() {
                       ) : <dd className="mt-1 text-slate-600">Nenhuma atividade recebida ainda.</dd>}
                     </div>
                   </dl>
-                )}
-                {session?.role === "owner" && typeof integration.data?.auto_accept_enabled === "boolean" && (
-                  <IFoodAutoAcceptSetting key={`${session.tenant_id}-${integration.data.merchant_id}`}
-                    enabled={integration.data.auto_accept_enabled} refresh={() => integration.refetch()} />
                 )}
                 {session?.role === "owner" && integration.data?.production_available && (
                   <ConnectIFood key={`${session.tenant_id}-${integration.data.merchant_id ?? ""}`}
