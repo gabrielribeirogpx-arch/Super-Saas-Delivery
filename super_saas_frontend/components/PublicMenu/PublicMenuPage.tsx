@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { CSSProperties, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Flame, Smartphone } from "lucide-react";
+import { Flame, Smartphone } from "lucide-react";
 
 import { CheckoutModal } from "@/components/CheckoutModal";
 import { OrderSummary } from "@/components/storefront/OrderSummary";
@@ -284,6 +284,7 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
         />
 
         <MenuSearch onSearch={(query) => { setSearchQuery(query); setActiveCategory("all"); }} searchQuery={searchQuery} />
+        <MenuInstallSection storeName={menu.tenant.name} interactive={enableCart} />
 
 
         {!hideDiscovery && activeCategory === "all" && <PromotionalBanners banners={banners} onAction={(banner) => {
@@ -358,7 +359,6 @@ export function PublicMenuPage({ menu, enableCart = true, forcedTheme, onPreview
           />
         ) : null}
 
-        <MenuInstallSection storeName={menu.tenant.name} interactive={enableCart} />
         <CustomerInstallPrompt storeName={menu.tenant.name} />
         <CustomerBottomNav slug={menu.slug} />
         <MenuFooter />
@@ -385,15 +385,9 @@ function MenuInstallSection({ storeName, interactive }: { storeName: string; int
   if (interactive && installed) return null;
   return (
     <section className={styles.installSection}>
-      <div className={styles.installIntro}>
-        <span className={styles.installIcon} aria-hidden="true"><Smartphone size={20} strokeWidth={1.8} /></span>
-        <div className={styles.installCopy}>
-          <p className={styles.installTitle}>Tenha a {storeName} no seu celular</p>
-          <p className={styles.installText}>Peça mais rápido e acompanhe seus pedidos.</p>
-        </div>
-      </div>
-      <button type="button" className={styles.installButton} aria-disabled={!interactive} onClick={interactive ? () => window.dispatchEvent(new CustomEvent("customer-pwa-install-click")) : undefined}>
-        Instalar aplicativo <ArrowRight size={17} aria-hidden="true" />
+      <button type="button" className={styles.installButton} aria-label={`Instalar o aplicativo de ${storeName}`} disabled={!interactive} onClick={interactive ? () => window.dispatchEvent(new CustomEvent("customer-pwa-install-click")) : undefined}>
+        <Smartphone size={16} aria-hidden="true" />
+        Instalar app
       </button>
     </section>
   );
