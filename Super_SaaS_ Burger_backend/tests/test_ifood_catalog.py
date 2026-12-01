@@ -45,7 +45,11 @@ def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_u
         assert client.post(base + categories_path, json={"name": "Lanches"}).status_code == 200
         assert requests[-1] == ("POST", categories_path, {"name": "Lanches", "status": "AVAILABLE", "template": "DEFAULT"})
         assert client.post(base + categories_path, json={"id": category, "name": "Hambúrgueres"}).status_code == 200
-        assert requests[-1][2]["id"] == category
+        assert requests[-1] == ("PATCH", f"{categories_path}/{category}", {"name": "Hambúrgueres", "status": "AVAILABLE"})
+        assert client.post(base + categories_path, json={
+            "id": category, "name": "Hambúrgueres", "status": "UNAVAILABLE",
+        }).status_code == 200
+        assert requests[-1] == ("PATCH", f"{categories_path}/{category}", {"name": "Hambúrgueres", "status": "UNAVAILABLE"})
 
         payload = {
             "id": item, "product_id": product, "category_id": category, "name": "X-Burger",
@@ -64,9 +68,10 @@ def test_catalog_management_uses_the_connected_merchant_and_preserves_targeted_u
         assert body["products"][0]["optionGroups"] == [{"id": group, "min": 0, "max": 1}]
         assert body["optionGroups"][0]["optionIds"] == [option]
         assert body["options"][0]["productId"] == option_product
+        request_count = len(requests)
         payload["groups"][0]["maximum"] = 2
         assert client.put(base + "/items", json=payload).status_code == 422
-        assert len(requests) == 7
+        assert len(requests) == request_count
         assert client.patch(base + f"/items/{item}/price", json={"price": "30.00", "channel": "WHITELABEL"}).status_code == 200
         assert requests[-1] == ("PATCH", "/items/price", {
             "itemId": item, "priceByCatalog": [{"catalogContext": "WHITELABEL", "value": 30}],

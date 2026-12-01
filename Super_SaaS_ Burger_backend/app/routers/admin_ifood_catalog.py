@@ -127,6 +127,11 @@ def list_categories(catalog_id: UUID, access: Access):
 
 @router.post("/catalogs/{catalog_id}/categories")
 def save_category(catalog_id: UUID, payload: IFoodCatalogCategory, access: Access):
+    if payload.id is not None:
+        return catalog_request(
+            access, "PATCH", f"/catalogs/{catalog_id}/categories/{payload.id}",
+            payload.model_dump(mode="json", exclude={"id"}),
+        )
     return catalog_request(
         access, "POST", f"/catalogs/{catalog_id}/categories",
         {**payload.model_dump(mode="json", exclude_none=True), "template": "DEFAULT"},
