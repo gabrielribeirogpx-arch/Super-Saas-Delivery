@@ -29,12 +29,15 @@ class Food99Error(Exception):
         self.errno = errno
 
 
-def api_get(client, path, secret, *, object_data=True, **params):
+def _signed_request(client, method, path, secret, *, object_data=True, **params):
     params["timestamp"] = int(time.time())
     canonical = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
     params["sign"] = hashlib.md5((canonical + secret).encode()).hexdigest()
     try:
-        response = client.get(path, params=params)
+        if method == "POST":
+            response = client.post(path, json=params)
+        else:
+            response = client.get(path, params=params)
         response.raise_for_status()
         payload = response.json()
     except httpx.HTTPStatusError as exc:
@@ -49,6 +52,10 @@ def api_get(client, path, secret, *, object_data=True, **params):
     if object_data and not isinstance(payload.get("data"), dict):
         raise Food99Error(f"{path}: resposta sem objeto data")
     return payload.get("data")
+
+
+def api_get(client, path, secret, **params):
+    return _signed_request(client, "GET", path, secret, **params)
 
 
 def _shop_token(client, secret, auth_params, expired_token=None):
@@ -104,6 +111,25 @@ def fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id):
     return order
 
 
+def confirm_order(client, app_id, secret, app_shop_id, order_id):
+    auth_params = dict(app_id=app_id, app_secret=secret, app_shop_id=app_shop_id)
+    token = _shop_token(client, secret, auth_params)
+    path = "/v1/order/order/confirm"
+    try:
+        accepted = _signed_request(
+            client, "POST", path, secret, object_data=False, auth_token=token, order_id=int(order_id),
+        )
+    except Food99Error as exc:
+        if exc.errno != 10102:
+            raise
+        token = _shop_token(client, secret, auth_params, expired_token=token)
+        accepted = _signed_request(
+            client, "POST", path, secret, object_data=False, auth_token=token, order_id=int(order_id),
+        )
+    if accepted is not True:
+        raise Food99Error("A 99Food não confirmou o aceite")
+
+
 def kitchen_card(order, order_id, received_at):
     if order.get("cancel_time") or order.get("complete_time"):
         return None
@@ -142,7 +168,7 @@ def kitchen_card(order, order_id, received_at):
         "id": f"99food-{order_id}",
         "food99_order_id": order_id,
         "daily_order_number": order_index if type(order_index) is int else None,
-        "status": "pending",
+        "status": "preparing" if order.get("shop_confirm_time") else "pending",
         "created_at": received_at.isoformat(),
         "total_cents": total,
         "total": total / 100,

@@ -125,3 +125,59 @@ def test_sandbox_order_is_imported_once_and_closed_by_provider(monkeypatch):
             assert db.get(Food99TestOrder, (17, str(order_id))).card is None
 
     assert fetched == [("tempero-teste", "5764619794814339755", str(order_id))]
+
+
+def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
+    from fastapi import HTTPException, Request
+    import pytest
+
+    from app.models.food99_test_order import Food99TestOrder
+    from app.models.tenant import Tenant
+    from app.routers import kds
+    from app.services.food99_orders import Food99Error
+
+    engine = create_engine("sqlite://")
+    Tenant.__table__.create(engine)
+    Food99TestOrder.__table__.create(engine)
+    order_id = "5764704118019001066"
+    for key, value in {
+        "TENANT_SLUG": "tempero",
+        "APP_SHOP_ID": "tempero-teste",
+        "SHOP_ID": "5764619794814339755",
+        "APP_ID": "5764607671653632106",
+        "APP_SECRET": "test-only",
+    }.items():
+        monkeypatch.setenv(f"FOOD99_TEST_{key}", value)
+
+    monkeypatch.setattr(kds, "require_admin_tenant_access", lambda **kwargs: None)
+    monkeypatch.setattr(kds, "fetch_order", lambda *args: {})
+    attempts = []
+
+    def confirm(_client, _app_id, _secret, _app_shop_id, received_order_id):
+        attempts.append(received_order_id)
+        if len(attempts) == 1:
+            raise Food99Error("errno 12007")
+
+    monkeypatch.setattr(kds, "confirm_order", confirm)
+    request = Request({"type": "http", "method": "POST", "path": "/"})
+    with Session(engine) as db:
+        db.add_all([
+            Tenant(id=17, slug="tempero"),
+            Tenant(id=18, slug="outra-loja"),
+            Food99TestOrder(tenant_id=17, order_id=order_id, card={"status": "pending"}),
+        ])
+        db.commit()
+        with pytest.raises(HTTPException) as wrong_tenant:
+            kds.accept_food99_kds_order(request, order_id, 18, db, None)
+        assert wrong_tenant.value.status_code == 404
+
+        with pytest.raises(HTTPException) as rejected:
+            kds.accept_food99_kds_order(request, order_id, 17, db, None)
+        assert rejected.value.status_code == 502
+        db.rollback()
+        assert db.get(Food99TestOrder, (17, order_id)).card["status"] == "pending"
+
+        for _ in range(2):
+            assert kds.accept_food99_kds_order(request, order_id, 17, db, None) == {"status": "preparing"}
+        assert db.get(Food99TestOrder, (17, order_id)).card["status"] == "preparing"
+    assert attempts == [order_id, order_id]

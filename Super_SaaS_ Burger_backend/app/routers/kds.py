@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
@@ -19,7 +22,9 @@ from app.models.modifier_group import ModifierGroup
 from app.models.modifier_option import ModifierOption
 from app.models.order import Order
 from app.models.order_item import OrderItem
+from app.models.tenant import Tenant
 from app.services.admin_audit import log_admin_action
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, confirm_order, fetch_order
 from app.services.order_outbox import enqueue_order_status_changed
 
 router = APIRouter(tags=["kds"])
@@ -279,6 +284,57 @@ def list_kds_orders(
         )
 
     return response + test_cards
+
+
+@router.post("/api/kds/99food/orders/{order_id}/accept")
+def accept_food99_kds_order(
+    request: Request,
+    order_id: str,
+    tenant_id: int = Depends(get_request_tenant_id),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_admin_user),
+):
+    require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
+    if not re.fullmatch(r"[1-9][0-9]{0,18}", order_id) or int(order_id) > MAX_ID:
+        raise HTTPException(404, "Pedido 99Food não encontrado")
+
+    test_tenant_slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
+    tenant = db.get(Tenant, tenant_id)
+    if not test_tenant_slug or tenant is None or tenant.slug != test_tenant_slug:
+        raise HTTPException(404, "Pedido 99Food não encontrado")
+
+    test_order = db.scalar(select(Food99TestOrder).where(
+        Food99TestOrder.tenant_id == tenant_id,
+        Food99TestOrder.order_id == order_id,
+    ).with_for_update())
+    if test_order is None or test_order.card is None:
+        raise HTTPException(404, "Pedido 99Food indisponível")
+
+    if test_order.card["status"] == "preparing":
+        return {"status": "preparing"}
+
+    app_id = os.getenv("FOOD99_TEST_APP_ID")
+    secret = os.getenv("FOOD99_TEST_APP_SECRET")
+    app_shop_id = os.getenv("FOOD99_TEST_APP_SHOP_ID")
+    shop_id = os.getenv("FOOD99_TEST_SHOP_ID")
+    if not all((app_id, secret, app_shop_id, shop_id)):
+        raise HTTPException(503, "A loja de teste da 99Food ainda precisa ser configurada")
+
+    try:
+        with httpx.Client(base_url=API_ROOT, timeout=4) as client:
+            details = fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id)
+            if details.get("cancel_time") or details.get("complete_time"):
+                test_order.card = None
+                db.commit()
+                raise HTTPException(409, "O pedido já foi encerrado na 99Food")
+            if not details.get("shop_confirm_time"):
+                confirm_order(client, app_id, secret, app_shop_id, order_id)
+    except Food99Error as exc:
+        raise HTTPException(502, f"Não foi possível aceitar o pedido. {exc}") from None
+
+    test_order.card = {**test_order.card, "status": "preparing"}
+    db.commit()
+    return {"status": "preparing"}
 
 
 @router.post("/api/kds/orders/{order_id}/start")
