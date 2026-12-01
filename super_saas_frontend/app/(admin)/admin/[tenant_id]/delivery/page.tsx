@@ -105,22 +105,23 @@ function getTimeBadge(order: DeliveryOrder, nowMs: number): { label: string; cla
   return { label, className: "bg-red-50 text-red-700" };
 }
 
-type DeliveryStage = "waiting" | "ready" | "route" | "completed" | "problem";
+type DeliveryStage = "waiting" | "ready" | "route" | "completed" | "cancelled" | "problem";
 type DeliveryView = "active" | "completed" | "all";
 const stages: Record<DeliveryStage, string> = {
-  waiting: "Aguardando", ready: "Pronto para entrega", route: "Em rota", completed: "Concluída", problem: "Cancelada ou com problema",
+  waiting: "Aguardando", ready: "Pronto para entrega", route: "Em rota", completed: "Concluída", cancelled: "Cancelada", problem: "Com problema",
 };
 const views = [
   { id: "active", label: "Entregas ativas", icon: Bike },
   { id: "completed", label: "Concluídas", icon: CheckCircle2 },
   { id: "all", label: "Todas as entregas", icon: Clock3 },
 ] as const;
-const priority: Record<DeliveryStage, number> = { problem: 0, ready: 1, route: 2, waiting: 3, completed: 4 };
+const priority: Record<DeliveryStage, number> = { problem: 0, ready: 1, route: 2, waiting: 3, completed: 4, cancelled: 5 };
 const filterClass = "min-h-10 min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600";
 
 function logisticsStage(state: string, native: boolean): DeliveryStage {
   if (["DELIVERED", "CONCLUDED", "ENTREGUE"].includes(state)) return "completed";
-  if (["CANCELLED", "CANCELED", "CANCELLATION_FAILED"].includes(state)) return "problem";
+  if (["CANCELLED", "CANCELED"].includes(state)) return "cancelled";
+  if (state === "CANCELLATION_FAILED") return "problem";
   if (["DISPATCHED", "IN_ROUTE"].includes(state) || (native && isOrderOutForDelivery(state))) return "route";
   if (["READY", "PRONTO", "READY_TO_PICKUP"].includes(state)) return "ready";
   return "waiting";
@@ -252,8 +253,11 @@ export default function AdminDeliveryPage() {
   const rows = [...nativeRows, ...partnerRows];
   const count = (value: DeliveryStage) => rows.filter((row) => row.stage === value).length;
   const completedCount = count("completed");
+  const activeCount = rows.length - completedCount - count("cancelled");
+  const matchesView = (value: DeliveryStage) =>
+    view === "all" || (view === "completed" ? value === "completed" : value !== "completed" && value !== "cancelled");
   const filtered = rows.filter((row) =>
-    (view === "all" || (view === "completed" ? row.stage === "completed" : row.stage !== "completed"))
+    matchesView(row.stage)
     && (provider === "all" || row.provider === provider)
     && (!stage || row.stage === stage) && row.query.includes(searchText(search)),
   ).sort((first, second) => {
@@ -314,7 +318,7 @@ export default function AdminDeliveryPage() {
               </p>
             </div>
             <span className={`inline-flex max-w-[55%] shrink-0 items-center rounded-full px-2.5 py-1 text-right text-xs font-bold leading-tight ${shipmentStage === "completed" ? "bg-emerald-50 text-emerald-800"
-                : shipmentStage === "problem" ? "bg-red-50 text-red-800"
+                : (shipmentStage === "problem" || shipmentStage === "cancelled") ? "bg-red-50 text-red-800"
                 : isOutForDelivery || shipmentStage === "route" ? "bg-violet-50 text-violet-800"
                 : "bg-amber-50 text-amber-800"}`}>
               {badgeLabel}
@@ -451,7 +455,7 @@ export default function AdminDeliveryPage() {
           <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setStage(""); }}
             className={`flex min-h-11 items-center gap-2 border-b-2 px-1.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:px-3 ${view === id ? "border-red-600 text-red-700" : "border-transparent text-slate-600 hover:text-slate-950"}`}>
             <Icon size={17} aria-hidden="true" />{label}
-            <span className="rounded-full bg-slate-100 px-1.5 text-xs tabular-nums text-slate-700">{id === "completed" ? completedCount : id === "active" ? rows.length - completedCount : rows.length}</span>
+            <span className="rounded-full bg-slate-100 px-1.5 text-xs tabular-nums text-slate-700">{id === "completed" ? completedCount : id === "active" ? activeCount : rows.length}</span>
           </button>
         ))}
       </nav>
@@ -467,8 +471,8 @@ export default function AdminDeliveryPage() {
         </select>
         <select aria-label="Status da entrega" className={filterClass} value={stage} onChange={(event) => setStage(event.target.value)}>
           <option value="">Todos os status</option>
-          {Object.entries(stages).filter(([key]) => view === "all" || (view === "completed" ? key === "completed" : key !== "completed"))
-            .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          {(Object.keys(stages) as DeliveryStage[]).filter(matchesView)
+            .map((key) => <option key={key} value={key}>{stages[key]}</option>)}
         </select>
         <select aria-label="Ordenação das entregas" className={filterClass} value={sort} onChange={(event) => setSort(event.target.value)}>
           <option value="priority">Prioridade operacional</option><option value="recent">Mais recentes</option><option value="oldest">Mais antigas</option>
