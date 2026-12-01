@@ -111,23 +111,33 @@ def fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id):
     return order
 
 
-def confirm_order(client, app_id, secret, app_shop_id, order_id):
+def _send_order_action(client, app_id, secret, app_shop_id, order_id, method, action):
     auth_params = dict(app_id=app_id, app_secret=secret, app_shop_id=app_shop_id)
     token = _shop_token(client, secret, auth_params)
-    path = "/v1/order/order/confirm"
+    path = f"/v1/order/order/{action}"
     try:
-        accepted = _signed_request(
-            client, "POST", path, secret, object_data=False, auth_token=token, order_id=int(order_id),
+        return _signed_request(
+            client, method, path, secret, object_data=False, auth_token=token, order_id=int(order_id),
         )
     except Food99Error as exc:
         if exc.errno != 10102:
             raise
         token = _shop_token(client, secret, auth_params, expired_token=token)
-        accepted = _signed_request(
-            client, "POST", path, secret, object_data=False, auth_token=token, order_id=int(order_id),
+        return _signed_request(
+            client, method, path, secret, object_data=False, auth_token=token, order_id=int(order_id),
         )
+
+
+def confirm_order(client, app_id, secret, app_shop_id, order_id):
+    accepted = _send_order_action(client, app_id, secret, app_shop_id, order_id, "POST", "confirm")
     if accepted is not True:
         raise Food99Error("A 99Food não confirmou o aceite")
+
+
+def ready_order(client, app_id, secret, app_shop_id, order_id):
+    ready = _send_order_action(client, app_id, secret, app_shop_id, order_id, "GET", "ready")
+    if ready is False:
+        raise Food99Error("A 99Food não confirmou o fim do preparo")
 
 
 def kitchen_card(order, order_id, received_at):
