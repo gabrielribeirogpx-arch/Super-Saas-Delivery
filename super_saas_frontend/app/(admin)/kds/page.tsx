@@ -34,6 +34,7 @@ interface KdsItem {
 interface KdsOrder {
   id: number | string;
   ifood?: IFoodOrder;
+  food99OrderId?: string;
   daily_order_number?: number | string | null;
   status: string;
   created_at: string;
@@ -58,7 +59,8 @@ interface KdsOrder {
 }
 
 interface KdsOrderApi {
-  id?: number;
+  id?: number | string;
+  food99_order_id?: unknown;
   daily_order_number?: unknown;
   status?: string;
   created_at?: string;
@@ -291,7 +293,8 @@ const normalizeKdsOrders = (response: unknown): KdsOrder[] => {
       const comanda = toSafeString(order.command_number) || toSafeString(order.comanda);
 
       return {
-        id: Number(order.id) || 0,
+        id: typeof order.food99_order_id === "string" ? `99food-${order.food99_order_id}` : Number(order.id) || 0,
+        food99OrderId: toSafeString(order.food99_order_id) || undefined,
         daily_order_number: toSafeNumber(order.daily_order_number),
         status: typeof order.status === "string" ? order.status : "PENDING",
         created_at: typeof order.created_at === "string" ? order.created_at : "",
@@ -834,6 +837,11 @@ export default function KdsPage() {
                                 {urgency.elapsedMin} min
                               </div>
                             )}
+                            {order.food99OrderId && (
+                              <span className="grid w-[78px] shrink-0 place-items-center rounded-lg border border-yellow-200 bg-yellow-50 px-2 py-1">
+                                <img className="size-8" src="/brand/99food.png" alt="99Food" width={32} height={32} />
+                              </span>
+                            )}
                             {order.ifood && (
                               <span className="grid shrink-0 place-items-center rounded-lg border border-red-100 bg-red-50 px-2 py-1">
                                 <img className="h-auto w-[60px]" src="/brand/ifood.svg" alt="iFood" width={60} height={32} />
@@ -843,6 +851,9 @@ export default function KdsPage() {
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2">
+                          {order.food99OrderId && (
+                            <Badge variant="secondary">Teste 99Food</Badge>
+                          )}
                           {order.ifood?.delivered_by === "IFOOD" && (
                             <Badge variant="secondary">Entrega parceira</Badge>
                           )}

@@ -1,64 +1,20 @@
 """Check whether a 99Food test order can be fetched for a given store."""
 
 import argparse
-import hashlib
 import json
 import os
-import time
+import sys
+from pathlib import Path
 
 import httpx
 
-API_ROOT = "https://openapi.didi-food.com"
-MAX_ID = 2**63 - 1
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-
-class Food99Error(Exception):
-    pass
-
-
-def api_get(client, path, secret, **params):
-    params["timestamp"] = int(time.time())
-    canonical = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
-    params["sign"] = hashlib.md5((canonical + secret).encode()).hexdigest()
-    try:
-        response = client.get(path, params=params)
-        response.raise_for_status()
-        payload = response.json()
-    except httpx.HTTPStatusError as exc:
-        raise Food99Error(f"{path}: HTTP {exc.response.status_code}") from None
-    except (httpx.RequestError, ValueError):
-        raise Food99Error(f"{path}: falha de comunicação ou resposta inválida") from None
-
-    if not isinstance(payload, dict) or type(payload.get("errno")) is not int:
-        raise Food99Error(f"{path}: resposta sem código errno válido")
-    if payload["errno"] != 0:
-        raise Food99Error(f"{path}: errno {payload['errno']}")
-    if not isinstance(payload.get("data"), dict):
-        raise Food99Error(f"{path}: resposta sem objeto data")
-    return payload["data"]
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, fetch_order
 
 
 def inspect_order(client, app_id, secret, app_shop_id, shop_id, order_id):
-    token_data = api_get(
-        client, "/v1/auth/authtoken/get", secret,
-        app_id=app_id, app_secret=secret, app_shop_id=app_shop_id,
-    )
-    token = token_data.get("auth_token")
-    if not isinstance(token, str) or not token:
-        raise Food99Error("O token da loja veio vazio")
-
-    order = api_get(
-        client, "/v1/order/order/detail", secret,
-        auth_token=token, order_id=order_id,
-    )
-    shop = order.get("shop")
-    if (
-        str(order.get("order_id")) != order_id
-        or not isinstance(shop, dict)
-        or str(shop.get("shop_id")) != shop_id
-        or shop.get("app_shop_id") != app_shop_id
-    ):
-        raise Food99Error("O pedido retornado não corresponde ao pedido e à loja informados")
+    order = fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id)
     items = order.get("order_items")
     if not isinstance(items, list) or not items:
         raise Food99Error("O pedido veio sem itens")
