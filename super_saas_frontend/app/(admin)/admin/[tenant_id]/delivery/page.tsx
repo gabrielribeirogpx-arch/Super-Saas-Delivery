@@ -1,5 +1,6 @@
 "use client";
 
+import { Food99Deliveries } from "@/components/delivery/Food99Deliveries";
 import { PartnerDeliveryCard, useIFoodPartnerDeliveries, type PartnerDelivery } from "@/components/ifood-partner-deliveries";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -450,6 +451,8 @@ export default function AdminDeliveryPage() {
       )}
       {partner.isError && <RequestErrorState error={partner.error} />}
 
+      <Food99Deliveries tenantId={tenantId} />
+
       <nav aria-label="Visão das entregas" className="flex flex-wrap gap-x-3 border-b border-slate-200 sm:gap-x-6">
         {views.map(({ id, icon: Icon, label }) => (
           <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setStage(""); }}
@@ -480,6 +483,7 @@ export default function AdminDeliveryPage() {
         <Button type="button" variant="outline" disabled={refreshing} className="min-h-10 gap-2"
           onClick={() => {
             void ordersQuery.refetch();
+            void queryClient.invalidateQueries({ queryKey: ["food99-deliveries", tenantId] });
             if (canReadPartner) void partner.refetch();
             if (canReadPartner && (isOwner || currentUser?.role === "admin")) void integration.refetch();
             void queryClient.invalidateQueries({ queryKey: ["ifood-on-demand", tenantId] });
