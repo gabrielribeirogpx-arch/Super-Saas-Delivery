@@ -31,21 +31,22 @@ interface KdsItem {
   options?: IFoodItem[];
 }
 
-function Food99AcceptButton({ orderId }: { orderId: string }) {
+function Food99OrderAction({ orderId, action }: { orderId: string; action: "accept" | "ready" }) {
+  const label = action === "ready" ? "Marcar pronto" : "Aceitar pedido";
   const queryClient = useQueryClient();
-  const accept = useMutation({
-    mutationFn: () => api.post(`/api/kds/99food/orders/${orderId}/accept`),
+  const mutation = useMutation({
+    mutationFn: () => api.post(`/api/kds/99food/orders/${orderId}/${action}`),
     onSettled: () => queryClient.invalidateQueries({ queryKey: ["kds"] }),
   });
 
   return (
     <div className="space-y-2">
-      <Button size="lg" className="w-full" disabled={accept.isPending} onClick={() => accept.mutate()}>
-        {accept.isPending ? "Confirmando com a 99Food…" : "Aceitar pedido"}
+      <Button size="lg" className="w-full" disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+        {mutation.isPending ? "Confirmando com a 99Food…" : label}
       </Button>
-      {accept.isError && (
+      {mutation.isError && (
         <p role="alert" className="text-sm text-red-700">
-          {accept.error instanceof ApiError ? accept.error.message : "Não foi possível aceitar o pedido."}
+          {mutation.error instanceof ApiError ? mutation.error.message : "Não foi possível atualizar o pedido da 99Food."}
         </p>
       )}
     </div>
@@ -985,8 +986,11 @@ export default function KdsPage() {
                         {order.ifood && (
                           <IFoodKdsActions order={order.ifood} refresh={() => { void ifoodOrders.refetch(); }} />
                         )}
-                        {order.food99OrderId && column.key === "pending" && (
-                          <Food99AcceptButton orderId={order.food99OrderId} />
+                        {order.food99OrderId && column.key !== "ready" && (
+                          <Food99OrderAction
+                            orderId={order.food99OrderId}
+                            action={column.key === "pending" ? "accept" : "ready"}
+                          />
                         )}
                         {typeof orderId === "number" && <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                           <Button

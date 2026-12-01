@@ -159,6 +159,14 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
             raise Food99Error("errno 12007")
 
     monkeypatch.setattr(kds, "confirm_order", confirm)
+    ready_attempts = []
+
+    def ready(_client, _app_id, _secret, _app_shop_id, received_order_id):
+        ready_attempts.append(received_order_id)
+        if len(ready_attempts) == 1:
+            raise Food99Error("Falha ao marcar como pronto")
+
+    monkeypatch.setattr(kds, "ready_order", ready)
     request = Request({"type": "http", "method": "POST", "path": "/"})
     with Session(engine) as db:
         db.add_all([
@@ -171,6 +179,10 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
             kds.accept_food99_kds_order(request, order_id, 18, db, None)
         assert wrong_tenant.value.status_code == 404
 
+        with pytest.raises(HTTPException) as not_accepted:
+            kds.ready_food99_kds_order(request, order_id, 17, db, None)
+        assert not_accepted.value.status_code == 409
+
         with pytest.raises(HTTPException) as rejected:
             kds.accept_food99_kds_order(request, order_id, 17, db, None)
         assert rejected.value.status_code == 502
@@ -180,4 +192,15 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
         for _ in range(2):
             assert kds.accept_food99_kds_order(request, order_id, 17, db, None) == {"status": "preparing"}
         assert db.get(Food99TestOrder, (17, order_id)).card["status"] == "preparing"
+        with pytest.raises(HTTPException) as rejected_ready:
+            kds.ready_food99_kds_order(request, order_id, 17, db, None)
+        assert rejected_ready.value.status_code == 502
+        db.rollback()
+        assert db.get(Food99TestOrder, (17, order_id)).card["status"] == "preparing"
+
+        for _ in range(2):
+            assert kds.ready_food99_kds_order(request, order_id, 17, db, None) == {"status": "ready"}
+        assert kds.accept_food99_kds_order(request, order_id, 17, db, None) == {"status": "ready"}
+        assert db.get(Food99TestOrder, (17, order_id)).card["status"] == "ready"
     assert attempts == [order_id, order_id]
+    assert ready_attempts == [order_id, order_id]

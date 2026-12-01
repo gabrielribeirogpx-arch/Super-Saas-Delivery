@@ -24,7 +24,7 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.tenant import Tenant
 from app.services.admin_audit import log_admin_action
-from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, confirm_order, fetch_order
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, confirm_order, fetch_order, ready_order
 from app.services.order_outbox import enqueue_order_status_changed
 
 router = APIRouter(tags=["kds"])
@@ -294,6 +294,21 @@ def accept_food99_kds_order(
     db: Session = Depends(get_db),
     user: AdminUser = Depends(require_admin_user),
 ):
+    return _advance_food99_order(request, order_id, tenant_id, db, user, target="preparing")
+
+
+@router.post("/api/kds/99food/orders/{order_id}/ready")
+def ready_food99_kds_order(
+    request: Request,
+    order_id: str,
+    tenant_id: int = Depends(get_request_tenant_id),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_admin_user),
+):
+    return _advance_food99_order(request, order_id, tenant_id, db, user, target="ready")
+
+
+def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
     if not re.fullmatch(r"[1-9][0-9]{0,18}", order_id) or int(order_id) > MAX_ID:
         raise HTTPException(404, "Pedido 99Food não encontrado")
@@ -310,8 +325,11 @@ def accept_food99_kds_order(
     if test_order is None or test_order.card is None:
         raise HTTPException(404, "Pedido 99Food indisponível")
 
-    if test_order.card["status"] == "preparing":
-        return {"status": "preparing"}
+    current = test_order.card["status"]
+    if current == target or (current == "ready" and target == "preparing"):
+        return {"status": current}
+    if target == "ready" and current != "preparing":
+        raise HTTPException(409, "Aceite o pedido 99Food antes de marcar como pronto")
 
     app_id = os.getenv("FOOD99_TEST_APP_ID")
     secret = os.getenv("FOOD99_TEST_APP_SECRET")
@@ -327,14 +345,17 @@ def accept_food99_kds_order(
                 test_order.card = None
                 db.commit()
                 raise HTTPException(409, "O pedido já foi encerrado na 99Food")
-            if not details.get("shop_confirm_time"):
+            if target == "ready":
+                ready_order(client, app_id, secret, app_shop_id, order_id)
+            elif not details.get("shop_confirm_time"):
                 confirm_order(client, app_id, secret, app_shop_id, order_id)
     except Food99Error as exc:
-        raise HTTPException(502, f"Não foi possível aceitar o pedido. {exc}") from None
+        action = "marcar o pedido como pronto" if target == "ready" else "aceitar o pedido"
+        raise HTTPException(502, f"Não foi possível {action}. {exc}") from None
 
-    test_order.card = {**test_order.card, "status": "preparing"}
+    test_order.card = {**test_order.card, "status": target}
     db.commit()
-    return {"status": "preparing"}
+    return {"status": target}
 
 
 @router.post("/api/kds/orders/{order_id}/start")
