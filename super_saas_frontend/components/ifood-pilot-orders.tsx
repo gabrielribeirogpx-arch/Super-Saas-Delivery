@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -392,7 +394,12 @@ export function IFoodPilotOrders({ tenantId }: { tenantId: number }) {
 
   return (
     <Card>
-      <CardHeader><CardTitle>{orders.data.pilot === false ? "Pedidos iFood" : "Pedidos iFood · Teste"}</CardTitle></CardHeader>
+      <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+        <CardTitle>{orders.data.pilot === false ? "Pedidos iFood" : "Pedidos iFood · Teste"}</CardTitle>
+        <Button asChild variant="outline" size="sm">
+          <Link href="/minha-loja/integracoes">Integração iFood</Link>
+        </Button>
+      </CardHeader>
       <CardContent className="space-y-3">
         {orders.isError && <RequestErrorState error={orders.error} />}
         {!orders.data.confirmation_available && <p className="text-sm text-slate-600">Confirmação pelo painel indisponível.</p>}

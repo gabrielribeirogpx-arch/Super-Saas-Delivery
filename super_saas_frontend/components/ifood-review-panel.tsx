@@ -2,7 +2,6 @@
 
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { MessageSquare } from "lucide-react";
 
 import { RequestErrorState } from "@/components/request-error-state";
 import { Button } from "@/components/ui/button";
@@ -85,7 +84,7 @@ function ReviewDetails({ review, scope }: { review: Review; scope: readonly unkn
   );
 }
 
-function ReviewContent({ tenantId, merchantId }: { tenantId: number; merchantId: string }) {
+export function IFoodReviewPanel({ tenantId, merchantId }: { tenantId: number; merchantId: string }) {
   const [page, setPage] = useState(1);
   const [dates, setDates] = useState({ start: "", end: "" });
   const scope = ["ifood-review", tenantId, merchantId] as const;
@@ -101,12 +100,12 @@ function ReviewContent({ tenantId, merchantId }: { tenantId: number; merchantId:
   const summary = useQuery({ queryKey: [...scope, "summary"], queryFn: () => api.get<Summary>(endpoint + "/summary") });
   const data = result.data;
   return (
-    <div className="space-y-3 border-t border-slate-200 p-4">
+    <div className="space-y-4">
       {summary.data?.score != null && <p className="text-sm">
         <strong>Nota da loja {summary.data.score.toLocaleString("pt-BR")}</strong>
         {summary.data.validReviewsCount != null && ` · ${summary.data.validReviewsCount} avaliações válidas`}
       </p>}
-      <form className="flex flex-wrap items-end gap-2" onSubmit={(event) => {
+      <form className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4" onSubmit={(event) => {
         event.preventDefault();
         const fields = new FormData(event.currentTarget);
         setPage(1);
@@ -119,7 +118,7 @@ function ReviewContent({ tenantId, merchantId }: { tenantId: number; merchantId:
       {result.isPending && <p role="status" className="text-sm">Carregando avaliações…</p>}
       {result.isError && <RequestErrorState error={result.error} />}
       {data && <>
-        {!data.reviews.length && <p className="text-sm text-slate-600">Nenhuma avaliação encontrada para o período.</p>}
+        {!data.reviews.length && <p role="status" className="rounded-xl border border-dashed border-slate-300 px-5 py-10 text-center text-sm text-slate-600">Nenhuma avaliação encontrada para o período.</p>}
         {data.reviews.map((review) => <ReviewDetails key={review.id} review={review} scope={scope} />)}
         {(page > 1 || (data.pageCount ?? 0) > 1) && <div className="flex flex-wrap items-center gap-2 text-sm">
           <Button size="sm" variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>Anterior</Button>
@@ -128,18 +127,5 @@ function ReviewContent({ tenantId, merchantId }: { tenantId: number; merchantId:
         </div>}
       </>}
     </div>
-  );
-}
-
-export function IFoodReviewPanel(props: { tenantId: number; merchantId: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <details className="rounded-xl border border-slate-200 bg-slate-50" onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className="cursor-pointer p-4 text-sm font-semibold">
-        <MessageSquare className="mr-2 inline size-4 text-red-600" aria-hidden="true" />
-        Avaliações iFood
-      </summary>
-      {open && <ReviewContent {...props} />}
-    </details>
   );
 }
