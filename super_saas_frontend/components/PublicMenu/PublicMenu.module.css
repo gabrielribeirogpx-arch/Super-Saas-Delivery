@@ -188,13 +188,19 @@
   margin-top: 12px;
   border-bottom: 1px solid var(--border-default);
   background: var(--bg-page);
+  padding: 0 16px;
+}
+.categoryScroll {
   display: flex;
   gap: 8px;
   overflow-x: auto;
-  scrollbar-width: none;
-  padding: 0 16px;
+  padding: 3px 3px 5px;
+  border-radius: 18px;
+  overscroll-behavior-x: contain;
+  scroll-padding-inline: 3px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-medium) transparent;
 }
-.categoryNav::-webkit-scrollbar { display: none; }
 .pill {
   position: relative;
   flex: 1 0 auto;
