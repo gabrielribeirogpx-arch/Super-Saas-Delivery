@@ -13,7 +13,7 @@ const stub = () => null;
 // Isolate the renderer from checkout/PWA integrations; use its real markup and CSS.
 Module._load = function(request, parent, isMain) {
   if (request.endsWith('.module.css')) return { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) };
-  if (request === 'next/image') return { __esModule: true, default: ({ fill, ...props }) => React.createElement('img', props) };
+  if (request === 'next/image') return { __esModule: true, default: ({ fill, priority, ...props }) => React.createElement('img', props) };
   if (request.startsWith('@/components/') && !request.includes('PublicMenuPage')) {
     return new Proxy({ default: stub }, { get: (obj, key) => obj[key] || stub });
   }
@@ -201,6 +201,14 @@ test('install card and store status use the expected colors in both themes', { s
       const closed = render({ ...menu, tenant: { ...menu.tenant, is_open: false } }, { forcedTheme: variant.theme });
       await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${closed}`);
       assert.equal(await page.$eval('.storeStatus', status => getComputedStyle(status).backgroundColor), variant.closed);
+    }
+    const coverMenu = { ...menu, public_settings: { ...menu.public_settings, cover_image_url: '/cover.png' } };
+    for (const theme of ['white', 'dark']) {
+      await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${render(coverMenu, { forcedTheme: theme })}`);
+      assert.equal(await page.$eval('.storeName', node => getComputedStyle(node).color),
+        theme === 'white' ? 'rgb(40, 32, 23)' : 'rgb(255, 255, 255)');
+      assert.equal(await page.$eval('.storeSlug', node => getComputedStyle(node).color),
+        theme === 'white' ? 'rgb(97, 83, 66)' : 'rgb(255, 255, 255)');
     }
     await page.setViewport({ width: 800, height: 844 });
     await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${render(menu, { forcedTheme: 'white' })}`);
