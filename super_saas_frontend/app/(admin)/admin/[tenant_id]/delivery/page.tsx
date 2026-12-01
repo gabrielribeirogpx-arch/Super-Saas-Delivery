@@ -1,6 +1,6 @@
 "use client";
 
-import { Food99Deliveries } from "@/components/delivery/Food99Deliveries";
+import { Food99DeliveryCard, useFood99Deliveries } from "@/components/delivery/Food99Deliveries";
 import { PartnerDeliveryCard, useIFoodPartnerDeliveries, type PartnerDelivery } from "@/components/ifood-partner-deliveries";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -172,6 +172,8 @@ export default function AdminDeliveryPage() {
     refetchInterval: 10000,
   });
 
+  const food99 = useFood99Deliveries(tenantMismatch ? undefined : tenantId ?? undefined);
+
   const canReadPartner = tenantId !== null && !tenantMismatch
     && ["owner", "admin", "operator", "cashier"].includes(currentUser?.role ?? "");
   const isOwner = currentUser?.role === "owner";
@@ -234,6 +236,7 @@ export default function AdminDeliveryPage() {
     return {
       order,
       delivery: null,
+      food99Delivery: null,
       stage: logisticsStage(state, !order.ifood_on_demand),
       provider: order.ifood_on_demand ? "ifood" : "own",
       query: searchText([order.daily_order_number ?? order.id, order.cliente_nome, formatAddress(order), order.assigned_delivery_user_name].join(" ")),
@@ -244,6 +247,7 @@ export default function AdminDeliveryPage() {
   const partnerRows = deliveries.map((delivery) => ({
     order: null,
     delivery,
+    food99Delivery: null,
     stage: logisticsStage(delivery.state, false),
     provider: "ifood",
     query: searchText(delivery.display_id),
@@ -251,7 +255,17 @@ export default function AdminDeliveryPage() {
     ready: Number.NaN,
   }));
   // Marketplace orders and Fomizero orders use separate IDs and may share display numbers.
-  const rows = [...nativeRows, ...partnerRows];
+  const food99Rows = (food99.data ?? []).map((delivery) => ({
+    order: null,
+    delivery: null,
+    food99Delivery: delivery,
+    stage: logisticsStage(delivery.status.toUpperCase(), true),
+    provider: delivery.delivery_type === 2 ? "own" : "99food",
+    query: searchText([delivery.daily_order_number, delivery.food99_order_id, delivery.delivery_address, "99Food pedido de teste"].join(" ")),
+    created: Date.parse(delivery.created_at ?? ""),
+    ready: Number.NaN,
+  }));
+  const rows = [...nativeRows, ...partnerRows, ...food99Rows];
   const count = (value: DeliveryStage) => rows.filter((row) => row.stage === value).length;
   const completedCount = count("completed");
   const activeCount = rows.length - completedCount - count("cancelled");
@@ -259,7 +273,7 @@ export default function AdminDeliveryPage() {
     view === "all" || (view === "completed" ? value === "completed" : value !== "completed" && value !== "cancelled");
   const filtered = rows.filter((row) =>
     matchesView(row.stage)
-    && (provider === "all" || row.provider === provider)
+    && (provider === "all" || row.provider === provider || (provider === "99food" && row.food99Delivery !== null))
     && (!stage || row.stage === stage) && row.query.includes(searchText(search)),
   ).sort((first, second) => {
     if (sort === "priority" && first.stage !== second.stage) return priority[first.stage] - priority[second.stage];
@@ -270,7 +284,7 @@ export default function AdminDeliveryPage() {
     }
     return sort === "recent" ? right - left : left - right;
   });
-  const refreshing = ordersQuery.isFetching || partner.isFetching || integration.isFetching || shipments.some((shipment) => shipment.isFetching);
+  const refreshing = food99.isFetching || ordersQuery.isFetching || partner.isFetching || integration.isFetching || shipments.some((shipment) => shipment.isFetching);
   const connectionStatus = integration.data?.connection_status ?? "";
   const ifoodConnected = ["linked", "configured"].includes(connectionStatus);
   const canQuoteIFood = !["unlinked", "configuration_required", "expired"].includes(connectionStatus);
@@ -451,7 +465,7 @@ export default function AdminDeliveryPage() {
       )}
       {partner.isError && <RequestErrorState error={partner.error} />}
 
-      <Food99Deliveries tenantId={tenantId} />
+      {food99.isError && <p role="alert" className="text-sm text-red-700">Não foi possível consultar as entregas da 99Food.</p>}
 
       <nav aria-label="Visão das entregas" className="flex flex-wrap gap-x-3 border-b border-slate-200 sm:gap-x-6">
         {views.map(({ id, icon: Icon, label }) => (
@@ -470,7 +484,7 @@ export default function AdminDeliveryPage() {
           <input type="search" placeholder="Pedido, cliente, endereço ou entregador" className={filterClass + " w-full pl-9"} value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
         <select aria-label="Modalidade logística" className={filterClass} value={provider} onChange={(event) => setProvider(event.target.value)}>
-          <option value="all">Todas as modalidades</option><option value="own">Entrega própria</option><option value="ifood">Parceira iFood</option>
+          <option value="all">Todas as modalidades</option><option value="own">Entrega própria</option><option value="ifood">Parceira iFood</option><option value="99food">Pedidos 99Food</option>
         </select>
         <select aria-label="Status da entrega" className={filterClass} value={stage} onChange={(event) => setStage(event.target.value)}>
           <option value="">Todos os status</option>
@@ -504,6 +518,7 @@ export default function AdminDeliveryPage() {
       ) : (
         <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((row) => row.order ? renderOrder(row.order, tenantId)
+            : row.food99Delivery ? <Food99DeliveryCard key={`99food-${row.food99Delivery.food99_order_id}`} order={row.food99Delivery} />
             : row.delivery && <PartnerDeliveryCard key={row.delivery.order_id} tenantId={tenantId} delivery={row.delivery} />)}
         </div>
       )}
