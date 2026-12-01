@@ -41,7 +41,7 @@ interface AppearanceSettings {
 const MB = 1024 * 1024;
 const validImageTypes = ["image/png", "image/jpeg", "image/webp"];
 const validVideoTypes = ["video/mp4", "video/webm"];
-const LOGO_MAX_SIZE_BYTES = 1 * MB;
+const LOGO_MAX_SIZE_BYTES = 2 * MB;
 const COVER_IMAGE_MAX_SIZE_BYTES = 5 * MB;
 const COVER_VIDEO_MAX_SIZE_BYTES = 20 * MB;
 
@@ -461,7 +461,7 @@ export default function StorefrontPreviewPage() {
       return;
     }
     if (file.size > LOGO_MAX_SIZE_BYTES) {
-      setLogoError("A logo excede o limite de 1 MB.");
+      setLogoError("A logo excede o limite de 2 MB.");
       return;
     }
 
@@ -715,7 +715,7 @@ export default function StorefrontPreviewPage() {
                 onChange={(event) => onLogoSelect(event.target.files?.[0] ?? null)}
               />
               {logoFile ? <p className="break-all text-xs text-slate-600">Selecionado: {logoFile.name}</p> : null}
-              <p className="text-xs text-slate-500">400×400px recomendado • máximo 1 MB • PNG/JPG/WebP</p>
+              <p className="text-xs text-slate-500">400×400px recomendado • máximo 2 MB • PNG/JPG/WebP</p>
               {(logoPreview || logoUrl) ? (
                 <div className={`w-fit rounded-xl border p-1 ${logoError ? "border-red-300" : "border-emerald-400"}`}>
                   <img src={logoPreview ?? logoUrl} alt="Preview do logo" className="h-16 w-16 rounded-full object-cover" />

@@ -17,10 +17,10 @@ MB = 1024 * 1024
 DEFAULT_MAX_FILE_SIZE_BYTES = 5 * MB
 STOREFRONT_UPLOAD_RULES = {
     "logo": {
-        "max_size": 1 * MB,
+        "max_size": 2 * MB,
         "allowed_mime_types": {"image/png", "image/jpeg", "image/webp"},
         "allowed_extensions": {"png", "jpg", "jpeg", "webp"},
-        "size_error": "A logo excede o limite de 1 MB.",
+        "size_error": "A logo excede o limite de 2 MB.",
     },
     "coverImage": {
         "max_size": 5 * MB,

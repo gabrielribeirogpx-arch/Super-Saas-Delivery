@@ -174,7 +174,7 @@ def test_storefront_upload_rejects_blocked_extension(monkeypatch):
 
 def test_logo_upload_size_limits(monkeypatch):
     with _client(monkeypatch) as client:
-        for size in (900 * 1024, 1 * 1024 * 1024):
+        for size in (1_500 * 1024, 2 * 1024 * 1024):
             response = client.post(
                 "/storefront/upload",
                 params={"tenant_id": "tenant-a", "category": "storefront", "subfolder": "logo"},
@@ -185,11 +185,11 @@ def test_logo_upload_size_limits(monkeypatch):
         response = client.post(
             "/storefront/upload",
             params={"tenant_id": "tenant-a", "category": "storefront", "subfolder": "logo"},
-            files={"file": ("logo.png", _png((1 * 1024 * 1024) + 1), "image/png")},
+            files={"file": ("logo.png", _png((2 * 1024 * 1024) + 1), "image/png")},
         )
 
     assert response.status_code == 413
-    assert response.json() == {"detail": "A logo excede o limite de 1 MB."}
+    assert response.json() == {"detail": "A logo excede o limite de 2 MB."}
 
 
 def test_cover_image_upload_size_limits(monkeypatch):
