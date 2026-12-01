@@ -499,7 +499,13 @@ function CatalogManager({ scope }: { scope: string }) {
         </label>}
       </div>}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900">{notice}</p>}
-      {availability.error && <RequestErrorState error={availability.error} />}
+      {availability.error instanceof ApiError && [400, 404, 409, 422, 429, 502].includes(availability.error.status)
+        && availability.error.data !== null && typeof availability.error.data === "object"
+        && "detail" in availability.error.data && typeof availability.error.data.detail === "string" ? (
+          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+            {availability.error.message} (HTTP {availability.error.status})
+          </p>
+        ) : availability.error && <RequestErrorState error={availability.error} />}
       {removeCategory.error && <RequestErrorState error={removeCategory.error} />}
       {categories.isSuccess && <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm" aria-label="Categorias do catálogo">
         <div className="flex flex-wrap items-center gap-3 p-4">
