@@ -211,7 +211,7 @@ test('compact install action appears before categories and store status keeps th
           pageWidth: document.documentElement.scrollWidth,
         };
       });
-      assert.equal(result.background, 'rgba(0, 0, 0, 0)');
+      assert.equal(result.background, `rgb(${[1, 3, 5].map(offset => parseInt(variant.color.slice(offset, offset + 2), 16)).join(', ')})`);
       assert.ok(result.buttonWidth < result.cardWidth / 2, JSON.stringify(result));
       assert.ok(result.tapHeight >= 44);
       assert.ok(result.beforeCategories);
@@ -228,7 +228,7 @@ test('compact install action appears before categories and store status keeps th
         storefront_design: { banners: [], category_icons: {}, action_icon_tone: tone },
       } };
       await page.setContent(`<style>*{box-sizing:border-box}body{margin:0}${css}</style>${render(iconMenu)}`);
-      for (const selector of ['.pillActive svg', '.highlightAdd', '.addBtn']) {
+      for (const selector of ['.pillActive', '.pillActive svg', '.highlightAdd', '.addBtn', '.installButton']) {
         assert.equal(await page.$eval(selector, element => getComputedStyle(element).color), color);
       }
     }

@@ -524,9 +524,8 @@
 }
 .page.premium .categoryNav { background: color-mix(in srgb,var(--bg-page) 95%,transparent); backdrop-filter: blur(16px); padding: 14px 20px; border-bottom: 1px solid var(--border-default); margin-bottom: 24px; }
 .page.premium .pill { border-radius: 40px; padding: 12px 21px; border: 1px solid var(--border-medium); background: transparent; color: var(--text-primary); font-size: 13px; }
-.page.premium .pillActive { background: var(--accent); border-color: var(--accent); color: var(--premium-ink); }
+.page.premium .pillActive { background: var(--accent); border-color: var(--accent); color: var(--action-icon-ink); }
 .page.premium .pillActive::after { display: none; }
-.page.premium .pillActive svg { color: var(--action-icon-ink); }
 .premium .categoryHeading { margin: 26px 0 18px; }
 .page.premium .itemCard { padding: 16px; margin-bottom: 12px; border: 1px solid var(--border-default); border-radius: 26px; background: var(--bg-card); box-shadow: none; gap: 12px; }
 .page.premium .itemDesc { color: var(--text-secondary); font-size: 13px; line-height: 1.55; }
@@ -782,15 +781,15 @@
   min-height: 44px;
   padding: 0 10px;
   border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-secondary);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--action-icon-ink);
   font-size: 12px;
   font-weight: 600;
 }
 
 .installButton:not(:disabled) { cursor: pointer; }
-.installButton:not(:disabled):hover { color: var(--text-primary); }
+.installButton:not(:disabled):hover { filter: brightness(.95); }
 .installButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 @media (min-width: 768px) {
