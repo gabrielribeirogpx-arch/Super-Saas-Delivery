@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
-import { Truck } from "lucide-react";
+import { ArrowRight, CircleAlert, Clock3, LoaderCircle, Truck } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
@@ -79,10 +79,14 @@ export function IFoodOnDemandAction({
   const error = request.error ?? quote.error ?? status.error ?? address.error ?? cancel.error ?? reasons.error;
   const quoteButton = (
     <Button type="button" size="sm" variant="outline"
-      className={ownDispatch ? "h-auto min-h-10 whitespace-normal px-2 py-2 leading-tight" : undefined}
+      className={ownDispatch ? "h-auto min-h-10 gap-2 whitespace-normal rounded-xl border-red-200 bg-red-50/60 px-2 py-2 font-semibold leading-tight text-red-900 shadow-sm hover:border-red-300 hover:bg-red-100 focus-visible:ring-red-500" : undefined}
       disabled={quote.isPending || request.isPending || ownDispatchPending}
       onClick={() => { request.reset(); quote.mutate(); }}>
-      {ownDispatch && <img src="/brand/ifood.svg" width={24} height={13} className="mr-1.5 shrink-0" alt="" />}
+      {ownDispatch && (quote.isPending
+        ? <LoaderCircle className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+        : <span className="grid h-6 w-8 shrink-0 place-items-center rounded-md bg-white ring-1 ring-red-100">
+            <img src="/brand/ifood.svg" width={23} height={12} alt="" />
+          </span>)}
       {quote.isPending ? "Consultando…" : "Cotar entrega pelo iFood"}
     </Button>
   );
@@ -128,16 +132,48 @@ export function IFoodOnDemandAction({
         {ownDispatch(request.isPending)}
         {quoteButton}
       </div> : quoteButton}
-      {quote.data && <div className="space-y-2">
-        <p className="font-medium">{money.format(quote.data.price)} · {Math.ceil(quote.data.minimum_seconds / 60)}–{Math.ceil(quote.data.maximum_seconds / 60)} min</p>
-        <Button type="button" size="sm" disabled={request.isPending || quote.isPending || ownDispatchPending} onClick={() => {
-          const estimate = quote.data;
-          if (!estimate) return;
-          if (Date.parse(estimate.expires_at) <= Date.now()) { quote.mutate(); return; }
-          request.mutate(estimate.quote_id);
-        }}>{request.isPending ? "Contratando…" : "Confirmar contratação"}</Button>
+      {quote.data && <div className={ownDispatch ? "overflow-hidden rounded-xl border border-red-100 bg-gradient-to-br from-red-50/60 to-white shadow-sm" : "space-y-2"}>
+        {ownDispatch ? (
+          <div className="px-3.5 pb-3 pt-3.5">
+            <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <Truck className="size-4 text-red-700" aria-hidden="true" /> Cotação iFood
+            </h4>
+            <dl className="mt-3 grid grid-cols-2 gap-2">
+              <div className="min-w-0 rounded-lg border border-red-100 bg-white/90 px-2.5 py-2 sm:px-3">
+                <dt className="text-xs text-slate-600">Valor da entrega</dt>
+                <dd className="mt-0.5 text-base font-bold tracking-tight text-slate-950">{money.format(quote.data.price)}</dd>
+              </div>
+              <div className="min-w-0 rounded-lg border border-red-100 bg-white/90 px-2.5 py-2 sm:px-3">
+                <dt className="flex items-center gap-1.5 text-xs text-slate-600"><Clock3 className="size-3 shrink-0" aria-hidden="true" /> Prazo estimado</dt>
+                <dd className="mt-0.5 text-base font-bold tracking-tight text-slate-950">
+                  {Math.ceil(quote.data.minimum_seconds / 60)}–{Math.ceil(quote.data.maximum_seconds / 60)} min
+                </dd>
+              </div>
+            </dl>
+          </div>
+        ) : <p className="font-medium">{money.format(quote.data.price)} · {Math.ceil(quote.data.minimum_seconds / 60)}–{Math.ceil(quote.data.maximum_seconds / 60)} min</p>}
+        <div className={ownDispatch ? "border-t border-red-100 bg-white/80 p-3" : undefined}>
+          <Button type="button" size="sm"
+            className={ownDispatch ? "min-h-10 w-full gap-2 rounded-lg bg-red-600 px-3 font-semibold shadow-sm hover:bg-red-700 focus-visible:ring-red-500" : undefined}
+            disabled={request.isPending || quote.isPending || ownDispatchPending} onClick={() => {
+              const estimate = quote.data;
+              if (!estimate) return;
+              if (Date.parse(estimate.expires_at) <= Date.now()) { quote.mutate(); return; }
+              request.mutate(estimate.quote_id);
+            }}>
+            {request.isPending ? "Contratando…" : "Confirmar contratação"}
+            {ownDispatch && (request.isPending
+              ? <LoaderCircle className="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
+              : <ArrowRight className="size-4 shrink-0" aria-hidden="true" />)}
+          </Button>
+        </div>
       </div>}
     </>}
-    {error && <p role="alert" className="text-red-700">{error instanceof ApiError ? error.message : "Não foi possível consultar o iFood."}</p>}
+    {error && <div role="alert" className={ownDispatch && !active
+      ? "flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-900"
+      : "text-red-700"}>
+      {ownDispatch && !active && <CircleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />}
+      <p className="min-w-0 break-words">{error instanceof ApiError ? error.message : "Não foi possível consultar o iFood."}</p>
+    </div>}
   </section>;
 }
