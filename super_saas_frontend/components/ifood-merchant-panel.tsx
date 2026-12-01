@@ -242,10 +242,10 @@ function MerchantStore({ path, name }: { path: string; name: string }) {
   const available = operations.some((operation) => operation?.available === true);
   const allUnavailable = operations.length > 0 && operations.every((operation) => operation?.available === false);
   return <div className="space-y-4">
-    <nav aria-label="Operação da loja iFood" className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1">
+    <nav aria-label="Operação da loja iFood" className="grid grid-cols-3 gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
       {sections.map(({ key, label, Icon }) => <button type="button" key={key} aria-pressed={section === key}
         onClick={() => setSection(key)}
-        className={`flex min-h-10 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg px-1 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:text-sm ${section === key ? "bg-white text-red-700 shadow-sm" : "text-slate-600 hover:bg-white/70 hover:text-slate-950"}`}>
+        className={`flex min-h-10 flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-lg px-1 py-2 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:text-sm ${section === key ? "bg-red-50 text-red-800" : "text-slate-600 hover:bg-white/70 hover:text-slate-950"}`}>
         <Icon className="size-4" aria-hidden="true" />{label}
       </button>)}
     </nav>
@@ -296,7 +296,7 @@ export function IFoodMerchantPanel({ tenantId, merchantId }: { tenantId: number;
     {stores.isError && <div className="space-y-2"><RequestErrorState error={stores.error} />
       <Button variant="outline" size="sm" onClick={() => void stores.refetch()}>Consultar novamente</Button></div>}
     {stores.data?.length === 0 && <p>O iFood não retornou nenhuma loja vinculada a este restaurante.</p>}
-    {!!stores.data?.length && <label className="grid max-w-lg gap-1.5 font-medium text-slate-700">
+    {!!stores.data?.length && <label className="grid max-w-lg gap-1.5 rounded-xl border border-slate-200 bg-white p-4 font-medium text-slate-700 shadow-sm">
       Loja vinculada
       <select className={field} value={store?.id ?? ""} onChange={(event) => setSelected(event.target.value)}>
         {!store && <option value="" disabled>Selecione uma loja</option>}

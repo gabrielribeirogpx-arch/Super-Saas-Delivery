@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState, type FormEvent } from "react";
-import { ArrowUpRight, BookOpen, CircleAlert, CircleCheck, LayoutGrid, Link2, MessageSquare, RefreshCw, ShoppingBag, Store, Truck } from "lucide-react";
+import { ArrowUpRight, ChevronRight, BookOpen, CircleAlert, CircleCheck, LayoutGrid, Link2, MessageSquare, RefreshCw, ShoppingBag, Store, Truck } from "lucide-react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { Badge } from "@/components/ui/badge";
@@ -99,7 +99,7 @@ function IFoodAutoAcceptSetting({ enabled, refresh }: { enabled: boolean; refres
     onSuccess: refresh,
   });
   return (
-    <section className="rounded-xl border border-slate-200 p-4">
+    <section className="rounded-xl border border-slate-200 bg-white p-4">
       <label className="flex cursor-pointer items-start gap-3">
         <input type="checkbox" checked={enabled} disabled={update.isPending}
           className="mt-1 h-4 w-4 shrink-0 accent-red-600"
@@ -144,9 +144,16 @@ function IFoodModules({ area, tenantId, merchantId }: { area: Area; tenantId: nu
     }[section.id];
     return (
       <section key={section.id} hidden={section.id !== area} aria-labelledby={`ifood-area-${section.id}`}>
-        <div className="mb-5">
-          <h2 id={`ifood-area-${section.id}`} className="text-xl font-semibold tracking-tight text-slate-950">{section.label} iFood</h2>
-          <p className="mt-1 text-sm text-slate-600">{section.detail}</p>
+        <div className="mb-5 flex items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700">
+            <section.icon className="size-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h2 id={`ifood-area-${section.id}`} className="text-xl font-semibold tracking-tight text-slate-950">
+              {section.id === "cardapio" ? "Cardápio do iFood" : section.label + " iFood"}
+            </h2>
+            <p className="mt-1 text-sm text-slate-600">{section.detail}</p>
+          </div>
         </div>
         <Panel tenantId={tenantId} merchantId={merchantId} />
       </section>
@@ -201,24 +208,44 @@ function IntegrationsContent() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-5 px-4 py-4 sm:px-6 lg:py-6">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Integrações</h1>
+    <div className="mx-auto w-full max-w-[96rem] space-y-4 px-4 py-4 text-slate-950 sm:px-6 lg:py-6">
+      <header className="space-y-4">
+        <nav aria-label="Caminho da página" className="flex items-center gap-2 text-sm text-slate-600">
+          <Link href={integrationPath} className="rounded hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-500">Integrações</Link>
+          <ChevronRight className="size-3.5" aria-hidden="true" /><span>iFood</span>
+        </nav>
+        <div className="flex items-start gap-3">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-red-100 text-red-700">
+            <Link2 className="size-5" aria-hidden="true" />
+          </span>
+          <div>
+            <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Integração com iFood</h1>
+            <p className="mt-0.5 text-sm text-slate-600">Gerencie a conexão, o cardápio e a operação da sua loja.</p>
+          </div>
+        </div>
       </header>
-      <Card className="overflow-hidden rounded-2xl border-slate-200 bg-white shadow-sm">
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-4 border-b border-red-100 bg-gradient-to-br from-red-50 via-white to-white px-4 py-5 sm:px-7 sm:py-6">
-          <span className="grid h-12 w-16 shrink-0 place-items-center rounded-xl border border-red-100 bg-white shadow-sm">
-            <img src="/brand/ifood.svg" alt="" width={46} height={24} />
+      <Card className="overflow-hidden rounded-2xl border-slate-200 bg-slate-50/80 shadow-sm">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-4 border-b border-red-100 px-4 py-5 sm:px-7 sm:py-6"
+          style={{ background: "radial-gradient(ellipse at 100% 0%, #ffd5de 0%, #fff1f3 36%, #fff 74%)" }}>
+          <span className="grid size-16 shrink-0 place-items-center rounded-2xl bg-[#ea1d2c] shadow-md shadow-red-200">
+            <img src="/brand/ifood.svg" className="brightness-0 invert" alt="" width={48} height={26} />
           </span>
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold tracking-tight text-slate-950">iFood</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-950">iFood</h2>
+              {integration.isSuccess && (
+                <Badge variant="outline" className={connected ? "border-emerald-200 bg-emerald-50 text-emerald-800" : "border-slate-200 bg-white text-slate-700"}>
+                  <StatusIcon className="mr-1 size-3.5" aria-hidden="true" />{statusLabel}
+                </Badge>
+              )}
+            </div>
             {merchantId && <p className="break-words text-sm text-slate-600">{integration.data?.merchant_name || "Loja de teste iFood"}</p>}
-          </div>
-          {environment && (
-            <Badge variant="outline" className="border-slate-200 bg-white text-slate-700">
-              {environment === "test" ? "Ambiente de teste" : "Produção"}
+            {environment && (
+            <Badge variant="outline" className="mt-1 border-slate-200 bg-white text-slate-700">
+                {environment === "test" ? "Ambiente de teste" : "Produção"}
             </Badge>
           )}
+          </div>
           {(merchantId || event) && (
             <div className="flex w-full flex-wrap gap-2 sm:w-auto">
               <Button asChild variant="outline" size="sm">
@@ -227,18 +254,21 @@ function IntegrationsContent() {
               <Button asChild variant="outline" size="sm">
                 <Link href={`/admin/${session?.tenant_id}/delivery`}><Truck className="mr-2 size-4" aria-hidden="true" />Entregas</Link>
               </Button>
+              <Button type="button" variant="outline" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
+                <RefreshCw className="mr-2 size-4" aria-hidden="true" />Atualizar status
+              </Button>
             </div>
           )}
         </div>
         {owner && merchantId && (
-          <nav aria-label="Áreas da integração iFood" className="grid grid-cols-2 gap-1 border-b border-slate-200 bg-slate-50/75 px-3 py-2 sm:flex sm:flex-wrap sm:px-6">
+          <nav aria-label="Áreas da integração iFood" className="grid grid-cols-2 gap-x-2 border-b border-slate-200 bg-white px-3 sm:flex sm:flex-wrap sm:px-6">
             {sections.map(({ id, label, icon: Icon }) => (
               <Link key={id} href={id === "visao-geral" ? integrationPath : `${integrationPath}?area=${id}`}
                 scroll={false} aria-current={id === area ? "page" : undefined}
-                className={`flex min-h-11 min-w-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:px-4 ${
+                className={`flex min-h-11 min-w-0 items-center gap-2 border-b-2 px-2.5 py-2 text-sm font-medium motion-safe:transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 sm:px-4 ${
                   id === area
-                    ? "bg-white text-red-700 shadow-sm ring-1 ring-slate-200"
-                    : "text-slate-600 hover:bg-white hover:text-slate-950"
+                    ? "border-red-600 text-red-700"
+                    : "border-transparent text-slate-600 hover:bg-slate-50 hover:text-slate-950"
                 }`}>
                 <Icon className="size-4 shrink-0" aria-hidden="true" />
                 {label}
@@ -268,7 +298,7 @@ function IntegrationsContent() {
                 {(integration.data?.merchant_id || event) && (
                   <dl className="grid gap-4 text-sm sm:grid-cols-2">
                     {integration.data?.merchant_id && (
-                      <div className="min-w-0 rounded-xl border border-slate-200 p-4">
+                      <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
                         <dt className="font-medium text-slate-600">Loja vinculada</dt>
                         <dd className="mt-1 font-semibold text-slate-950">
                           {integration.data.merchant_name || "Loja de teste iFood"}
@@ -276,7 +306,7 @@ function IntegrationsContent() {
                         <dd className="mt-1 break-all text-xs text-slate-500">{integration.data.merchant_id}</dd>
                       </div>
                     )}
-                    <div className="rounded-xl border border-slate-200 p-4">
+                    <div className="rounded-xl border border-slate-200 bg-white p-4">
                       <dt className="font-medium text-slate-600">Última atividade recebida</dt>
                       {event ? (
                         <>
@@ -305,9 +335,9 @@ function IntegrationsContent() {
                       </a>
                     </Button>
                   )}
-                  <Button type="button" variant="ghost" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
+                  {!(merchantId || event) && <Button type="button" variant="ghost" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
                     <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />Atualizar status
-                  </Button>
+                  </Button>}
                 </div>
               </div>}
               {owner && session && merchantId && (
