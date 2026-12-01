@@ -172,6 +172,18 @@ export default function MenuPage() {
     enabled: Boolean(tenantId),
   });
 
+  const importCsv = useMutation({
+    mutationFn: (file: File) => {
+      const body = new FormData();
+      body.set("file", file);
+      return api.post<{ created: number; skipped: number }>("/api/admin/menu/import/csv", body);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["menu-categories", tenantId] });
+      void queryClient.invalidateQueries({ queryKey: ["menu-items", tenantId] });
+    },
+  });
+
   const createCategory = useMutation({
     mutationFn: (payload: { tenant_id: number; name: string; sort_order: number; active: boolean }) =>
       api.post<MenuCategory>("/api/admin/menu/categories", {
@@ -968,6 +980,28 @@ export default function MenuPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-6 p-4 pt-0 sm:p-6 sm:pt-0">
+              <details className="rounded-xl border border-slate-200 p-3">
+                <summary className="cursor-pointer text-sm font-semibold">Importar cardápio de marketplace</summary>
+                <div className="mt-3 space-y-2 text-sm">
+                  <a className="block text-brand-700 underline" href="/minha-loja/integracoes?area=cardapio">Importar catálogo do iFood</a>
+                  <p className="text-slate-600">Para outros marketplaces, ajuste o arquivo exportado ao modelo CSV. Os produtos chegam inativos para revisão.</p>
+                  <a className="block text-brand-700 underline" download="modelo-cardapio.csv"
+                    href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFFcategoria;nome;preco;descricao;foto_url\nLanches;Hambúrguer;25,90;Descrição do produto;\n")}`}>
+                    Baixar modelo CSV
+                  </a>
+                  <label className="block font-medium">Selecionar arquivo CSV
+                    <input className="mt-1 block w-full text-sm" type="file" accept=".csv,text/csv" disabled={importCsv.isPending}
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        event.currentTarget.value = "";
+                        if (file) importCsv.mutate(file);
+                      }} />
+                  </label>
+                  {importCsv.isPending && <p role="status">Importando produtos…</p>}
+                  {importCsv.data && <p role="status">{importCsv.data.created} produtos importados. {importCsv.data.skipped} já cadastrados.</p>}
+                  {importCsv.error && <p role="alert" className="text-red-700">{importCsv.error.message}</p>}
+                </div>
+              </details>
               {categories.map((category) => {
                 const groupedItems = itemsByCategory.get(String(category.id)) ?? [];
                 return (

@@ -13,6 +13,7 @@ from app.models.admin_user import AdminUser
 from app.models.menu_category import MenuCategory
 from app.models.menu_item import MenuItem
 from app.schemas.product_configuration import ModifierGroupResponse
+from app.services.menu_import import import_menu_items, parse_catalog_csv
 from app.services.product_configuration import list_modifier_groups_for_product
 from app.services.r2_storage import upload_file
 
@@ -371,3 +372,15 @@ def delete_item(
     db.commit()
     db.refresh(item)
     return _menu_item_to_dict(item, _resolve_base_url(request))
+
+
+@router.post("/import/csv")
+def import_csv_menu(
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_role(["admin"])),
+):
+    content = file.file.read(2_000_001)
+    if len(content) > 2_000_000:
+        raise HTTPException(413, "Use um CSV de até 2 MB.")
+    return import_menu_items(db, user.tenant_id, parse_catalog_csv(content))

@@ -1206,6 +1206,20 @@
         "title": "Body_create_item_api_admin_menu_items_post",
         "type": "object"
       },
+      "Body_import_csv_menu_api_admin_menu_import_csv_post": {
+        "properties": {
+          "file": {
+            "format": "binary",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_csv_menu_api_admin_menu_import_csv_post",
+        "type": "object"
+      },
       "Body_token_auth_token_post": {
         "properties": {
           "client_id": {

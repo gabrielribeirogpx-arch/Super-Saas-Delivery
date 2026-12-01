@@ -118,6 +118,7 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
     const results = await page.evaluate(() => [...document.querySelectorAll('iframe')].map(f => {
       const d = f.contentDocument;
       const image = d.querySelector('.highlightMedia');
+      const thumbnail = d.querySelector('.itemMedia');
       const titleStyle = getComputedStyle(d.querySelector('h1.storeName'));
       return {
         width: Number(f.width), scroll: d.documentElement.scrollWidth,
@@ -136,6 +137,7 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
           size: parseFloat(getComputedStyle(heading).fontSize),
         })),
         ratio: image ? image.clientWidth / image.clientHeight : null,
+        thumbnailRatio: thumbnail ? thumbnail.clientWidth / thumbnail.clientHeight : null,
       };
     }));
     assert.equal(results.length, 15);
@@ -154,7 +156,8 @@ test('fallback layout fits 320–520px in Chromium even inside a wider desktop p
         assert.equal(product.size, 16);
       }
       assert.notEqual(result.installVisible, 'none');
-      if (result.ratio) assert.ok(Math.abs(result.ratio - 4 / 3) < .03);
+      if (result.ratio) assert.ok(Math.abs(result.ratio - 1) < .03);
+      if (result.thumbnailRatio) assert.equal(result.thumbnailRatio, 1);
     }
   } finally {
     if (browser) await browser.close();

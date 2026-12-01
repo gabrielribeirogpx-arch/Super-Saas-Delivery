@@ -5,9 +5,14 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from app.core.database import get_db
+from app.deps import require_role
+from app.models.admin_user import AdminUser
+from app.services.menu_import import import_menu_items, ifood_import_item
 from app.routers.admin_ifood_merchant import Access
 from app.services.ifood_events import IFOOD_API
 
@@ -151,6 +156,40 @@ def list_items(category_id: UUID, access: Access):
         if not isinstance(item, dict) or not isinstance(item.get("id"), str):
             raise HTTPException(502, "O iFood retornou um item inválido nesta categoria.")
     return items
+
+
+@router.post("/catalogs/{catalog_id}/import")
+def import_ifood_catalog(
+    catalog_id: UUID,
+    access: Access,
+    category_id: UUID | None = None,
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_role(["owner"])),
+):
+    categories = list_categories(catalog_id, access)
+    if not isinstance(categories, list) or any(
+        not isinstance(entry, dict) or not isinstance(entry.get("name"), str) for entry in categories
+    ):
+        raise HTTPException(502, "O iFood retornou categorias em formato inesperado.")
+    if category_id is not None:
+        categories = [entry for entry in categories if entry.get("id") == str(category_id)]
+        if not categories:
+            raise HTTPException(404, "A categoria não pertence ao catálogo selecionado.")
+    if len(categories) > 30:
+        raise HTTPException(422, "Importe uma categoria por vez para catálogos com mais de 30 categorias.")
+
+    imported = []
+    for category in categories:
+        try:
+            category_uuid = UUID(category["id"])
+            imported.extend(ifood_import_item(category["name"], entry) for entry in list_items(category_uuid, access))
+        except (ValueError, TypeError, KeyError, AttributeError):
+            raise HTTPException(502, f"Confira os dados dos itens da categoria {category['name']} no iFood.") from None
+        if len(imported) > 1000:
+            raise HTTPException(422, "Importe uma categoria por vez para catálogos com mais de 1.000 itens.")
+    if not imported:
+        return {"created": 0, "skipped": 0}
+    return import_menu_items(db, user.tenant_id, imported)
 
 
 @router.delete("/categories/{category_id}", status_code=204)

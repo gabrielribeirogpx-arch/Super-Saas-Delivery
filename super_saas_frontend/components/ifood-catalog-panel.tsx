@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, CheckCircle2, CirclePause, Layers3, List, Package, Pencil, Plus, RefreshCw, Search, X } from "lucide-react";
 
 import { RequestErrorState } from "@/components/request-error-state";
@@ -426,6 +426,17 @@ function CatalogManager({ scope }: { scope: string }) {
   });
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<{ category?: Category } | null>(null);
+  const queryClient = useQueryClient();
+  const importCatalog = useMutation({
+    mutationFn: (categoryId?: string) => api.post<{ created: number; skipped: number }>(
+      categoryPath.replace(/\/categories$/, "/import") + (categoryId ? `?category_id=${encodeURIComponent(categoryId)}` : ""),
+    ),
+    onSuccess: ({ created, skipped }) => {
+      void queryClient.invalidateQueries({ queryKey: ["menu-categories"] });
+      void queryClient.invalidateQueries({ queryKey: ["menu-items"] });
+      setNotice(`${created} produtos importados como inativos. ${skipped} já cadastrados.`);
+    },
+  });
   const [notice, setNotice] = useState("");
   const visibleCategories = categories.data?.filter(({ name }) =>
     name.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")));
@@ -498,6 +509,20 @@ function CatalogManager({ scope }: { scope: string }) {
           </select>
         </label>}
       </div>}
+      {catalogId && categories.isSuccess && categories.data.length > 0 && (
+        <div className="space-y-2 rounded-xl border border-slate-200 bg-white p-4">
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={importCatalog.isPending}
+              onClick={() => importCatalog.mutate(undefined)}>
+              {importCatalog.isPending ? "Importando…" : "Importar catálogo para o Fomizero"}
+            </Button>
+            {category && <Button type="button" variant="outline" disabled={importCatalog.isPending}
+              onClick={() => importCatalog.mutate(category.id)}>Importar só esta categoria</Button>}
+          </div>
+          <p className="text-xs text-slate-600">Revise os produtos e cadastre os complementos no cardápio nativo antes de ativá-los.</p>
+          {importCatalog.isError && <RequestErrorState error={importCatalog.error} />}
+        </div>
+      )}
       {notice && <p role="status" className="rounded-xl bg-emerald-50 px-4 py-3 text-emerald-900">{notice}</p>}
       {availability.error instanceof ApiError && [400, 404, 409, 422, 429, 502].includes(availability.error.status)
         && availability.error.data !== null && typeof availability.error.data === "object"
