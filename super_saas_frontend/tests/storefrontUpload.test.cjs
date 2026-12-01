@@ -33,7 +33,7 @@ test("storefront upload sends multipart data and reports the failing step", asyn
   assert.equal(requestedUrl, "/api/admin/tenant/storefront-banner");
   assert.equal(requestedBody.get("file").name, "logo.png");
 
-  response = new Response(JSON.stringify({ detail: "A logo excede o limite de 1 MB." }), { status: 413 });
+  response = new Response(JSON.stringify({ detail: "A logo excede o limite de 2 MB." }), { status: 413 });
   await assert.rejects(() => context.exports.uploadStorefrontAsset(file, 7, "logo"), /A logo excede o limite/);
   response = new Response("<html>not found</html>", { status: 404 });
   await assert.rejects(() => context.exports.uploadStorefrontAsset(file, 7, "logo"), /envio da logo está indisponível/);
