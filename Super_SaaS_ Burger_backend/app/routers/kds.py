@@ -13,6 +13,7 @@ from app.core.database import get_db
 from app.core.production import normalize_production_area
 from app.deps import get_request_tenant_id, get_current_admin_user_ui, require_admin_tenant_access, require_admin_user
 from app.models.admin_user import AdminUser
+from app.models.food99_test_order import Food99TestOrder
 from app.models.menu_item import MenuItem
 from app.models.modifier_group import ModifierGroup
 from app.models.modifier_option import ModifierOption
@@ -147,8 +148,14 @@ def list_kds_orders(
         .all()
     )
 
+    test_cards = []
+    if area == "COZINHA":
+        test_cards = list(db.scalars(select(Food99TestOrder.card).where(
+            Food99TestOrder.tenant_id == tenant_id,
+            Food99TestOrder.card.is_not(None),
+        )).all())
     if not orders:
-        return []
+        return test_cards
 
     order_ids = [order.id for order in orders]
     items = (
@@ -271,7 +278,7 @@ def list_kds_orders(
             }
         )
 
-    return response
+    return response + test_cards
 
 
 @router.post("/api/kds/orders/{order_id}/start")

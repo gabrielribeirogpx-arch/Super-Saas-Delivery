@@ -3,9 +3,15 @@ import hmac
 import json
 import os
 import re
+from datetime import datetime, timezone
+
+import httpx
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -14,9 +20,13 @@ from starlette.requests import ClientDisconnect
 from app.core.database import get_db
 from app.models.food99_callback import Food99Callback
 
+from app.models.food99_test_order import Food99TestOrder
+from app.models.tenant import Tenant
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, fetch_order, kitchen_card
+
 router = APIRouter()
 MAX_BODY_BYTES = 1024 * 1024
-MAX_INT64 = 2**63 - 1
+MAX_INT64 = MAX_ID
 
 
 def _error(status_code: int, message: str) -> JSONResponse:
@@ -32,6 +42,59 @@ def _record(db: Session, receipt: Food99Callback) -> None:
         db.rollback()
         if db.get(Food99Callback, digest) is None:
             raise
+
+
+def _order_id(data):
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except (ValueError, RecursionError):
+            return None
+    value = data.get("order_id") if isinstance(data, dict) else None
+    if isinstance(value, str) and re.fullmatch(r"[1-9][0-9]{0,18}", value):
+        value = int(value)
+    return str(value) if type(value) is int and 0 < value <= MAX_INT64 else None
+
+
+def _process(db, receipt, data, secret):
+    if db.get(Food99Callback, receipt.body_digest) is not None:
+        return
+
+    shop = os.getenv("FOOD99_TEST_APP_SHOP_ID")
+    shop_id = os.getenv("FOOD99_TEST_SHOP_ID")
+    tenant_slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
+    if shop and receipt.app_shop_id == shop and receipt.event_type in {"orderNew", "orderCancel", "orderFinish"}:
+        if not shop_id or not tenant_slug:
+            raise Food99Error("Test store mapping is incomplete")
+        tenant_id = db.scalar(select(Tenant.id).where(Tenant.slug == tenant_slug))
+        if tenant_id is None:
+            raise Food99Error("Test store tenant not found")
+
+        order_id = _order_id(data)
+        if order_id is None:
+            raise Food99Error("Missing or invalid order_id")
+        terminal = receipt.event_type != "orderNew"
+        existing = db.get(Food99TestOrder, (tenant_id, order_id))
+        if terminal or existing is None:
+            card = None
+            if not terminal:
+                with httpx.Client(base_url=API_ROOT, timeout=1.2) as client:
+                    order = fetch_order(client, receipt.app_id, secret, shop, shop_id, order_id)
+                card = kitchen_card(order, order_id, datetime.now(timezone.utc))
+
+            insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+            statement = insert(Food99TestOrder).values(
+                tenant_id=tenant_id, order_id=order_id, card=card,
+            )
+            if terminal:
+                statement = statement.on_conflict_do_update(
+                    index_elements=["tenant_id", "order_id"], set_={"card": None},
+                )
+            else:
+                statement = statement.on_conflict_do_nothing()
+            db.execute(statement)
+
+    _record(db, receipt)
 
 
 @router.post("/api/webhooks/99food/test")
@@ -77,11 +140,15 @@ async def receive_food99_test_callback(request: Request, db: Session = Depends(g
     ):
         return _error(400, "Invalid callback fields")
 
-    await run_in_threadpool(_record, db, Food99Callback(
+    receipt = Food99Callback(
         body_digest=hashlib.sha256(raw).hexdigest(),
         app_id=str(received_app_id),
         app_shop_id=shop,
         event_type=event_type,
         event_timestamp=timestamp,
-    ))
+    )
+    try:
+        await run_in_threadpool(_process, db, receipt, event["data"], secret)
+    except Food99Error as exc:
+        return _error(503, str(exc))
     return {"errno": 0, "errmsg": "ok"}
