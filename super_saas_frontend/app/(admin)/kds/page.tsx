@@ -838,9 +838,7 @@ export default function KdsPage() {
                               </div>
                             )}
                             {order.food99OrderId && (
-                              <span className="grid w-[78px] shrink-0 place-items-center rounded-lg border border-yellow-200 bg-yellow-50 px-2 py-1">
-                                <img className="size-8" src="/brand/99food.png" alt="99Food" width={32} height={32} />
-                              </span>
+                              <img className="size-12 shrink-0" src="/brand/99food.png" alt="99Food" width={48} height={48} />
                             )}
                             {order.ifood && (
                               <span className="grid shrink-0 place-items-center rounded-lg border border-red-100 bg-red-50 px-2 py-1">
