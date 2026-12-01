@@ -4,11 +4,12 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useId, useState, type FormEvent } from "react";
 import { ArrowUpRight, ChevronRight, BookOpen, CircleAlert, CircleCheck, LayoutGrid, Link2, MessageSquare, RefreshCw, ShoppingBag, Store, Truck } from "lucide-react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { RequestErrorState } from "@/components/request-error-state";
+import { IFoodOverview } from "@/components/ifood-overview";
 import { IFoodReviewPanel } from "@/components/ifood-review-panel";
 import { IFoodCatalogPanel } from "@/components/ifood-catalog-panel";
 import { IFoodMerchantPanel } from "@/components/ifood-merchant-panel";
@@ -26,11 +27,6 @@ interface IFoodIntegrationStatus {
   merchant_id?: string | null;
   merchant_name?: string | null;
 }
-
-const dateTime = new Intl.DateTimeFormat("pt-BR", {
-  dateStyle: "short",
-  timeStyle: "short",
-});
 
 const integrationEndpoint = "/api/admin/store/integrations/ifood";
 
@@ -162,6 +158,7 @@ function IFoodModules({ area, tenantId, merchantId }: { area: Area; tenantId: nu
 
 function IntegrationsContent() {
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { data: session } = useSession();
   const integration = useQuery({
     queryKey: ["tenant", session?.tenant_id, "ifood-integration"],
@@ -193,6 +190,10 @@ function IntegrationsContent() {
       : "A conexão com o iFood ainda não está disponível para esta loja.",
   }[status];
   const merchantId = integration.data?.merchant_id;
+  function refreshStatus() {
+    void integration.refetch();
+    void queryClient.invalidateQueries({ queryKey: ["ifood-overview", session?.tenant_id, merchantId] });
+  }
   const owner = session?.role === "owner";
   const requestedArea = searchParams.get("area");
   const area = owner && merchantId
@@ -239,6 +240,7 @@ function IntegrationsContent() {
               )}
             </div>
             {merchantId && <p className="break-words text-sm text-slate-600">{integration.data?.merchant_name || "Loja de teste iFood"}</p>}
+            {merchantId && area === "visao-geral" && <p className="break-all text-xs text-slate-600">ID da loja: {merchantId}</p>}
             {environment && (
             <Badge variant="outline" className="mt-1 border-slate-200 bg-white text-slate-700">
                 {environment === "test" ? "Ambiente de teste" : "Produção"}
@@ -257,7 +259,7 @@ function IntegrationsContent() {
               <Button asChild variant="outline" size="sm">
                 <Link href={`/admin/${session?.tenant_id}/delivery`}><Truck className="mr-2 size-4" aria-hidden="true" />Entregas</Link>
               </Button>
-              <Button type="button" variant="outline" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
+              <Button type="button" variant="outline" size="sm" disabled={integration.isFetching} onClick={refreshStatus}>
                 <RefreshCw className="mr-2 size-4" aria-hidden="true" />Atualizar status
               </Button>
             </div>
@@ -287,41 +289,10 @@ function IntegrationsContent() {
           ) : (
             <>
               {area === "visao-geral" && <div className="space-y-5">
-                <div role="status" className={`flex items-start gap-3 rounded-xl border p-4 ${
-                  connected ? "border-emerald-200 bg-emerald-50 text-emerald-900"
-                    : needsAttention ? "border-amber-200 bg-amber-50 text-amber-950"
-                    : "border-slate-200 bg-slate-50 text-slate-800"
-                }`}>
-                  <StatusIcon className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
-                  <div>
-                    <p className="font-semibold">{statusLabel}</p>
-                    <p className="mt-1 text-sm">{statusDescription}</p>
-                  </div>
-                </div>
-                {(integration.data?.merchant_id || event) && (
-                  <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                    {integration.data?.merchant_id && (
-                      <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4">
-                        <dt className="font-medium text-slate-600">Loja vinculada</dt>
-                        <dd className="mt-1 font-semibold text-slate-950">
-                          {integration.data.merchant_name || "Loja de teste iFood"}
-                        </dd>
-                        <dd className="mt-1 break-all text-xs text-slate-500">{integration.data.merchant_id}</dd>
-                      </div>
-                    )}
-                    <div className="rounded-xl border border-slate-200 bg-white p-4">
-                      <dt className="font-medium text-slate-600">Última atividade recebida</dt>
-                      {event ? (
-                        <>
-                          <dd className="mt-1 font-semibold text-slate-950">{eventLabels[event.code] ?? "Atualização do iFood"}</dd>
-                          <dd className="mt-1 text-xs text-slate-500">
-                            <time dateTime={event.received_at}>{dateTime.format(new Date(event.received_at))}</time>
-                          </dd>
-                        </>
-                      ) : <dd className="mt-1 text-slate-600">Nenhuma atividade recebida ainda.</dd>}
-                    </div>
-                  </dl>
-                )}
+                <IFoodOverview tenantId={session?.tenant_id} merchantId={merchantId} owner={owner}
+                  connected={connected} statusLabel={statusLabel} statusDescription={statusDescription}
+                  autoAccept={integration.data?.auto_accept_enabled}
+                  event={event ? { label: eventLabels[event.code] ?? "Atualização do iFood", at: event.received_at } : null} />
                 {session?.role === "owner" && integration.data?.production_available && (
                   <ConnectIFood key={`${session.tenant_id}-${integration.data.merchant_id ?? ""}`}
                     integration={integration.data} refresh={() => { void integration.refetch(); }} />
@@ -334,7 +305,7 @@ function IntegrationsContent() {
                       </a>
                     </Button>
                   )}
-                  {!(merchantId || event) && <Button type="button" variant="ghost" size="sm" disabled={integration.isFetching} onClick={() => { void integration.refetch(); }}>
+                  {!(merchantId || event) && <Button type="button" variant="ghost" size="sm" disabled={integration.isFetching} onClick={refreshStatus}>
                     <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" />Atualizar status
                   </Button>}
                 </div>
