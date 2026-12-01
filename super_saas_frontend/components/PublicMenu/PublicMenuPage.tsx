@@ -489,7 +489,7 @@ function MenuHighlights({ items, onAdd }: { items: PublicMenuItem[]; onAdd: (ite
           const badge = getItemBadge(item);
           return (
             <button key={item.id} type="button" className={`${styles.highlightCard} ${(item.featured || item.is_popular) ? styles.featured : ""}`} onClick={() => onAdd(item)}>
-              <div className={styles.highlightMedia}>{item.image_url ? <Image src={item.image_url} alt={item.name} width={132} height={86} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <PlaceholderIcon className={styles.imageFallback} />}</div>
+              <div className={styles.highlightMedia}>{item.image_url ? <Image src={item.image_url} alt={item.name} width={256} height={256} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <PlaceholderIcon className={styles.imageFallback} />}</div>
               {badge ? <span className={`${styles.badge} ${badge.className}`}>{badge.label}</span> : null}
               <h3 className={styles.hName}>{item.name}</h3><p className={styles.hDescription}>{item.description}</p>
               <div className={styles.highlightFooter}><span className={styles.hPrice}>{formatCurrencyFromCents(item.price_cents)}</span><span className={styles.highlightAdd} aria-hidden="true">+</span></div>
