@@ -288,3 +288,60 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
 
     assert attempts == [order_id, order_id]
     assert ready_attempts == [order_id, order_id]
+
+
+def test_processing_failure_is_deduplicated_without_acknowledging_callback(monkeypatch):
+    from app.models.food99_callback_failure import Food99CallbackFailure
+    from app.models.food99_test_order import Food99TestOrder
+    from app.models.tenant import Tenant
+    from app.routers import food99_webhooks
+
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    for model in (Tenant, Food99Callback, Food99TestOrder, Food99CallbackFailure):
+        model.__table__.create(engine)
+    with Session(engine) as db, db.begin():
+        db.add(Tenant(id=17, slug="tempero"))
+
+    def database():
+        with Session(engine) as db:
+            yield db
+
+    for key, value in {
+        "APP_ID": "123",
+        "APP_SECRET": "test",
+        "APP_SHOP_ID": "tempero-teste",
+        "SHOP_ID": "456",
+        "TENANT_SLUG": "tempero",
+    }.items():
+        monkeypatch.setenv(f"FOOD99_TEST_{key}", value)
+
+    def unavailable(*args):
+        raise food99_webhooks.Food99Error("synthetic provider error")
+
+    monkeypatch.setattr(food99_webhooks, "fetch_order", unavailable)
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = database
+    body = json.dumps({
+        "app_id": 123, "app_shop_id": "tempero-teste", "type": "orderNew",
+        "timestamp": 1700000000, "data": {"order_id": "5764704118019001066", "extra": "private"},
+    }).encode()
+    path = "/api/webhooks/99food/test"
+    headers = {"didi-header-sign": hashlib.md5(body + b"test").hexdigest()}
+    with TestClient(app) as client:
+        assert client.post(path, content=body).status_code == 401
+        for _ in range(2):
+            assert client.post(path, content=body, headers=headers).status_code == 503
+        with Session(engine) as db:
+            assert db.query(Food99Callback).count() == 0
+            failure = db.query(Food99CallbackFailure).one()
+            assert (failure.tenant_id, failure.order_id, failure.reason) == (
+                17, "5764704118019001066", "order_lookup_failed",
+            )
+
+        monkeypatch.setattr(food99_webhooks, "fetch_order", lambda *args: {})
+        monkeypatch.setattr(food99_webhooks, "kitchen_card", lambda *args: {"status": "pending"})
+        assert client.post(path, content=body, headers=headers).status_code == 200
+        with Session(engine) as db:
+            assert db.query(Food99Callback).count() == 1
+            assert db.query(Food99CallbackFailure).count() == 1

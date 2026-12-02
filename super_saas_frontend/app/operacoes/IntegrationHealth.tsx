@@ -15,7 +15,14 @@ type Health = {
 };
 type IntegrationData = {
   ifood: Health & { last_failure: EventSummary | null };
-  food99: Health;
+  food99: Health & {
+    last_failure?: {
+      event_type: string;
+      order_id: string | null;
+      reason: string;
+      failed_at: string;
+    } | null;
+  };
 };
 
 const statuses = {
@@ -25,6 +32,13 @@ const statuses = {
   production_token_expired: "Token salvo expirado",
   registered: "Vínculo registrado",
   unlinked: "Sem vínculo registrado",
+};
+
+const failureReasons: Record<string, string> = {
+  configuration_incomplete: "Configuração da loja de teste incompleta",
+  invalid_order_id: "ID do pedido ausente ou inválido",
+  order_lookup_failed: "Falha ao consultar ou importar o pedido da 99Food",
+  processing_failed: "Falha interna no processamento",
 };
 
 function EventDetails({ event, empty }: { event: EventSummary | null; empty: string }) {
@@ -86,7 +100,21 @@ export function IntegrationHealth({ storeId }: { storeId: number }) {
                   <p>{statuses[data.food99.status]}</p>
                   <p><strong>Último evento registrado</strong><br /><EventDetails event={data.food99.last_event} empty="Nenhum evento registrado" /></p>
                   {data.food99.environment === "test" && (
-                    <p>Para verificar falhas de webhook, consulte o Monitoramento da API no portal da 99Food.</p>
+                    <>
+                      <p>
+                        <strong>Última falha de processamento</strong><br />
+                        <EventDetails event={data.food99.last_failure ? {
+                          code: data.food99.last_failure.event_type,
+                          received_at: data.food99.last_failure.failed_at,
+                        } : null} empty="Nenhuma falha de processamento registrada" />
+                      </p>
+                      {data.food99.last_failure && (
+                        <div>
+                          <p>{failureReasons[data.food99.last_failure.reason] ?? "Falha de processamento"}</p>
+                          {data.food99.last_failure.order_id && <p>Pedido {data.food99.last_failure.order_id}</p>}
+                        </div>
+                      )}
+                    </>
                   )}
                 </section>
               </div>

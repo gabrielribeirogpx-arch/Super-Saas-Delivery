@@ -74,3 +74,4 @@ from .food99_driver_delivery import Food99DriverDelivery
 
 from app.models.platform_support_note import PlatformSupportNote
 from app.models.platform_support_case import PlatformSupportCase, PlatformSupportCaseEvent
+from app.models.food99_callback_failure import Food99CallbackFailure

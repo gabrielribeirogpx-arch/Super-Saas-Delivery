@@ -18,6 +18,7 @@ from app.models.admin_user import AdminUser
 from app.models.billing_event import BillingEvent
 from app.models.billing_manual_review import BillingManualReview
 from app.models.food99_callback import Food99Callback
+from app.models.food99_callback_failure import Food99CallbackFailure
 from app.models.food99_test_order import Food99TestOrder
 from app.models.ifood_connection import IFoodConnection
 from app.models.ifood_event import IFoodEvent
@@ -330,6 +331,7 @@ def integration_health(store_id: int, db: Session = Depends(get_db)):
 
     food99_status = "unlinked"
     food99_event = None
+    food99_failure = None
     food99_mapped = slug == os.getenv("FOOD99_TEST_TENANT_SLUG")
     if food99_mapped:
         app_id = os.getenv("FOOD99_TEST_APP_ID")
@@ -345,6 +347,14 @@ def integration_health(store_id: int, db: Session = Depends(get_db)):
                 .limit(1)
             ).mappings().first()
 
+            failure = Food99CallbackFailure
+            food99_failure = db.execute(
+                select(failure.event_type, failure.order_id, failure.reason, failure.failed_at)
+                .where(failure.tenant_id == store_id, failure.app_id == app_id, failure.app_shop_id == app_shop_id)
+                .order_by(failure.failed_at.desc(), failure.body_digest.desc())
+                .limit(1)
+            ).mappings().first()
+
     return {
         "ifood": {
             "status": ifood_status,
@@ -356,6 +366,7 @@ def integration_health(store_id: int, db: Session = Depends(get_db)):
             "status": food99_status,
             "environment": "test" if food99_mapped else None,
             "last_event": food99_event,
+            "last_failure": food99_failure,
         },
     }
 

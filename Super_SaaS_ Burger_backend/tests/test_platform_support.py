@@ -12,7 +12,7 @@ from app.routers import platform_operations as operations
 def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'support.db'}")
     for model in (operations.Tenant, operations.Food99TestOrder, operations.IFoodOrder,
-                  operations.IFoodEvent, operations.IFoodConnection, operations.Food99Callback,
+                  operations.IFoodEvent, operations.IFoodConnection, operations.Food99Callback, operations.Food99CallbackFailure,
                   operations.PlatformSupportNote):
         model.__table__.create(engine)
     order_id = "5764704118019001066"
@@ -25,6 +25,11 @@ def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_p
             operations.Food99TestOrder(
                 tenant_id=21, order_id=order_id,
                 card={"status": "pending", "created_at": now.isoformat(), "customer_phone": "internal"},
+            ),
+            operations.Food99CallbackFailure(
+                body_digest="failed-digest", tenant_id=21, app_id="123", app_shop_id="shop-test",
+                event_type="orderNew", event_timestamp=1, order_id=order_id,
+                reason="order_lookup_failed", failed_at=now,
             ),
             operations.Food99Callback(
                 body_digest="test-digest", app_id="123", app_shop_id="shop-test",
@@ -76,9 +81,11 @@ def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_p
     assert health["ifood"]["status"] == "configuration_required"
     assert health["ifood"]["last_failure"]["code"] == "REQUEST_DRIVER_FAILED"
     assert health["food99"]["last_event"]["code"] == "orderNew"
+    assert health["food99"]["last_failure"]["order_id"] == order_id
     other_health = client.get(f"{base}/29/integration-health").json()
     assert other_health["ifood"]["last_event"] is None
     assert other_health["food99"]["last_event"] is None
+    assert other_health["food99"]["last_failure"] is None
 
     headers = {"X-Platform-Support": "1"}
     payload = {"note": " Pedido conferido "}
