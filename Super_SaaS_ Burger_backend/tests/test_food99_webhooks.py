@@ -131,6 +131,10 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
     from fastapi import HTTPException, Request
     import pytest
 
+    from app.models.admin_user import AdminUser
+    from app.models.food99_driver_delivery import Food99DriverDelivery
+    from app.services.food99_driver_delivery import DRIVER_ID_OFFSET, driver_food99_state
+    from app.routers import driver_api
     from app.models.food99_test_order import Food99TestOrder
     from app.models.tenant import Tenant
     from app.routers import kds
@@ -139,6 +143,8 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
     engine = create_engine("sqlite://")
     Tenant.__table__.create(engine)
     Food99TestOrder.__table__.create(engine)
+    AdminUser.__table__.create(engine)
+    Food99DriverDelivery.__table__.create(engine)
     order_id = "5764704118019001066"
     for key, value in {
         "TENANT_SLUG": "tempero",
@@ -215,9 +221,29 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
             "delivery_type": 2,
             "receive_address": {"poi_address": "Rua de teste", "house_number": "10"},
         })
-        assert kds.update_food99_delivery_order(request, order_id, "dispatch", 17, db, None) == {"status": "out_for_delivery"}
+        # Reconcile the order's modality before assigning a driver.
+        kds.update_food99_delivery_order(request, order_id, "check", 17, db, None)
+        driver = AdminUser(id=70, tenant_id=17, role="DELIVERY", name="Entregador", email="driver@example.test", password_hash="")
+        other = AdminUser(id=71, tenant_id=17, role="DELIVERY", name="Outro", email="other@example.test", password_hash="")
+        db.add_all([driver, other])
+        db.commit()
+        from types import SimpleNamespace
+        kds.assign_food99_driver(request, order_id, kds.Food99DriverAssignment(driver_id=70), 17, db, SimpleNamespace(role="owner"))
+        assigned, completed = driver_food99_state(db, driver)
+        assert completed == 0 and assigned[0]["status"] == "DRIVER_ASSIGNED"
+        driver_order_id = assigned[0]["id"]
+        assert driver_order_id < -DRIVER_ID_OFFSET
+        assert driver_food99_state(db, other) == ([], 0)
+        with pytest.raises(HTTPException) as wrong_driver:
+            driver_api.get_driver_delivery(driver_order_id, db, other)
+        assert wrong_driver.value.status_code == 404
+        from app.services.food99_driver_delivery import act_on_food99_delivery
+        assert act_on_food99_delivery(
+            db, driver, driver_order_id, "out_for_delivery", transition=kds.transition_food99_order,
+        )["status"] == "OUT_FOR_DELIVERY"
         assert kds.list_food99_delivery_orders(request, 17, db, None)[0]["delivery_address"] == "Rua de teste, 10"
-        assert kds.update_food99_delivery_order(request, order_id, "delivered", 17, db, None) == {"status": "delivered"}
+        assert driver_api.complete_order(driver_order_id, db, driver)["status"] == "DELIVERED"
+        assert driver_food99_state(db, driver) == ([], 1)
         assert delivered == [order_id]
         history = kds.list_food99_delivery_orders(request, 17, db, None)
         assert len(history) == 1
