@@ -16,7 +16,6 @@ interface UserIdentityProps {
 const DROPDOWN_GAP = 10;
 const VIEWPORT_PADDING = 12;
 const DROPDOWN_WIDTH = 272;
-const DROPDOWN_MIN_WIDTH = 240;
 
 interface DropdownPosition {
   left: number;
@@ -59,7 +58,10 @@ export function UserIdentity({ user, onLogout, dropdownSide = "bottom", classNam
 
     const capsuleRect = capsule.getBoundingClientRect();
     const triggerRect = trigger.getBoundingClientRect();
-    const menuRect = menu.getBoundingClientRect();
+    // The admin shell uses CSS zoom. DOM rectangles are in viewport pixels,
+    // while the absolute menu's style values are in the shell's CSS pixels.
+    const scale = triggerRect.width / trigger.offsetWidth || 1;
+    const gap = DROPDOWN_GAP * scale;
     const boundaryElement = capsule.closest("aside, header") as HTMLElement | null;
     const boundaryRect = boundaryElement?.getBoundingClientRect();
     const viewportLeft = VIEWPORT_PADDING;
@@ -70,15 +72,14 @@ export function UserIdentity({ user, onLogout, dropdownSide = "bottom", classNam
     const boundaryRight = Math.min(boundaryRect?.right ?? viewportRight, viewportRight);
     const boundaryTop = Math.max(boundaryRect?.top ?? viewportTop, viewportTop);
     const boundaryBottom = Math.min(boundaryRect?.bottom ?? viewportBottom, viewportBottom);
-    const availableWidth = Math.max(DROPDOWN_MIN_WIDTH, boundaryRight - boundaryLeft);
-    const width = Math.min(DROPDOWN_WIDTH, availableWidth, viewportRight - viewportLeft);
+    const width = Math.min(DROPDOWN_WIDTH * scale, boundaryRight - boundaryLeft);
 
     const preferredLeft = triggerRect.left;
     const clampedLeft = Math.min(Math.max(preferredLeft, boundaryLeft), boundaryRight - width);
-    const left = clampedLeft - capsuleRect.left;
-    const menuHeight = menuRect.height;
-    const availableAbove = triggerRect.top - boundaryTop - DROPDOWN_GAP;
-    const availableBelow = boundaryBottom - triggerRect.bottom - DROPDOWN_GAP;
+    const left = (clampedLeft - capsuleRect.left) / scale;
+    const menuHeight = menu.scrollHeight * scale;
+    const availableAbove = triggerRect.top - boundaryTop - gap;
+    const availableBelow = boundaryBottom - triggerRect.bottom - gap;
     const shouldOpenAbove =
       dropdownSide === "top"
         ? availableAbove >= Math.min(menuHeight, availableBelow)
@@ -86,21 +87,21 @@ export function UserIdentity({ user, onLogout, dropdownSide = "bottom", classNam
 
     if (shouldOpenAbove) {
       setDropdownPosition({
-        bottom: capsuleRect.bottom - triggerRect.top + DROPDOWN_GAP,
+        bottom: (capsuleRect.bottom - triggerRect.top + gap) / scale,
         left,
-        width,
+        width: width / scale,
         originClass: "origin-bottom-left",
-        maxHeight: Math.max(160, Math.floor(availableAbove)),
+        maxHeight: Math.max(0, Math.floor(availableAbove / scale)),
       });
       return;
     }
 
     setDropdownPosition({
       left,
-      top: triggerRect.bottom - capsuleRect.top + DROPDOWN_GAP,
-      width,
+      top: (triggerRect.bottom - capsuleRect.top + gap) / scale,
+      width: width / scale,
       originClass: "origin-top-left",
-      maxHeight: Math.max(160, Math.floor(availableBelow)),
+      maxHeight: Math.max(0, Math.floor(availableBelow / scale)),
     });
   }, [dropdownSide]);
 
