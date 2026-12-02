@@ -209,6 +209,12 @@ def list_support_notes(
     return {"notes": rows[:PAGE_SIZE], "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None}
 
 
+def require_support_writer(user: AdminUser):
+    writers = os.getenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "").split(",")
+    if not any(str(user.id) == writer.strip() for writer in writers):
+        raise HTTPException(status_code=403, detail="Sua conta pode consultar o histórico. A permissão de registro ainda precisa ser liberada.")
+
+
 @router.post("/stores/{store_id}/support-notes", status_code=201)
 def create_support_note(
     store_id: int,
@@ -217,9 +223,7 @@ def create_support_note(
     user: AdminUser = Depends(require_platform_operator),
     db: Session = Depends(get_db),
 ):
-    writers = os.getenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "").split(",")
-    if not any(str(user.id) == writer.strip() for writer in writers):
-        raise HTTPException(status_code=403, detail="Sua conta pode consultar o histórico. A permissão de registro ainda precisa ser liberada.")
+    require_support_writer(user)
     note = payload.note.strip()
     if not note:
         raise HTTPException(status_code=422, detail="Escreva uma nota de atendimento")
