@@ -23,6 +23,11 @@ from app.models.admin_user import AdminUser
 from app.models.delivery_tracking import DeliveryTracking
 from app.models.order import Order
 from app.services.geocoding_service import geocode_address
+from app.routers.kds import transition_food99_order
+from app.services.food99_driver_delivery import (
+    DRIVER_ID_OFFSET, act_on_food99_delivery, driver_food99_state, get_driver_food99_delivery,
+    record_food99_driver_location,
+)
 from app.services.ifood_driver_delivery import (
     act_on_ifood_delivery, driver_ifood_state, get_driver_ifood_delivery, record_ifood_driver_location,
 )
@@ -701,14 +706,16 @@ def get_driver_state(
     )
 
     ifood_available, ifood_assigned, ifood_completed = driver_ifood_state(db, current_driver)
-    ifood_active = next((job for job in ifood_assigned if job["status"] == "OUT_FOR_DELIVERY"), None)
-    if ifood_active is None and ifood_assigned:
-        ifood_active = ifood_assigned[0]
+    food99_assigned, food99_completed = driver_food99_state(db, current_driver)
+    marketplace_assigned = ifood_assigned + food99_assigned
+    marketplace_active = next((job for job in marketplace_assigned if job["status"] == "OUT_FOR_DELIVERY"), None)
+    if marketplace_active is None and marketplace_assigned:
+        marketplace_active = marketplace_assigned[0]
     active = _serialize_order(active_delivery) if active_delivery else None
     if active is None or (
-        active["status"] != "OUT_FOR_DELIVERY" and ifood_active and ifood_active["status"] == "OUT_FOR_DELIVERY"
+        active["status"] != "OUT_FOR_DELIVERY" and marketplace_active and marketplace_active["status"] == "OUT_FOR_DELIVERY"
     ):
-        active = ifood_active
+        active = marketplace_active
 
     return {
         "driver": {
@@ -720,8 +727,8 @@ def get_driver_state(
         },
         "active_delivery": active,
         "available_orders": [_serialize_order(order) for order in available_orders] + ifood_available,
-        "assigned_orders": [_serialize_order(order) for order in assigned_orders] + ifood_assigned,
-        "completed_today": int(completed_today) + ifood_completed,
+        "assigned_orders": [_serialize_order(order) for order in assigned_orders] + marketplace_assigned,
+        "completed_today": int(completed_today) + ifood_completed + food99_completed,
     }
 
 
@@ -732,6 +739,8 @@ def list_driver_deliveries(db: Session = Depends(get_db), current_driver: AdminU
 
 @router.get("/deliveries/{delivery_id}")
 def get_driver_delivery(delivery_id: int, db: Session = Depends(get_db), current_driver: AdminUser = Depends(get_current_delivery_user)):
+    if delivery_id < -DRIVER_ID_OFFSET:
+        return get_driver_food99_delivery(db, current_driver, delivery_id)
     if delivery_id < 0:
         return get_driver_ifood_delivery(db, current_driver, delivery_id)
     order = db.query(Order).filter(Order.id == int(delivery_id), Order.tenant_id == int(current_driver.tenant_id)).first()
@@ -755,6 +764,9 @@ def accept_order(
     db: Session = Depends(get_db),
     current_driver: AdminUser = Depends(get_current_delivery_user),
 ):
+    if order_id < -DRIVER_ID_OFFSET:
+        delivery = get_driver_food99_delivery(db, current_driver, order_id)
+        return {"ok": True, "order_id": order_id, "status": delivery["status"]}
     if order_id < 0:
         return act_on_ifood_delivery(db, current_driver, order_id, "accept")
     tenant_id = int(current_driver.tenant_id)
@@ -818,6 +830,10 @@ async def start_order(
     current_driver: AdminUser = Depends(get_current_delivery_user),
 ):
     from starlette.concurrency import run_in_threadpool
+    if order_id < -DRIVER_ID_OFFSET:
+        return await run_in_threadpool(
+            act_on_food99_delivery, db, current_driver, order_id, "out_for_delivery", transition=transition_food99_order,
+        )
     if order_id < 0:
         return await run_in_threadpool(act_on_ifood_delivery, db, current_driver, order_id, "start")
     order = await run_in_threadpool(_start_order_transaction, order_id, db, current_driver)
@@ -859,6 +875,8 @@ def complete_order(
     db: Session = Depends(get_db),
     current_driver: AdminUser = Depends(get_current_delivery_user),
 ):
+    if order_id < -DRIVER_ID_OFFSET:
+        return act_on_food99_delivery(db, current_driver, order_id, "delivered", transition=transition_food99_order)
     if order_id < 0:
         return act_on_ifood_delivery(db, current_driver, order_id, "complete")
     tenant_id = int(current_driver.tenant_id)
@@ -937,6 +955,8 @@ async def update_driver_location(
     try:
         if lat is None or lng is None or not _coordinates_are_valid(lat, lng):
             raise HTTPException(status_code=422, detail="Coordenadas inválidas")
+        if order_id < -DRIVER_ID_OFFSET:
+            return record_food99_driver_location(db, current_driver, order_id, lat, lng)
         if order_id < 0:
             return record_ifood_driver_location(db, current_driver, order_id, lat, lng)
         return await process_driver_location_update(
@@ -991,7 +1011,8 @@ async def get_driver_navigation(
 ):
     require_feature(db, current_driver.tenant_id, "tracking")
     if order_id < 0:
-        delivery = get_driver_ifood_delivery(db, current_driver, order_id)
+        get_delivery = get_driver_food99_delivery if order_id < -DRIVER_ID_OFFSET else get_driver_ifood_delivery
+        delivery = get_delivery(db, current_driver, order_id)
         if delivery["status"] != "OUT_FOR_DELIVERY":
             raise HTTPException(409, "A entrega precisa estar em andamento")
         destination_lat, destination_lng = delivery["destination_lat"], delivery["destination_lng"]

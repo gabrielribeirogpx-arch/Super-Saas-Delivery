@@ -83,7 +83,7 @@ def _process(db, receipt, data, secret):
                 card = kitchen_card(order, order_id, datetime.now(timezone.utc))
 
             if receipt.event_type == "orderFinish" and existing is not None and existing.card is not None:
-                card = {**existing.card, "status": "delivered", "delivery_address": None}
+                card = {**existing.card, "status": "delivered", "delivery_address": None, "destination_lat": None, "destination_lng": None}
 
             insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
             statement = insert(Food99TestOrder).values(

@@ -155,12 +155,18 @@ def deliver_order(client, app_id, secret, app_shop_id, order_id):
 
 
 def delivery_details(order):
-    result = {"delivery_type": order.get("delivery_type"), "delivery_address": None}
+    result = {"delivery_type": order.get("delivery_type"), "delivery_address": None, "destination_lat": None, "destination_lng": None}
     if result["delivery_type"] == 2:
         address = order.get("receive_address")
         if isinstance(address, dict):
             parts = (address.get(key) for key in ("poi_address", "house_number", "city"))
             result["delivery_address"] = ", ".join(part for part in parts if isinstance(part, str) and part)
+            try:
+                lat, lng = float(address["poi_lat"]), float(address["poi_lng"])
+            except (KeyError, TypeError, ValueError):
+                return result
+            if -90 <= lat <= 90 and -180 <= lng <= 180 and (lat, lng) != (0, 0):
+                result.update(destination_lat=lat, destination_lng=lng)
     return result
 
 

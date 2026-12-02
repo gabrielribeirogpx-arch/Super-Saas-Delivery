@@ -17,6 +17,7 @@ from app.core.database import get_db
 from app.core.production import normalize_production_area
 from app.deps import get_request_tenant_id, get_current_admin_user_ui, require_admin_tenant_access, require_admin_user
 from app.models.admin_user import AdminUser
+from app.models.food99_driver_delivery import Food99DriverDelivery
 from app.models.food99_test_order import Food99TestOrder
 from app.models.menu_item import MenuItem
 from app.models.modifier_group import ModifierGroup
@@ -318,15 +319,58 @@ def list_food99_delivery_orders(
     user: AdminUser = Depends(require_admin_user),
 ):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
-    cards = db.scalars(select(Food99TestOrder.card).where(
+    rows = db.execute(select(Food99TestOrder.card, AdminUser.name).outerjoin(
+        Food99DriverDelivery,
+        (Food99DriverDelivery.tenant_id == Food99TestOrder.tenant_id)
+        & (Food99DriverDelivery.order_id == Food99TestOrder.order_id),
+    ).outerjoin(AdminUser, AdminUser.id == Food99DriverDelivery.driver_id).where(
         Food99TestOrder.tenant_id == tenant_id,
         Food99TestOrder.card["status"].as_string().in_(["ready", "out_for_delivery", "delivered"]),
     ))
     return [{
-        key: card.get(key) for key in (
+        **{key: card.get(key) for key in (
             "food99_order_id", "daily_order_number", "status", "delivery_type", "delivery_address", "created_at",
-        )
-    } for card in cards]
+        )},
+        "driver_name": driver_name,
+    } for card, driver_name in rows]
+
+
+class Food99DriverAssignment(BaseModel):
+    driver_id: int
+
+
+@router.patch("/api/delivery/99food/orders/{order_id}/driver")
+def assign_food99_driver(
+    request: Request,
+    order_id: str,
+    assignment: Food99DriverAssignment,
+    tenant_id: int = Depends(get_request_tenant_id),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_admin_user),
+):
+    require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
+    if user.role.lower() not in {"admin", "owner", "operator", "cashier"}:
+        raise HTTPException(403, "Sem permissão para atribuir entregas")
+    order = _load_food99_order(db, tenant_id, order_id)
+    if order.card.get("delivery_type") != 2 or order.card.get("status") not in {"ready", "out_for_delivery"}:
+        raise HTTPException(409, "A atribuição exige uma entrega própria ativa")
+    driver = db.scalar(select(AdminUser).where(
+        AdminUser.id == assignment.driver_id, AdminUser.tenant_id == tenant_id,
+        func.upper(AdminUser.role) == "DELIVERY", AdminUser.active.is_(True),
+    ))
+    if driver is None:
+        raise HTTPException(404, "Entregador indisponível")
+    job = db.scalar(select(Food99DriverDelivery).where(
+        Food99DriverDelivery.tenant_id == tenant_id, Food99DriverDelivery.order_id == order_id,
+    ))
+    if job is None:
+        db.add(Food99DriverDelivery(tenant_id=tenant_id, order_id=order_id, driver_id=driver.id))
+    else:
+        if job.driver_id != driver.id:
+            job.driver_id = driver.id
+            job.last_location = None
+    db.commit()
+    return {"driver_name": driver.name}
 
 
 @router.post("/api/delivery/99food/orders/{order_id}/{action}")
@@ -362,6 +406,10 @@ def cancel_food99_kds_order(
 
 def _advance_food99_order(request, order_id, tenant_id, db, user, *, target, reason_id=None):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
+    return transition_food99_order(db, tenant_id, order_id, target=target, reason_id=reason_id)
+
+
+def _load_food99_order(db, tenant_id, order_id):
     if not re.fullmatch(r"[1-9][0-9]{0,18}", order_id) or int(order_id) > MAX_ID:
         raise HTTPException(404, "Pedido 99Food não encontrado")
 
@@ -374,11 +422,13 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target, rea
         Food99TestOrder.tenant_id == tenant_id,
         Food99TestOrder.order_id == order_id,
     ).with_for_update())
-    if test_order is not None and test_order.card is None and target == "delivered":
-        return {"status": "closed"}
     if test_order is None or test_order.card is None:
         raise HTTPException(404, "Pedido 99Food indisponível")
+    return test_order
 
+
+def transition_food99_order(db, tenant_id, order_id, *, target, reason_id=None):
+    test_order = _load_food99_order(db, tenant_id, order_id)
     current = test_order.card["status"]
     if current == target or (current in {"ready", "out_for_delivery", "delivered"} and target == "preparing"):
         return {"status": current}
@@ -388,7 +438,7 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target, rea
         raise HTTPException(409, "Marque o pedido como pronto antes de iniciar a entrega")
     if target == "delivered" and current != "out_for_delivery":
         raise HTTPException(409, "Registre a saída antes de confirmar a entrega")
-    if target == "ready" and current == "out_for_delivery":
+    if target == "ready" and current in {"out_for_delivery", "delivered"}:
         return {"status": current}
     if target == "ready" and current != "preparing":
         raise HTTPException(409, "Aceite o pedido 99Food antes de marcar como pronto")
@@ -408,7 +458,7 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target, rea
                     test_order.card = None
                 else:
                     test_order.card = {
-                        **test_order.card, **delivery_details(details), "status": "delivered", "delivery_address": None,
+                        **test_order.card, **delivery_details(details), "status": "delivered", "delivery_address": None, "destination_lat": None, "destination_lng": None,
                     }
                 db.commit()
                 if target == "cancelled" and details.get("cancel_time"):
@@ -442,7 +492,13 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target, rea
     status = current if target == "delivery_check" else target
     test_order.card = {**test_order.card, **delivery_details(details), "status": status}
     if target in {"cancelled", "delivered"}:
-        test_order.card = {**test_order.card, "delivery_address": None}
+        test_order.card = {**test_order.card, "delivery_address": None, "destination_lat": None, "destination_lng": None}
+    if target == "delivered":
+        assignment = db.scalar(select(Food99DriverDelivery).where(
+            Food99DriverDelivery.tenant_id == tenant_id, Food99DriverDelivery.order_id == order_id,
+        ))
+        if assignment is not None:
+            assignment.completed_at = datetime.now(timezone.utc)
     db.commit()
     return {"status": status}
 
