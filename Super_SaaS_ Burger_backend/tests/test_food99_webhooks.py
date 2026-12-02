@@ -442,6 +442,8 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
         created = client.post(endpoint, headers=headers)
         assert created.status_code == 200
         case_id = created.json()["id"]
+        case_url = f"/api/platform/operations/support-cases/{case_id}"
+        assert client.get(case_url).json()["food99"]["state"] == "pending"
         assert client.post(endpoint, headers=headers).json() == {"id": case_id}
         row = client.get(path, params={"before_at": cursor["at"], "before_id": cursor["id"]}).json()["failures"][0]
         assert row["case_id"] == case_id and "escalation_id" not in row
@@ -450,5 +452,16 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
         assert client.get(path, params={"before_at": cursor["at"], "before_id": cursor["id"]}).json()["failures"] == []
         detail = client.get(f"/api/platform/operations/support-cases/{case_id}").json()
         assert detail["order_reference"] == "3"
+        assert detail["food99"]["state"] == "order_recorded"
+        assert detail["status"] == "open"
+        with Session(engine) as db, db.begin():
+            db.add(operations.Food99Callback(
+                body_digest=f"{2:064x}", app_id="123", app_shop_id="shop",
+                event_type="orderNew", event_timestamp=1,
+            ))
+        processed = client.get(case_url).json()
+        assert processed["food99"]["state"] == "processed"
+        assert processed["food99"]["processed_at"]
+        assert processed["status"] == "open"
         assert len(detail["events"]) == 1
         assert "Falha ao consultar ou importar o pedido" in detail["events"][0]["note"]
