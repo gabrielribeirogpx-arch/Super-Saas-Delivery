@@ -1392,6 +1392,86 @@
         "title": "Body_upload_storefront_file_storefront_upload_post",
         "type": "object"
       },
+      "CaseCreate": {
+        "properties": {
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "order_reference": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Reference"
+          },
+          "subject": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Subject",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "note"
+        ],
+        "title": "CaseCreate",
+        "type": "object"
+      },
+      "CaseUpdate": {
+        "properties": {
+          "assignee_id": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assignee Id"
+          },
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "in_progress",
+              "waiting_customer",
+              "waiting_partner",
+              "resolved"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "status",
+          "assignee_id",
+          "version",
+          "note"
+        ],
+        "title": "CaseUpdate",
+        "type": "object"
+      },
       "CashMovementRead": {
         "properties": {
           "amount_cents": {

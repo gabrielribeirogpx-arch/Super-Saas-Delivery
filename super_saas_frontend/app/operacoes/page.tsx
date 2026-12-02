@@ -14,6 +14,7 @@ import { ApiError, api } from "@/lib/api";
 
 import { UserRecovery } from "./UserRecovery";
 import { IntegrationHealth } from "./IntegrationHealth";
+import { NewSupportCase, SupportQueue } from "./SupportCases";
 import { StoreSupport } from "./StoreSupport";
 
 interface Store {
@@ -129,6 +130,7 @@ export default function OperationsPage() {
   return (
     <main className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
       <h1 className="text-2xl font-bold">Central de Operações</h1>
+      <SupportQueue />
       <Card>
         <CardHeader><CardTitle>Lojas</CardTitle></CardHeader>
         <CardContent className="space-y-4">
@@ -243,6 +245,7 @@ export default function OperationsPage() {
                 />
               </CardContent>
             </Card>
+            {detail.isSuccess && <NewSupportCase key={selection.id} storeId={selection.id} />}
             {detail.isSuccess && <IntegrationHealth key={selection.id} storeId={selection.id} />}
             {detail.isSuccess && <StoreSupport key={selection.id} storeId={selection.id} />}
           </div>

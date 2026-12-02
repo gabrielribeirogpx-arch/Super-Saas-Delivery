@@ -1,0 +1,289 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { ApiError, api } from "@/lib/api";
+
+const base = "/api/platform/operations";
+const queueKey = ["platform-operations", "support-cases"];
+const headers = { "X-Platform-Support": "1" };
+const statuses = {
+  open: "Aberto",
+  in_progress: "Em atendimento",
+  waiting_customer: "Aguardando cliente",
+  waiting_partner: "Aguardando parceiro",
+  resolved: "Resolvido",
+};
+type Status = keyof typeof statuses;
+type CaseSummary = {
+  id: number;
+  subject: string;
+  status: Status;
+  tenant_id: number;
+  store_name: string;
+  order_reference: string | null;
+  assignee_name: string | null;
+};
+type CaseDetail = {
+  id: number;
+  status: Status;
+  version: number;
+  assignee_id: number | null;
+  next_before: number | null;
+  events: {
+    id: number;
+    note: string;
+    status: Status;
+    created_at: string;
+    operator_name: string;
+    assignee_name: string | null;
+  }[];
+};
+
+const selectStyle = "h-10 rounded-md border border-slate-200 bg-white px-3 text-sm";
+const textAreaStyle = "min-h-24 w-full rounded-md border border-slate-200 px-3 py-2 text-sm";
+
+function ErrorText({ error }: { error: unknown }) {
+  return error ? <p role="alert" className="text-sm text-red-700">
+    {error instanceof ApiError && [403, 404, 409].includes(error.status)
+      ? error.message : "Não foi possível concluir a ação."}
+  </p> : null;
+}
+
+export function NewSupportCase({ storeId }: { storeId: number }) {
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState("");
+  const [reference, setReference] = useState("");
+  const [note, setNote] = useState("");
+  const client = useQueryClient();
+  const create = useMutation({
+    mutationFn: () => api.post<{ id: number }>(`${base}/stores/${storeId}/support-cases`, {
+      subject, note, order_reference: reference || null,
+    }, headers),
+    onSuccess: () => {
+      setSubject("");
+      setReference("");
+      setNote("");
+      setOpen(false);
+      void client.invalidateQueries({ queryKey: queueKey });
+    },
+  });
+  return (
+    <Card>
+      <CardHeader><CardTitle>Chamados da loja</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        {create.data && <p role="status">Chamado #{create.data.id} aberto. Acompanhe em Fila de chamados.</p>}
+        {open ? (
+          <form className="space-y-3" onSubmit={(event) => {
+            event.preventDefault();
+            if (subject.trim() && note.trim() && !create.isPending) create.mutate();
+          }}>
+            <label className="block text-sm">Assunto
+              <Input value={subject} onChange={(event) => setSubject(event.target.value)} required maxLength={160} />
+            </label>
+            <label className="block text-sm">ID do pedido (opcional)
+              <Input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={64} />
+            </label>
+            <label className="block text-sm">Descrição do atendimento
+              <textarea className={textAreaStyle} value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" disabled={create.isPending || !subject.trim() || !note.trim()}>Criar chamado</Button>
+              <Button type="button" variant="outline" disabled={create.isPending} onClick={() => setOpen(false)}>Cancelar</Button>
+            </div>
+            <ErrorText error={create.error} />
+          </form>
+        ) : <Button variant="outline" onClick={() => { create.reset(); setOpen(true); }}>Abrir chamado</Button>}
+      </CardContent>
+    </Card>
+  );
+}
+
+export function SupportQueue() {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<Status | "">("");
+  const [storeInput, setStoreInput] = useState("");
+  const [store, setStore] = useState("");
+  const [pages, setPages] = useState<number[]>([]);
+  const [selected, setSelected] = useState<CaseSummary | null>(null);
+  const list = useQuery({
+    queryKey: [...queueKey, status, store, pages.at(-1)],
+    enabled: open,
+    queryFn: () => {
+      const query = new URLSearchParams();
+      if (status) query.set("status", status);
+      if (store) query.set("store_id", store);
+      const before = pages.at(-1);
+      if (before) query.set("before", String(before));
+      return api.get<{ cases: CaseSummary[]; next_before: number | null }>(`${base}/support-cases?${query}`);
+    },
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const next = list.data?.next_before;
+  return (
+    <Card>
+      <CardHeader><CardTitle>Fila de chamados</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        {!open ? <Button variant="outline" onClick={() => setOpen(true)}>Ver fila</Button> : (
+          <>
+            <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
+              event.preventDefault();
+              setStore(storeInput.trim());
+              setPages([]);
+              setSelected(null);
+            }}>
+              <label className="block text-sm">ID da loja
+                <Input placeholder="Todas as lojas" value={storeInput} inputMode="numeric" pattern="[1-9][0-9]*" maxLength={10}
+                  onChange={(event) => setStoreInput(event.target.value)} />
+              </label>
+              <label className="block text-sm">Situação
+                <select className={`block ${selectStyle}`} value={status} onChange={(event) => {
+                  setStatus(event.target.value as Status | "");
+                  setPages([]);
+                  setSelected(null);
+                }}>
+                  <option value="">Todas</option>
+                  {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <Button type="submit">Filtrar</Button>
+            </form>
+            {list.isFetching && <p role="status">Carregando chamados…</p>}
+            <ErrorText error={list.error} />
+            {list.data?.cases.length === 0 && <p>Nenhum chamado encontrado.</p>}
+            {selected && <SupportCase key={selected.id} item={selected} onClose={() => setSelected(null)} />}
+            <ul className="divide-y">
+              {list.data?.cases.map((item) => (
+                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                  <div className="min-w-0 break-words">
+                    <strong>#{item.id} · {item.subject}</strong>
+                    <p>{item.store_name} #{item.tenant_id} · {statuses[item.status]} · {item.assignee_name ?? "Sem responsável"}</p>
+                  </div>
+                  <Button size="sm" variant="outline" onClick={() => setSelected(item)}>Ver chamado</Button>
+                </li>
+              ))}
+            </ul>
+            <div className="flex gap-2">
+              {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Mais recentes</Button>}
+              {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Mais antigos</Button>}
+            </div>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function SupportCase({ item, onClose }: { item: CaseSummary; onClose: () => void }) {
+  const [pages, setPages] = useState<number[]>([]);
+  const [editing, setEditing] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    panel.current?.focus();
+  }, []);
+  const before = pages.at(-1);
+  const detail = useQuery({
+    queryKey: [...queueKey, "detail", item.id, before],
+    queryFn: () => api.get<CaseDetail>(`${base}/support-cases/${item.id}${before ? `?before=${before}` : ""}`),
+    retry: false,
+    refetchOnWindowFocus: false,
+  });
+  const next = detail.data?.next_before;
+  return (
+    <section ref={panel} tabIndex={-1} className="space-y-4 rounded-xl border p-4" aria-label="Detalhes do chamado">
+      <div className="flex flex-wrap justify-between gap-2">
+        <h3 className="font-semibold break-words">#{item.id} · {item.subject}</h3>
+        <Button size="sm" variant="outline" onClick={onClose}>Fechar chamado</Button>
+      </div>
+      {item.order_reference && <p className="break-words text-sm">Pedido {item.order_reference}</p>}
+      {detail.isFetching && <p role="status">Carregando andamento…</p>}
+      <ErrorText error={detail.error} />
+      {detail.data && (
+        <>
+          <p className="text-sm font-medium">{statuses[detail.data.status]}</p>
+          {editing ? (
+            <UpdateSupportCase key={detail.data.version} detail={detail.data} onSaved={() => {
+              setEditing(false);
+              setPages([]);
+            }} />
+          ) : <Button variant="outline" size="sm" onClick={() => setEditing(true)}>Registrar andamento</Button>}
+          <ol className="divide-y">
+            {detail.data.events.map((event) => (
+              <li key={event.id} className="py-2 text-sm">
+                <p><strong>{event.operator_name}</strong> · {statuses[event.status]} · {event.assignee_name ?? "Sem responsável"}</p>
+                <time className="text-slate-600" dateTime={event.created_at}>
+                  {new Date(/Z$|[+-]\d{2}:?\d{2}$/.test(event.created_at) ? event.created_at : event.created_at + "Z").toLocaleString("pt-BR")}
+                </time>
+                <p className="whitespace-pre-wrap break-words">{event.note}</p>
+              </li>
+            ))}
+          </ol>
+          <div className="flex flex-wrap gap-2">
+            {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Eventos mais recentes</Button>}
+            {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Eventos mais antigos</Button>}
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+function UpdateSupportCase({ detail, onSaved }: { detail: CaseDetail; onSaved: () => void }) {
+  const [status, setStatus] = useState(detail.status);
+  const [assignee, setAssignee] = useState(detail.assignee_id ? String(detail.assignee_id) : "");
+  const [note, setNote] = useState("");
+  const client = useQueryClient();
+  const operators = useQuery({
+    queryKey: ["platform-operations", "support-assignees"],
+    queryFn: () => api.get<{ id: number; name: string }[]>(`${base}/support-assignees`),
+    retry: false,
+  });
+  const update = useMutation({
+    mutationFn: () => api.patch(`${base}/support-cases/${detail.id}`, {
+      status, assignee_id: assignee ? Number(assignee) : null, note, version: detail.version,
+    }, headers),
+    onSuccess: () => {
+      onSaved();
+      void client.invalidateQueries({ queryKey: queueKey });
+    },
+  });
+  const missingAssignee = assignee && !operators.data?.some((operator) => String(operator.id) === assignee);
+  return (
+    <form className="space-y-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (note.trim() && !update.isPending) update.mutate();
+    }}>
+      <label className="block text-sm">Situação
+        <select className={`block ${selectStyle}`} value={status} onChange={(event) => setStatus(event.target.value as Status)}>
+          {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </label>
+      <label className="block text-sm">Responsável
+        <select className={`block ${selectStyle}`} value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+          <option value="">Sem responsável</option>
+          {missingAssignee && <option value={assignee}>Operador #{assignee}</option>}
+          {operators.data?.map((operator) => <option key={operator.id} value={operator.id}>{operator.name}</option>)}
+        </select>
+      </label>
+      <label className="block text-sm">Andamento ou próximo passo
+        <textarea className={textAreaStyle} value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={update.isPending || !note.trim()}>Salvar andamento</Button>
+        <Button type="button" variant="outline" disabled={update.isPending} onClick={onSaved}>Cancelar</Button>
+        {update.error instanceof ApiError && update.error.status === 409 && (
+          <Button type="button" variant="outline" onClick={() => void client.invalidateQueries({ queryKey: queueKey })}>
+            Recarregar chamado
+          </Button>
+        )}
+      </div>
+      <ErrorText error={operators.error} />
+      <ErrorText error={update.error} />
+    </form>
+  );
+}
