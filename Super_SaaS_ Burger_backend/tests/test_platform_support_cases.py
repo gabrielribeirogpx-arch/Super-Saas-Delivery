@@ -9,7 +9,7 @@ from app.routers import platform_support_cases as cases
 
 def test_open_assign_and_resolve_a_support_case(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'cases.db'}")
-    for model in (cases.Tenant, cases.AdminUser, cases.Case, cases.Event):
+    for model in (cases.PlatformTeamMember, cases.Tenant, cases.AdminUser, cases.Case, cases.Event):
         model.__table__.create(engine)
     with Session(engine) as db, db.begin():
         db.add(cases.Tenant(id=21, slug="tempero"))
