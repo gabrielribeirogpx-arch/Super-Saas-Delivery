@@ -224,5 +224,26 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
         assert history[0]["status"] == "delivered"
         assert history[0]["delivery_address"] is None
 
+        cancellations = []
+
+        def cancel(*args):
+            cancellations.append(args[-2:])
+            if len(cancellations) == 1:
+                raise Food99Error("Cancelamento recusado")
+
+        monkeypatch.setattr(kds, "cancel_order", cancel)
+        pending_id = "5764704118019001067"
+        db.add(Food99TestOrder(tenant_id=17, order_id=pending_id, card={"status": "pending"}))
+        db.commit()
+        reason = kds.Food99Cancellation(reason_id=1010)
+        with pytest.raises(HTTPException) as rejected_cancel:
+            kds.cancel_food99_kds_order(request, pending_id, reason, 17, db, None)
+        assert rejected_cancel.value.status_code == 502
+        db.rollback()
+        assert db.get(Food99TestOrder, (17, pending_id)).card["status"] == "pending"
+        for _ in range(2):
+            assert kds.cancel_food99_kds_order(request, pending_id, reason, 17, db, None) == {"status": "cancelled"}
+        assert cancellations == [(pending_id, 1010), (pending_id, 1010)]
+
     assert attempts == [order_id, order_id]
     assert ready_attempts == [order_id, order_id]
