@@ -16,6 +16,7 @@ export interface Food99Delivery {
   daily_order_number: number | null;
   status: "ready" | "out_for_delivery" | "delivered";
   delivery_type: number | null;
+  platform_delivery_status?: number | null;
   created_at?: string | null;
   driver_name?: string | null;
   delivery_address: string | null;
@@ -104,7 +105,10 @@ export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
         {own && order.driver_name && <p className="text-sm">Entregador da loja: <strong>{order.driver_name}</strong></p>}
         {!completed && <div className="mt-auto border-t border-slate-100 pt-4">
           {partner ? (
-            <p className="text-sm text-slate-600">A 99Food gerencia a coleta e a entrega.</p>
+            <p className="text-sm text-slate-600">
+              {order.platform_delivery_status === 500 ? "Entregador chegou ao endereço do cliente."
+                : enRoute ? "Pedido coletado pelo entregador da 99Food." : "Aguardando coleta pela 99Food."}
+            </p>
           ) : own ? (
             canQuote ? <Food99QuoteAction orderId={order.food99_order_id} marketplace dispatch={dispatchButton} /> : dispatchButton
           ) : modality.isError && (

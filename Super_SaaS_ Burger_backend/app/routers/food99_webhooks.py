@@ -22,7 +22,7 @@ from app.models.food99_callback import Food99Callback
 
 from app.models.food99_test_order import Food99TestOrder
 from app.models.tenant import Tenant
-from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, fetch_order, kitchen_card
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, fetch_order, kitchen_card, platform_delivery_status
 
 router = APIRouter()
 MAX_BODY_BYTES = 1024 * 1024
@@ -63,7 +63,7 @@ def _process(db, receipt, data, secret):
     shop = os.getenv("FOOD99_TEST_APP_SHOP_ID")
     shop_id = os.getenv("FOOD99_TEST_SHOP_ID")
     tenant_slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
-    if shop and receipt.app_shop_id == shop and receipt.event_type in {"orderNew", "orderCancel", "orderFinish"}:
+    if shop and receipt.app_shop_id == shop and receipt.event_type in {"orderNew", "orderCancel", "orderFinish", "deliveryStatus"}:
         if not shop_id or not tenant_slug:
             raise Food99Error("Test store mapping is incomplete")
         tenant_id = db.scalar(select(Tenant.id).where(Tenant.slug == tenant_slug))
@@ -73,9 +73,23 @@ def _process(db, receipt, data, secret):
         order_id = _order_id(data)
         if order_id is None:
             raise Food99Error("Missing or invalid order_id")
-        terminal = receipt.event_type != "orderNew"
-        existing = db.get(Food99TestOrder, (tenant_id, order_id), with_for_update=terminal)
-        if terminal or existing is None:
+        terminal = receipt.event_type in {"orderCancel", "orderFinish"}
+        existing = db.get(Food99TestOrder, (tenant_id, order_id), with_for_update=receipt.event_type != "orderNew")
+        if receipt.event_type == "deliveryStatus":
+            if (
+                existing is not None and existing.card
+                and existing.card.get("status") in {"pending", "preparing", "ready", "out_for_delivery"}
+                and existing.card.get("delivery_type") != 2
+            ):
+                with httpx.Client(base_url=API_ROOT, timeout=1.2) as client:
+                    order = fetch_order(client, receipt.app_id, secret, shop, shop_id, order_id)
+                platform_status = platform_delivery_status(order)
+                if platform_status:
+                    existing.card = {
+                        **existing.card, "status": "out_for_delivery", "delivery_type": 1,
+                        "platform_delivery_status": max(platform_status, existing.card.get("platform_delivery_status") or 0),
+                    }
+        elif terminal or existing is None:
             card = None
             if not terminal:
                 with httpx.Client(base_url=API_ROOT, timeout=1.2) as client:

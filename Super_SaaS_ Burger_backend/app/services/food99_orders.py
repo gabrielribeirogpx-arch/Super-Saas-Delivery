@@ -185,6 +185,15 @@ def delivery_details(order):
     return result
 
 
+def platform_delivery_status(order):
+    if order.get("delivery_type") != 1 or order.get("cancel_time") or order.get("complete_time"):
+        return None
+    status = order.get("status")
+    if type(status) is int and status in {400, 500}:
+        return status
+    return None
+
+
 def kitchen_card(order, order_id, received_at):
     if order.get("cancel_time") or order.get("complete_time"):
         return None
@@ -219,11 +228,14 @@ def kitchen_card(order, order_id, received_at):
         }
 
     order_index = order.get("order_index")
+    platform_status = platform_delivery_status(order)
     return {
         "id": f"99food-{order_id}",
         "food99_order_id": order_id,
         "daily_order_number": order_index if type(order_index) is int else None,
-        "status": "preparing" if order.get("shop_confirm_time") else "pending",
+        "status": "out_for_delivery" if platform_status else "preparing" if order.get("shop_confirm_time") else "pending",
+        "delivery_type": order.get("delivery_type"),
+        "platform_delivery_status": platform_status,
         "created_at": received_at.isoformat(),
         "total_cents": total,
         "total": total / 100,

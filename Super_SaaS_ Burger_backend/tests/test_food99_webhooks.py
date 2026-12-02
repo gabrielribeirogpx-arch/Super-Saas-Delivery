@@ -77,11 +77,14 @@ def test_sandbox_order_is_imported_once_and_closed_by_provider(monkeypatch):
 
     order_id = 5764704118019001066
     fetched = []
+    remote_status = 200
 
     def fetch_order(client, app_id, secret, app_shop_id, shop_id, external_id):
         fetched.append((app_shop_id, shop_id, external_id))
         return {
             "order_index": 1,
+            "delivery_type": 1,
+            "status": remote_status,
             "price": {"real_pay_price": 2790},
             "order_items": [{"name": "Burger", "amount": 1, "sub_item_list": [{"name": "Queijo", "amount": 2}]}],
         }
@@ -119,12 +122,24 @@ def test_sandbox_order_is_imported_once_and_closed_by_provider(monkeypatch):
             assert order.card["total"] == 27.90
             assert order.card["itens"][0]["modifiers"] == [{"name": "2x Queijo"}]
 
-        send(client, "orderCancel", 4, "tempero-teste")
-        send(client, "orderNew", 5, "tempero-teste")
+        for event_timestamp, remote_status, expected_status in ((4, 400, 400), (5, 500, 500), (6, 400, 500)):
+            send(client, "deliveryStatus", event_timestamp, "tempero-teste")
+            with Session(engine) as db:
+                card = db.get(Food99TestOrder, (17, str(order_id))).card
+                assert card["status"] == "out_for_delivery"
+                assert card["platform_delivery_status"] == expected_status
+
+        send(client, "orderFinish", 7, "tempero-teste")
+        send(client, "deliveryStatus", 8, "tempero-teste")
+        with Session(engine) as db:
+            assert db.get(Food99TestOrder, (17, str(order_id))).card["status"] == "delivered"
+
+        send(client, "orderCancel", 9, "tempero-teste")
+        send(client, "orderNew", 10, "tempero-teste")
         with Session(engine) as db:
             assert db.get(Food99TestOrder, (17, str(order_id))).card is None
 
-    assert fetched == [("tempero-teste", "5764619794814339755", str(order_id))]
+    assert fetched == [("tempero-teste", "5764619794814339755", str(order_id))] * 4
 
 
 def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
