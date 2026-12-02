@@ -47,6 +47,8 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
     assert detail["merchant_visible"] is True
     update = {"status": "waiting_customer", "assignee_id": None, "version": detail["version"], "note": "Dado interno"}
     assert client.patch(internal_detail, json=update, headers=headers).status_code == 200
+    assert client.get(public_detail).json()["first_response_at"] is None
+    assert client.get(internal_detail).json()["first_response_at"] is None
     assert client.post(f"{internal_detail}/public-replies", json={"note": "Qual o ID do pedido?"}, headers=headers).status_code == 201
 
     store = 29
@@ -65,6 +67,11 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
 
     notification_path = "/api/admin/support/notifications"
     reply_event = next(message for message in response.json()["messages"] if message["visibility"] == "support")
+    assert response.json()["first_response_at"] == reply_event["created_at"]
+    assert client.get(public).json()["cases"][0]["first_response_at"] == reply_event["created_at"]
+    assert client.get(internal_detail).json()["first_response_at"] == reply_event["created_at"]
+    assert client.get(f"{public_detail}?before={reply_event['id']}").json()["first_response_at"] == reply_event["created_at"]
+    assert response.json()["created_at"]
     read_path = f"{public_detail}/read/{reply_event['id']}"
     assert [item["case_id"] for item in client.get(notification_path).json()["notifications"]] == [case_id]
     store = 29

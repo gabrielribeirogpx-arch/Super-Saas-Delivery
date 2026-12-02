@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { SupportAgentIcon } from "@/components/support-agent-icon";
+import { SupportTicketMeta, type SupportTiming } from "@/components/support-ticket-meta";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -23,8 +24,7 @@ const statuses = {
   resolved: "Resolvido",
 };
 type Status = keyof typeof statuses;
-type CaseSummary = {
-  id: number;
+type CaseSummary = SupportTiming & {
   subject: string;
   status: Status;
   tenant_id: number;
@@ -32,8 +32,7 @@ type CaseSummary = {
   order_reference: string | null;
   assignee_name: string | null;
 };
-type CaseDetail = {
-  id: number;
+type CaseDetail = SupportTiming & {
   subject: string;
   order_reference: string | null;
   merchant_visible?: boolean;
@@ -211,6 +210,7 @@ export function SupportQueue({ active }: { active: boolean }) {
                     <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><UserRound className="size-3.5 shrink-0" aria-hidden="true" />{item.assignee_name ?? "Sem responsável"}</span>
                     {item.order_reference && <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><Receipt className="size-3.5 shrink-0" aria-hidden="true" />Pedido {item.order_reference}</span>}
                   </span>
+                  <span className="mt-2 block"><SupportTicketMeta ticket={item} compact /></span>
                 </span>
                 <span className="ml-auto flex shrink-0 items-center gap-3">
                   <StatusBadge status={item.status} />
@@ -263,6 +263,7 @@ export function SupportCase({ caseId, summary, onClose }: { caseId: number; summ
     placeholderData: (previous) => previous,
   });
   const ticket = detail.data;
+  const timing = ticket ?? summary;
   const next = ticket?.next_before;
   const status = ticket?.status ?? summary?.status;
   const reference = ticket?.order_reference ?? summary?.order_reference;
@@ -299,6 +300,7 @@ export function SupportCase({ caseId, summary, onClose }: { caseId: number; summ
           </Button>
         </header>
         <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          {timing && <SupportTicketMeta ticket={timing} />}
           {detail.isLoading && <OperationsSkeleton label="Carregando chamado" />}
           <ErrorText error={detail.error} />
           {ticket?.food99 && (

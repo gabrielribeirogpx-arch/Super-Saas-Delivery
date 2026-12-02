@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.database import get_db
+from app.services.support_timing import case_timing, timing_columns
 from app.models.admin_user import AdminUser
 from app.models.platform_support_case import PlatformSupportCase, PlatformSupportCaseEvent
 from app.models.food99_callback import Food99Callback
@@ -53,7 +54,7 @@ def list_cases(
     db: Session = Depends(get_db),
 ):
     query = select(
-        Case.id, Case.subject, Case.status, Case.order_reference, Case.tenant_id,
+        Case.id, Case.subject, Case.status, Case.order_reference, Case.tenant_id, Case.created_at, *timing_columns(),
         Tenant.business_name.label("store_name"), AdminUser.name.label("assignee_name"),
     ).join(Tenant, Tenant.id == Case.tenant_id).outerjoin(AdminUser, AdminUser.id == Case.assignee_id)
     if store_id is not None:
@@ -80,6 +81,7 @@ def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Sessio
     rows = db.execute(query.order_by(Event.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
     return {
         "id": case.id, "subject": case.subject, "order_reference": case.order_reference, "status": case.status, "version": case.version,
+        **case_timing(db, case),
         "assignee_id": case.assignee_id, "merchant_visible": case.merchant_visible, "events": rows[:PAGE_SIZE],
         "food99": linked_food99_status(db, case) if case.food99_failure_digest else None,
         "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None,

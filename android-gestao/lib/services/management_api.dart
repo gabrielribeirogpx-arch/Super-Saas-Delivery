@@ -370,16 +370,39 @@ class ManagementApi {
 
   void close() => _client.close(force: true);
 
+  Future<Map<String, dynamic>> supportCases({int? before}) async =>
+      await _request('GET', '/api/admin/support/cases${before == null ? "" : "?before=$before"}') as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> supportCase(int id, {int? before}) async =>
+      await _request('GET', '/api/admin/support/cases/$id${before == null ? "" : "?before=$before"}') as Map<String, dynamic>;
+
+  Future<int> createSupportCase(String subject, String note, String reference) async {
+    final data = await _request('POST', '/api/admin/support/cases', supportAction: true, body: {
+      'subject': subject, 'note': note, 'order_reference': reference.isEmpty ? null : reference,
+    }) as Map<String, dynamic>;
+    return data['id'] as int;
+  }
+
+  Future<void> replySupportCase(int id, String note) async {
+    await _request('POST', '/api/admin/support/cases/$id/replies', supportAction: true, body: {'note': note});
+  }
+
+  Future<void> readSupportCase(int id, int eventId) async {
+    await _request('POST', '/api/admin/support/cases/$id/read/$eventId', supportAction: true);
+  }
+
   Future<dynamic> _request(
     String method, String path, {
     Map<String, Object?>? body,
     http.MultipartRequest? multipart,
     bool authenticated = true,
     String? signupCode,
+    bool supportAction = false,
   }) async {
     final request = await _client.openUrl(method, origin.resolve(path));
     request.followRedirects = false;
     request.headers.set(HttpHeaders.acceptHeader, 'application/json');
+    if (supportAction) request.headers.set('X-Platform-Support', '1');
     if (signupCode != null) request.headers.set('X-Native-Signup-Code', signupCode);
     final session = _session;
     if (authenticated && session != null) request.cookies.add(session);

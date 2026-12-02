@@ -7,6 +7,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.services.support_timing import case_timing, timing_columns
 from app.deps import require_role
 from app.models.platform_support_case import MerchantSupportRead
 from app.routers.platform_operations import PAGE_SIZE
@@ -23,7 +24,7 @@ def support_user(response: Response, user=Depends(store_user)):
 
 @router.get("/cases")
 def list_cases(before: int | None = Query(None, ge=1), user=Depends(support_user), db: Session = Depends(get_db)):
-    query = select(Case.id, Case.subject, Case.order_reference, Case.status, Case.created_at).where(
+    query = select(Case.id, Case.subject, Case.order_reference, Case.status, Case.created_at, *timing_columns()).where(
         Case.tenant_id == user.tenant_id, Case.merchant_visible.is_(True),
     )
     if before is not None:
@@ -54,6 +55,7 @@ def get_case(
     rows = db.execute(query.order_by(Event.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
     return {
         "id": case.id, "subject": case.subject, "status": case.status, "order_reference": case.order_reference,
+        **case_timing(db, case),
         "messages": rows[:PAGE_SIZE], "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None,
     }
 
