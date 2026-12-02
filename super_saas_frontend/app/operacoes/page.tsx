@@ -1,7 +1,8 @@
 "use client";
 
-import { Activity, ArrowUpRight, Building2, Headset, Search, Store as StoreIcon, Workflow, X } from "lucide-react";
+import { Activity, ArrowUpRight, Bell, Building2, ChartNoAxesColumn, CreditCard, Headset, LayoutGrid, Plug, Search, Store as StoreIcon, Users, Wallet, X } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
+import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -20,6 +21,9 @@ import { IntegrationHealth } from "./IntegrationHealth";
 import { NewSupportCase, SupportQueue } from "./SupportCases";
 import { OperationsEmpty, OperationsHeading, OperationsSkeleton } from "./OperationsUI";
 import { StoreSupport } from "./StoreSupport";
+import { CommercialWorkspace, FinanceWorkspace, TeamWorkspace } from "./CommercialWorkspace";
+import { HealthPanel, Overview, OverviewSkeleton, RegistrationChart, operationTime } from "./Overview";
+import type { CommercialFilter, OverviewData, Workspace } from "./Overview";
 
 interface Store {
   id: number;
@@ -27,6 +31,9 @@ interface Store {
   slug: string;
   custom_domain: string | null;
   is_active: boolean;
+  plan_name?: string | null;
+  subscription_status?: string | null;
+  created_at?: string | null;
 }
 
 interface StoreList {
@@ -75,9 +82,15 @@ const queryOptions = {
 };
 
 const workspaces = [
-  { id: "stores", label: "Lojas", icon: StoreIcon },
+  { id: "overview", label: "Visão geral", icon: LayoutGrid },
+  { id: "stores", label: "Lojas e clientes", icon: StoreIcon },
+  { id: "commercial", label: "Assinaturas e planos", icon: CreditCard },
+  { id: "finance", label: "Financeiro", icon: Wallet },
   { id: "cases", label: "Chamados", icon: Headset },
-  { id: "pending", label: "Pendências 99Food", icon: Activity },
+  { id: "integrations", label: "Integrações", icon: Plug },
+  { id: "monitoring", label: "Monitoramento", icon: Activity },
+  { id: "reports", label: "Relatórios", icon: ChartNoAxesColumn },
+  { id: "team", label: "Equipe e permissões", icon: Users },
 ] as const;
 
 const storeSections = [
@@ -89,7 +102,11 @@ const storeSections = [
 ];
 
 export default function OperationsPage() {
-  const [workspace, setWorkspace] = useState<(typeof workspaces)[number]["id"]>("stores");
+  const [workspace, setWorkspace] = useState<Workspace>("overview");
+  const [storeFilter, setStoreFilter] = useState("");
+  const [planInput, setPlanInput] = useState("");
+  const [planFilter, setPlanFilter] = useState("");
+  const [commercialFilter, setCommercialFilter] = useState<CommercialFilter>("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [storePages, setStorePages] = useState([0]);
@@ -112,16 +129,42 @@ export default function OperationsPage() {
     setSelection(null);
   }
 
+  const overview = useQuery({
+    ...queryOptions,
+    queryKey: ["platform-operations", "overview"],
+    queryFn: () => api.get<OverviewData>("/api/platform/operations/overview"),
+  });
   const stores = useQuery({
     ...queryOptions,
-    queryKey: ["platform-operations", "stores", search, storePages.at(-1)],
-    queryFn: () => api.get<StoreList>(
-      "/api/platform/operations/stores?" + new URLSearchParams({
-        q: search,
-        after: String(storePages.at(-1)),
-      }),
-    ),
+    enabled: overview.isSuccess && workspace === "stores",
+    queryKey: ["platform-operations", "stores", search, storeFilter, planFilter, storePages.at(-1)],
+    queryFn: () => {
+      const params = new URLSearchParams({ q: search, after: String(storePages.at(-1)) });
+      if (storeFilter) params.set("active", storeFilter);
+      if (planFilter) params.set("plan", planFilter);
+      return api.get<StoreList>("/api/platform/operations/stores?" + params);
+    },
   });
+
+  function openStore(id: number) {
+    setSelection({ id, userPages: [0] });
+  }
+
+  function navigate(area: Workspace, filter?: CommercialFilter | "store_active" | "store_inactive") {
+    if (area === "stores") {
+      setSearch("");
+      setSearchInput("");
+      setPlanInput("");
+      setPlanFilter("");
+      setStorePages([0]);
+      setStoreFilter(filter === "store_active" ? "true" : filter === "store_inactive" ? "false" : "");
+    }
+    if (area === "commercial") {
+      setCommercialFilter(filter && filter !== "store_active" && filter !== "store_inactive" ? filter : "");
+    }
+    setWorkspace(area);
+  }
+
   const detail = useQuery({
     ...queryOptions,
     queryKey: ["platform-operations", "detail", selection?.id, selection?.userPages.at(-1)],
@@ -131,11 +174,17 @@ export default function OperationsPage() {
     ),
   });
 
+  function browsePlan(code: string) {
+    navigate("stores");
+    setPlanInput(code);
+    setPlanFilter(code);
+  }
+
   const ifood = detail.data?.ifood;
   const nextStorePage = stores.data?.next_after;
   const nextUserPage = detail.data?.next_users_after;
 
-  if (stores.error instanceof ApiError && stores.error.status === 401) {
+  if (overview.error instanceof ApiError && overview.error.status === 401) {
     return (
       <main className="mx-auto max-w-6xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">Central de Operações</h1>
@@ -144,36 +193,86 @@ export default function OperationsPage() {
     );
   }
 
-  if (isForbiddenError(stores.error) || isForbiddenError(detail.error)) return <AccessDenied />;
+  if (isForbiddenError(overview.error) || isForbiddenError(stores.error) || isForbiddenError(detail.error)) return <AccessDenied />;
+
+  if (overview.isError) return <main className="mx-auto max-w-xl space-y-4 p-6">
+    <h1 className="text-2xl font-bold">Central de Operações</h1>
+    <p role="alert">Não foi possível carregar a Central de Operações.</p>
+    <Button onClick={() => void overview.refetch()}>Tentar novamente</Button>
+  </main>;
+
+  const data = overview.data;
+  const initials = data?.operator.name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+  const alertCount = data ? data.subscriptions.past_due + data.pending_food99 + data.subscriptions.trial_ending : 0;
 
   return (
-    <main className="mx-auto max-w-7xl space-y-5 px-4 py-5 md:px-8 md:py-8">
-      <header className="flex items-start gap-4 rounded-3xl bg-gradient-to-br from-[#231923] via-[#48222d] to-[#701e31] px-6 py-7 text-white shadow-sm sm:px-8 sm:py-8">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/20 bg-white/10"><Workflow className="size-6" aria-hidden="true" /></span>
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Central de Operações</h1>
-          <p className="mt-1.5 text-sm text-rose-50">Consulte lojas, acompanhe chamados e trate pendências de integração.</p>
+    <div className="min-h-dvh bg-[#f7f8fb] text-slate-950 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-dvh lg:border-b-0 lg:border-r">
+        <div className="flex items-center gap-3 px-4 py-4 lg:px-5 lg:py-7">
+          <Image src="/brand/fomizero-horizontal.svg" alt="Fomizero" width={118} height={34} priority />
+          <span className="rounded-full bg-red-50 px-2 py-1 text-xs font-bold text-red-800">SaaS</span>
         </div>
-      </header>
-      <nav aria-label="Áreas da Central de Operações" className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-sm">
-        {workspaces.map(({ id, label, icon: Icon }) => (
-          <button type="button" key={id} aria-pressed={workspace === id} onClick={() => setWorkspace(id)}
-            className={`inline-flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold focus-visible:outline-red-600 sm:px-4 ${workspace === id ? "bg-red-50 text-red-800 ring-1 ring-inset ring-red-100" : "text-slate-600 hover:bg-slate-100"}`}>
-            <Icon className="size-4" aria-hidden="true" />{label}
-          </button>
-        ))}
-      </nav>
-      <div hidden={workspace !== "cases"}><SupportQueue active={workspace === "cases"} /></div>
-      <div hidden={workspace !== "pending"}>
-        <Food99Pending active={workspace === "pending"} onDiagnose={(id, diagnosticOrderId) => setSelection({ id, userPages: [0], diagnosticOrderId })} />
-      </div>
+        <nav aria-label="Áreas da Central de Operações" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:overflow-x-visible">
+          {workspaces.map(({ id, label, icon: Icon }) => (
+            <button type="button" key={id} aria-current={workspace === id ? "page" : undefined} disabled={!data}
+              onClick={() => navigate(id)}
+              className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-sm font-semibold focus-visible:outline-red-700 ${workspace === id ? "bg-red-600 text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"}`}>
+              <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
+              {id === "cases" && !!data?.open_cases && <span className={`ml-auto rounded-full px-1.5 text-xs ${workspace === id ? "bg-white text-red-800" : "bg-red-50 text-red-800"}`}>{data.open_cases}</span>}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <main className="min-w-0 space-y-4 px-3 pb-8 sm:px-5 xl:px-7">
+        <header className="relative -mx-3 flex flex-wrap items-center justify-between gap-4 border-b border-rose-100/70 bg-[radial-gradient(ellipse_at_top_right,_#ffe4e8,_white_68%)] px-4 py-5 sm:-mx-5 sm:px-5 xl:-mx-7 xl:px-7">
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{workspace === "overview" ? "Central de Operações" : workspaces.find(({ id }) => id === workspace)?.label}</h1>
+            {workspace === "overview" && <p className="mt-1 text-sm text-slate-600">Visão geral e controle completo da plataforma Fomizero.</p>}
+          </div>
+          {data && <div className="flex items-center gap-3">
+            <details className="relative">
+              <summary aria-label="Alertas e pendências" title="Alertas e pendências" className="relative grid size-10 cursor-pointer list-none place-items-center rounded-xl border bg-white hover:bg-rose-50 [&::-webkit-details-marker]:hidden">
+                <Bell className="size-5" aria-hidden="true" />
+                {!!alertCount && <span className="absolute right-2 top-2 size-2 rounded-full bg-red-600 ring-2 ring-white" />}
+              </summary>
+              <div className="absolute left-0 z-20 mt-2 w-64 space-y-2 rounded-xl border bg-white p-3 text-sm shadow-lg sm:left-auto sm:right-0">
+                <p className="font-semibold">Alertas e pendências</p>
+                {data.subscriptions.past_due > 0 && <Button variant="ghost" className="w-full justify-start" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); navigate("commercial", "past_due"); }}>{data.subscriptions.past_due} assinaturas em atraso</Button>}
+                {data.pending_food99 > 0 && <Button variant="ghost" className="w-full justify-start" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); navigate("integrations"); }}>{data.pending_food99} pendências 99Food</Button>}
+                {data.subscriptions.trial_ending > 0 && <Button variant="ghost" className="w-full justify-start" onClick={(e) => { e.currentTarget.closest("details")?.removeAttribute("open"); navigate("commercial", "trial_ending"); }}>{data.subscriptions.trial_ending} testes próximos do fim</Button>}
+                {!alertCount && <p className="text-slate-600">Nenhum alerta nas fontes consultadas.</p>}
+              </div>
+            </details>
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-red-600 text-sm font-bold text-white" aria-hidden="true">{initials || "FO"}</span>
+            <div><p className="text-sm font-bold">{data.operator.name}</p><p className="text-xs text-slate-600">Operador da plataforma</p></div>
+          </div>}
+        </header>
+        {!data && <OverviewSkeleton />}
+        {data && workspace === "overview" && <Overview data={data} navigate={navigate} openStore={openStore} />}
+        {data && workspace === "commercial" && <CommercialWorkspace filter={commercialFilter} onFilter={setCommercialFilter} openStore={openStore} browsePlan={browsePlan} />}
+        {data && workspace === "finance" && <FinanceWorkspace openStore={openStore} />}
+        {data && workspace === "team" && <TeamWorkspace />}
+        {data && workspace === "reports" && <RegistrationChart data={data.registrations} />}
+        {data && workspace === "monitoring" && <div className="space-y-4">
+          <Button variant="outline" disabled={overview.isFetching} onClick={() => void overview.refetch()}>Atualizar verificação</Button>
+          <HealthPanel checkedAt={data.checked_at} />
+        </div>}
+        {data && <div hidden={workspace !== "cases"}><SupportQueue active={workspace === "cases"} /></div>}
+        {data && <div hidden={workspace !== "integrations"} className="space-y-4">
+          <Card className="rounded-2xl"><CardHeader><OperationsHeading icon={Plug} title="Integrações por loja" /></CardHeader>
+            <CardContent><p className="mb-3 text-sm text-slate-600">Consulte o vínculo e os eventos do iFood e da 99Food na ficha da loja.</p>
+              <Button variant="outline" onClick={() => navigate("stores")}>Encontrar loja</Button></CardContent>
+          </Card>
+          <Food99Pending active={workspace === "integrations"} onDiagnose={(id, diagnosticOrderId) => setSelection({ id, userPages: [0], diagnosticOrderId })} />
+        </div>}
       <div hidden={workspace !== "stores"}>
         <Card className="rounded-2xl shadow-sm">
-          <CardHeader><OperationsHeading icon={StoreIcon} title="Lojas" /></CardHeader>
+          <CardHeader><OperationsHeading icon={StoreIcon} title="Lojas e clientes" /></CardHeader>
           <CardContent className="space-y-4">
             <form className="flex flex-wrap gap-2 rounded-xl bg-slate-50 p-3" onSubmit={(event) => {
               event.preventDefault();
               setSearch(searchInput.trim());
+              setPlanFilter(planInput.trim());
               setStorePages([0]);
               setSelection(null);
             }}>
@@ -188,6 +287,12 @@ export default function OperationsPage() {
                   onChange={(event) => setSearchInput(event.target.value)}
                 />
               </div>
+              <select aria-label="Situação da loja" className="min-h-10 rounded-md border bg-white px-3 text-sm" value={storeFilter}
+                onChange={(event) => { setStoreFilter(event.target.value); setStorePages([0]); }}>
+                <option value="">Todas as situações</option><option value="true">Ativas</option><option value="false">Inativas</option>
+              </select>
+              <Input aria-label="Código do plano" placeholder="Código do plano" className="w-40" maxLength={50} value={planInput}
+                onChange={(event) => setPlanInput(event.target.value)} />
               <Button type="submit">Buscar</Button>
             </form>
             {stores.isLoading && <OperationsSkeleton label="Carregando lojas" />}
@@ -196,7 +301,7 @@ export default function OperationsPage() {
             {!!stores.data?.stores.length && (
               <Table mobileCards>
                 <TableHeader>
-                  <TableRow><TableHead>Loja</TableHead><TableHead>Domínio</TableHead><TableHead>Situação</TableHead><TableHead>Ações</TableHead></TableRow>
+                  <TableRow><TableHead>Loja</TableHead><TableHead>Domínio</TableHead><TableHead>Situação</TableHead><TableHead>Plano e assinatura</TableHead><TableHead>Cadastro</TableHead><TableHead>Ações</TableHead></TableRow>
                 </TableHeader>
                 <TableBody>
                   {stores.data.stores.map((store) => (
@@ -213,6 +318,10 @@ export default function OperationsPage() {
                           <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />{store.is_active ? "Ativa" : "Inativa"}
                         </span>
                       </TableCell>
+                      <TableCell mobileLabel="Plano e assinatura">{store.plan_name || "Sem plano"}
+                        {store.subscription_status && <span className="block text-xs text-slate-600">{subscriptionLabels[store.subscription_status] ?? store.subscription_status}</span>}
+                      </TableCell>
+                      <TableCell mobileLabel="Cadastro">{store.created_at ? operationTime(store.created_at, true) : "—"}</TableCell>
                       <TableCell mobileLabel="Ações">
                         <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setSelection({ id: store.id, userPages: [0] })}>
                           Ver ficha <ArrowUpRight className="ml-1 size-4" aria-hidden="true" />
@@ -322,7 +431,8 @@ export default function OperationsPage() {
           </div>
         </dialog>
       )}
-    </main>
+      </main>
+    </div>
   );
 }
 

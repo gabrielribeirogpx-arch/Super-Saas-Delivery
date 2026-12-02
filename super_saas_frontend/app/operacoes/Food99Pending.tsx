@@ -50,6 +50,7 @@ export function Food99Pending({ active, onDiagnose }: {
       setCaseId(id);
       void client.invalidateQueries({ queryKey: ["platform-operations", "support-cases"] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "food99-pending"] });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "overview"] });
     },
   });
   const pending = useQuery({
