@@ -1,6 +1,6 @@
 "use client";
 
-import { Food99QuoteAction, useFood99QuoteAvailability } from "@/components/delivery/Food99QuoteAction";
+import { Food99BookedDelivery, Food99QuoteAction, useFood99QuoteAvailability } from "@/components/delivery/Food99QuoteAction";
 import { DeliveryCardHeader } from "@/components/delivery/DeliveryCardHeader";
 import { Food99DeliveryCard, useFood99Deliveries } from "@/components/delivery/Food99Deliveries";
 import { PartnerDeliveryCard, useIFoodPartnerDeliveries, type PartnerDelivery } from "@/components/ifood-partner-deliveries";
@@ -44,6 +44,7 @@ interface DeliveryOrder {
   assigned_delivery_user_name?: string | null;
   tracking_token?: string | null;
   ifood_on_demand?: boolean;
+  entrega99_delivery?: string | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -241,8 +242,11 @@ export default function AdminDeliveryPage() {
       order,
       delivery: null,
       food99Delivery: null,
-      stage: logisticsStage(state, !order.ifood_on_demand),
-      provider: order.ifood_on_demand ? "ifood" : "own",
+      stage: order.entrega99_delivery === "canceled" ? "cancelled"
+        : order.entrega99_delivery === "closed" ? "problem"
+        : order.entrega99_delivery && !["delivering", "completed"].includes(order.entrega99_delivery) ? "waiting"
+        : logisticsStage(state, !order.ifood_on_demand),
+      provider: order.entrega99_delivery ? "99food" : order.ifood_on_demand ? "ifood" : "own",
       query: searchText([order.daily_order_number ?? order.id, order.cliente_nome, formatAddress(order), order.assigned_delivery_user_name].join(" ")),
       created: Date.parse(order.created_at ?? order.ready_at ?? ""),
       ready: Date.parse(order.ready_at ?? ""),
@@ -300,7 +304,9 @@ export default function AdminDeliveryPage() {
     const statusLabel = STATUS_LABEL[normalizedStatus] ?? "Status indisponível";
     const shipmentState = order.ifood_on_demand ? shipmentStatuses.get(order.id)?.toUpperCase() : undefined;
     const shipmentStage = shipmentState ? logisticsStage(shipmentState, false) : null;
-    const badgeLabel = order.ifood_on_demand
+    const badgeLabel = order.entrega99_delivery
+      ? normalizedStatus === "DELIVERED" ? "Entregue" : isOrderOutForDelivery(order.status) ? "Em rota" : "Entrega pela 99"
+      : order.ifood_on_demand
       ? shipmentStage ? stages[shipmentStage] : "Entrega iFood"
       : statusLabel;
     const isReady = normalizedStatus === "READY" || normalizedStatus === "PRONTO";
@@ -332,7 +338,7 @@ export default function AdminDeliveryPage() {
         <CardHeader className="space-y-0 p-5 pb-4">
           <DeliveryCardHeader
             number={order.daily_order_number ?? order.id}
-            mode={order.ifood_on_demand ? "Entrega da plataforma" : "Entrega própria"}
+            mode={order.ifood_on_demand || order.entrega99_delivery ? "Entrega da plataforma" : "Entrega própria"}
             status={badgeLabel}
             tone={shipmentStage === "completed" ? "bg-emerald-50 text-emerald-800"
               : shipmentStage === "problem" || shipmentStage === "cancelled" ? "bg-red-50 text-red-800"
@@ -351,7 +357,7 @@ export default function AdminDeliveryPage() {
           </span>}
         </CardHeader>
         <CardContent className="flex flex-1 flex-col gap-4 px-5 pb-5 pt-0">
-          {!order.ifood_on_demand && isOutForDelivery && <DeliveryEtaBadge orderId={order.id} />}
+          {!order.ifood_on_demand && !order.entrega99_delivery && isOutForDelivery && <DeliveryEtaBadge orderId={order.id} />}
 
           <div className="grid gap-3 min-[480px]:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
           <div className="flex min-w-0 items-start gap-2">
@@ -375,7 +381,7 @@ export default function AdminDeliveryPage() {
 
           </div>
 
-          {!order.ifood_on_demand && isOutForDelivery && (
+          {!order.ifood_on_demand && !order.entrega99_delivery && isOutForDelivery && (
             <div className="flex items-center gap-3 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white text-red-600 shadow-sm"><Bike className="h-4 w-4" aria-hidden="true" /></span>
               <div className="min-w-0">
@@ -385,20 +391,22 @@ export default function AdminDeliveryPage() {
             </div>
           )}
 
-          {!order.ifood_on_demand && isReady && <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900">
+          {!order.ifood_on_demand && !order.entrega99_delivery && isReady && <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900">
             <Package size={16} className="shrink-0" aria-hidden="true" />Aguardando despacho
           </div>}
           <div className="mt-auto space-y-3 border-t border-slate-100 pt-4">
-            {isOwner && (order.ifood_on_demand || (canQuoteIFood && isReady && !order.assigned_delivery_user_id)) ? (
+            {order.entrega99_delivery ? (
+              <Food99BookedDelivery orderId={order.id} status={order.entrega99_delivery} />
+            ) : isOwner && (order.ifood_on_demand || (canQuoteIFood && isReady && !order.assigned_delivery_user_id)) ? (
               <IFoodOnDemandAction orderId={order.id} tenantId={storeId} hasShipment={Boolean(order.ifood_on_demand)}
                 managedStatus ownDispatchPending={startPending}
                 ownDispatch={order.ifood_on_demand ? undefined : renderDispatch}
                 refresh={() => { void ordersQuery.refetch(); }} />
             ) : isReady && !order.ifood_on_demand ? renderDispatch(false) : null}
-            {food99Quote.data?.enabled && isReady && !order.ifood_on_demand && !order.assigned_delivery_user_id && !order.start_delivery_at && (
+            {food99Quote.data?.enabled && isReady && !order.entrega99_delivery && !order.ifood_on_demand && !order.assigned_delivery_user_id && !order.start_delivery_at && (
               <Food99QuoteAction orderId={order.id} />
             )}
-            {!order.ifood_on_demand && isOutForDelivery && <div className="flex flex-col gap-2">
+            {!order.ifood_on_demand && !order.entrega99_delivery && isOutForDelivery && <div className="flex flex-col gap-2">
               {order.tracking_token && <Button asChild className="h-11 w-full min-w-0 justify-center gap-2 bg-red-600 px-3 font-semibold text-white hover:bg-red-700">
                 <Link href={`/pedido/${encodeURIComponent(order.tracking_token)}`}>
                   <Navigation2 className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -492,7 +500,7 @@ export default function AdminDeliveryPage() {
           <input type="search" placeholder="Pedido, cliente, endereço ou entregador" className={filterClass + " w-full pl-9"} value={search} onChange={(event) => setSearch(event.target.value)} />
         </label>
         <select aria-label="Modalidade logística" className={filterClass} value={provider} onChange={(event) => setProvider(event.target.value)}>
-          <option value="all">Todas as modalidades</option><option value="own">Entrega própria</option><option value="ifood">Parceira iFood</option><option value="99food">Pedidos 99Food</option>
+          <option value="all">Todas as modalidades</option><option value="own">Entrega própria</option><option value="ifood">Parceira iFood</option><option value="99food">99Food e 99Entrega</option>
         </select>
         <select aria-label="Status da entrega" className={filterClass} value={stage} onChange={(event) => setStage(event.target.value)}>
           <option value="">Todos os status</option>

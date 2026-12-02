@@ -1612,6 +1612,29 @@
         "title": "CheckoutProfileAddress",
         "type": "object"
       },
+      "ContractRequest": {
+        "properties": {
+          "package_weight": {
+            "enum": [
+              "1kg",
+              "5kg",
+              "10kg"
+            ],
+            "title": "Package Weight",
+            "type": "string"
+          },
+          "quote_id": {
+            "title": "Quote Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quote_id",
+          "package_weight"
+        ],
+        "title": "ContractRequest",
+        "type": "object"
+      },
       "CouponPayload": {
         "properties": {
           "active": {
@@ -8229,6 +8252,72 @@
         ]
       }
     },
+    "/api/admin/99entrega/orders/{order_id}/contract": {
+      "post": {
+        "operationId": "contract_api_admin_99entrega_orders__order_id__contract_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContractRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Contract",
+        "tags": [
+          "admin-99entrega"
+        ]
+      }
+    },
     "/api/admin/99entrega/orders/{order_id}/quote": {
       "post": {
         "operationId": "quote_api_admin_99entrega_orders__order_id__quote_post",
@@ -8290,6 +8379,62 @@
           }
         },
         "summary": "Quote",
+        "tags": [
+          "admin-99entrega"
+        ]
+      }
+    },
+    "/api/admin/99entrega/orders/{order_id}/refresh": {
+      "post": {
+        "operationId": "refresh_api_admin_99entrega_orders__order_id__refresh_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Refresh",
         "tags": [
           "admin-99entrega"
         ]

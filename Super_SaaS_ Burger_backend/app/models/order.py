@@ -75,6 +75,8 @@ class Order(Base):
     assigned_delivery_user_id = Column(Integer, ForeignKey("admin_users.id"), nullable=True, index=True)
     ifood_on_demand_quote = Column(sa.JSON(none_as_null=True), nullable=True)
     ifood_on_demand = Column(sa.JSON(none_as_null=True), nullable=True)
+    entrega99_quote = Column(sa.JSON(none_as_null=True), nullable=True)
+    entrega99_delivery = Column(sa.JSON(none_as_null=True), nullable=True)
     tracking_token = Column(String(36), nullable=False, unique=True, index=True, default=generate_tracking_token)
     tracking_expires_at = Column(DateTime(timezone=True), nullable=False, default=default_tracking_expires_at)
     tracking_revoked = Column(Boolean, nullable=False, default=False)

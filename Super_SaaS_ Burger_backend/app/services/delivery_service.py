@@ -187,6 +187,7 @@ def list_available_orders(db: Session, *, current_user: AdminUser) -> List[Order
             func.upper(Order.status).in_(READY_STATUSES),
             Order.assigned_delivery_user_id.is_(None),
             Order.ifood_on_demand.is_(None),
+            Order.entrega99_delivery.is_(None),
         )
         .order_by(desc(Order.created_at))
         .all()
@@ -237,6 +238,7 @@ def accept_order(db: Session, *, current_user: AdminUser, order_id: int) -> Dict
             func.upper(Order.status).in_(READY_STATUSES),
             Order.assigned_delivery_user_id.is_(None),
             Order.ifood_on_demand.is_(None),
+            Order.entrega99_delivery.is_(None),
         )
         .values(
             assigned_delivery_user_id=delivery_user_id,
