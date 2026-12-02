@@ -1,5 +1,6 @@
 "use client";
 
+import { Food99QuoteAction, useFood99QuoteAvailability } from "@/components/delivery/Food99QuoteAction";
 import { DeliveryCardHeader } from "@/components/delivery/DeliveryCardHeader";
 import { Food99DeliveryCard, useFood99Deliveries } from "@/components/delivery/Food99Deliveries";
 import { PartnerDeliveryCard, useIFoodPartnerDeliveries, type PartnerDelivery } from "@/components/ifood-partner-deliveries";
@@ -178,6 +179,7 @@ export default function AdminDeliveryPage() {
   const canReadPartner = tenantId !== null && !tenantMismatch
     && ["owner", "admin", "operator", "cashier"].includes(currentUser?.role ?? "");
   const isOwner = currentUser?.role === "owner";
+  const food99Quote = useFood99QuoteAvailability(tenantId, !tenantMismatch && (isOwner || currentUser?.role === "admin"));
   const partner = useIFoodPartnerDeliveries(tenantId, canReadPartner);
   const integration = useQuery({
     queryKey: ["tenant", tenantId, "ifood-integration"],
@@ -389,6 +391,9 @@ export default function AdminDeliveryPage() {
                 ownDispatch={order.ifood_on_demand ? undefined : renderDispatch}
                 refresh={() => { void ordersQuery.refetch(); }} />
             ) : isReady && !order.ifood_on_demand ? renderDispatch(false) : null}
+            {food99Quote.data?.enabled && isReady && !order.ifood_on_demand && !order.assigned_delivery_user_id && !order.start_delivery_at && (
+              <Food99QuoteAction orderId={order.id} />
+            )}
             {!order.ifood_on_demand && isOutForDelivery && <div className="flex flex-col gap-2">
               {order.tracking_token && <Button asChild className="h-11 w-full min-w-0 justify-center gap-2 bg-red-600 px-3 font-semibold text-white hover:bg-red-700">
                 <Link href={`/pedido/${encodeURIComponent(order.tracking_token)}`}>
