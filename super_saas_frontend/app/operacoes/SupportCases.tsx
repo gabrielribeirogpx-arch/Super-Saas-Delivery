@@ -36,6 +36,12 @@ type CaseDetail = {
   version: number;
   assignee_id: number | null;
   next_before: number | null;
+  food99?: {
+    state: "pending" | "processed" | "order_recorded" | "order_without_card" | "record_unavailable";
+    event_type?: string;
+    failed_at?: string;
+    processed_at?: string | null;
+  } | null;
   events: {
     id: number;
     note: string;
@@ -181,6 +187,19 @@ export function SupportQueue() {
   );
 }
 
+const food99Status = {
+  pending: "Falha ainda pendente",
+  processed: "Evento processado",
+  order_recorded: "Pedido registrado no Fomizero",
+  order_without_card: "Pedido registrado sem ficha na cozinha",
+  record_unavailable: "Registro da falha indisponível",
+};
+
+function supportDate(value: string) {
+  const timestamp = /Z$|[+-]\d{2}:?\d{2}$/.test(value) ? value : value + "Z";
+  return new Date(timestamp).toLocaleString("pt-BR");
+}
+
 export function SupportCase({ caseId, onClose }: { caseId: number; onClose: () => void }) {
   const [pages, setPages] = useState<number[]>([]);
   const [editing, setEditing] = useState(false);
@@ -203,6 +222,23 @@ export function SupportCase({ caseId, onClose }: { caseId: number; onClose: () =
         <Button size="sm" variant="outline" onClick={onClose}>Fechar chamado</Button>
       </div>
       {detail.data?.order_reference && <p className="break-words text-sm">Pedido {detail.data.order_reference}</p>}
+      {detail.data?.food99 && (
+        <div className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="font-semibold">Integração 99Food em teste</h4>
+            <Button size="sm" variant="outline" disabled={detail.isFetching} onClick={() => void detail.refetch()}>
+              Atualizar situação
+            </Button>
+          </div>
+          <p>{food99Status[detail.data.food99.state]}</p>
+          {detail.data.food99.failed_at && (
+            <p>{detail.data.food99.event_type} · Falha registrada em {supportDate(detail.data.food99.failed_at)}</p>
+          )}
+          {detail.data.food99.processed_at && (
+            <p>Processado em {supportDate(detail.data.food99.processed_at)}</p>
+          )}
+        </div>
+      )}
       {detail.isFetching && <p role="status">Carregando andamento…</p>}
       <ErrorText error={detail.error} />
       {detail.data && (
@@ -219,7 +255,7 @@ export function SupportCase({ caseId, onClose }: { caseId: number; onClose: () =
               <li key={event.id} className="py-2 text-sm">
                 <p><strong>{event.operator_name}</strong> · {statuses[event.status]} · {event.assignee_name ?? "Sem responsável"}</p>
                 <time className="text-slate-600" dateTime={event.created_at}>
-                  {new Date(/Z$|[+-]\d{2}:?\d{2}$/.test(event.created_at) ? event.created_at : event.created_at + "Z").toLocaleString("pt-BR")}
+                  {supportDate(event.created_at)}
                 </time>
                 <p className="whitespace-pre-wrap break-words">{event.note}</p>
               </li>

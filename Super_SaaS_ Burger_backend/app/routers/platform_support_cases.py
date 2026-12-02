@@ -81,7 +81,42 @@ def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Sessio
     return {
         "id": case.id, "subject": case.subject, "order_reference": case.order_reference, "status": case.status, "version": case.version,
         "assignee_id": case.assignee_id, "events": rows[:PAGE_SIZE],
+        "food99": linked_food99_status(db, case) if case.food99_failure_digest else None,
         "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None,
+    }
+
+
+def linked_food99_status(db: Session, case: Case):
+    failure = db.execute(select(
+        Food99CallbackFailure.event_type, Food99CallbackFailure.order_id, Food99CallbackFailure.failed_at,
+        Food99Callback.received_at.label("processed_at"),
+    ).outerjoin(
+        Food99Callback, Food99Callback.body_digest == Food99CallbackFailure.body_digest,
+    ).where(
+        Food99CallbackFailure.body_digest == case.food99_failure_digest,
+        Food99CallbackFailure.tenant_id == case.tenant_id,
+    )).mappings().one_or_none()
+    if failure is None:
+        return {"state": "record_unavailable"}
+
+    order = None
+    if failure["order_id"]:
+        order = db.execute(select(Food99TestOrder.card["status"].as_string()).where(
+            Food99TestOrder.tenant_id == case.tenant_id,
+            Food99TestOrder.order_id == failure["order_id"],
+        )).one_or_none()
+
+    if failure["processed_at"] is not None:
+        state = "processed"
+    elif order is not None and failure["event_type"] == "orderNew":
+        state = "order_recorded" if order[0] else "order_without_card"
+    else:
+        state = "pending"
+    return {
+        "state": state,
+        "event_type": failure["event_type"],
+        "failed_at": failure["failed_at"],
+        "processed_at": failure["processed_at"],
     }
 
 
