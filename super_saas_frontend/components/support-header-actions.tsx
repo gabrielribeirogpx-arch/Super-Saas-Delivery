@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Bell, LifeBuoy } from "lucide-react";
+import { Bell, BellOff, ChevronRight, LifeBuoy } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
@@ -46,7 +46,8 @@ export function SupportHeaderActions({ user }: { user: Pick<AdminUser, "id" | "t
     };
   }, [open]);
 
-  const count = feed.data?.notifications.length ?? 0;
+  const notifications = feed.data?.notifications ?? [];
+  const count = notifications.length;
   const badge = feed.data?.has_more ? "20+" : count.toString();
 
   return (
@@ -70,18 +71,21 @@ export function SupportHeaderActions({ user }: { user: Pick<AdminUser, "id" | "t
         {open && (
           <section aria-label="Respostas do suporte"
             className="absolute -right-12 top-full z-30 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-3 text-sm shadow-lg lg:right-0">
-            <h2 className="font-semibold text-slate-900">Notificações</h2>
-            {feed.isFetching && !feed.data && <p role="status" className="mt-2 text-slate-600">Carregando…</p>}
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+              <span className="grid size-8 place-items-center rounded-lg bg-red-50 text-red-700"><Bell className="size-4" aria-hidden="true" /></span>
+              <h2 className="font-semibold text-slate-900">Notificações</h2>
+            </div>
+            {feed.isFetching && !feed.data && <div role="status" className="space-y-2 py-3 motion-safe:animate-pulse"><span className="sr-only">Carregando notificações</span><div className="h-3 w-3/4 rounded bg-slate-100" /><div className="h-3 w-1/2 rounded bg-slate-100" /></div>}
             {feed.isError && <p role="alert" className="mt-2 text-slate-600">Não foi possível atualizar as notificações.</p>}
-            {!feed.isError && feed.data && count === 0 && <p className="mt-2 text-slate-600">Nenhuma resposta nova do suporte.</p>}
+            {!feed.isError && feed.data && count === 0 && <p className="flex items-center gap-2 py-4 text-slate-600"><BellOff className="size-4 shrink-0" aria-hidden="true" /> Nenhuma resposta nova do suporte.</p>}
             {count > 0 && (
               <ul className="mt-2 max-h-[50dvh] divide-y overflow-y-auto">
-                {feed.data?.notifications.map((notification) => (
+                {notifications.map((notification) => (
                   <li key={notification.case_id}>
                     <Link href={`/ajuda?chamado=${notification.case_id}`} onClick={() => setOpen(false)}
-                      className="block break-words rounded-lg px-2 py-2 hover:bg-slate-50">
+                      className="relative block break-words rounded-lg px-2 py-3 pr-7 hover:bg-slate-50">
                       <span className="block font-medium">#{notification.case_id} · {notification.subject}</span>
-                      <span className="text-xs text-slate-600">Nova resposta do suporte</span>
+                      <span className="text-xs text-slate-600">Nova resposta do suporte</span><ChevronRight className="absolute right-1 top-4 size-4 text-slate-500" aria-hidden="true" />
                     </Link>
                   </li>
                 ))}
