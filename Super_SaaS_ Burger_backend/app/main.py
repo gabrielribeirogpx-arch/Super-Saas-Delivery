@@ -39,6 +39,7 @@ from app.routers.webhook import router as webhook_router
 from app.routers.food99_webhooks import router as food99_webhook_router
 from app.routers.kiwify_billing import router as kiwify_billing_router
 from app.routers.admin_billing_reviews import router as admin_billing_reviews_router
+from app.routers.platform_operations import router as platform_operations_router
 from app.routers.orders import router as orders_router
 from app.routers.admin_ifood_orders import router as admin_ifood_orders_router
 from app.routers.kds import router as kds_router
@@ -417,6 +418,7 @@ app.include_router(admin_users_router)
 app.include_router(admin_delivery_users_router)
 app.include_router(admin_audit_router)
 app.include_router(admin_billing_reviews_router)
+app.include_router(platform_operations_router)
 app.include_router(admin_ai_router)
 app.include_router(admin_whatsapp_router)
 app.include_router(admin_menu_router)
