@@ -1,5 +1,6 @@
 "use client";
 
+import { Headset, RefreshCw } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
@@ -7,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
+
+import { OperationsEmpty, OperationsHeading, OperationsSkeleton } from "./OperationsUI";
 
 const base = "/api/platform/operations";
 const queueKey = ["platform-operations", "support-cases"];
@@ -113,8 +116,7 @@ export function NewSupportCase({ storeId }: { storeId: number }) {
   );
 }
 
-export function SupportQueue() {
-  const [open, setOpen] = useState(false);
+export function SupportQueue({ active }: { active: boolean }) {
   const [status, setStatus] = useState<Status | "">("");
   const [storeInput, setStoreInput] = useState("");
   const [store, setStore] = useState("");
@@ -122,7 +124,7 @@ export function SupportQueue() {
   const [selected, setSelected] = useState<CaseSummary | null>(null);
   const list = useQuery({
     queryKey: [...queueKey, status, store, pages.at(-1)],
-    enabled: open,
+    enabled: active,
     queryFn: () => {
       const query = new URLSearchParams();
       if (status) query.set("status", status);
@@ -136,54 +138,56 @@ export function SupportQueue() {
   });
   const next = list.data?.next_before;
   return (
-    <Card>
-      <CardHeader><CardTitle>Fila de chamados</CardTitle></CardHeader>
+    <Card className="rounded-2xl shadow-sm">
+      <CardHeader><OperationsHeading icon={Headset} title="Fila de chamados" /></CardHeader>
       <CardContent className="space-y-4">
-        {!open ? <Button variant="outline" onClick={() => setOpen(true)}>Ver fila</Button> : (
-          <>
-            <form className="flex flex-wrap items-end gap-3" onSubmit={(event) => {
-              event.preventDefault();
-              setStore(storeInput.trim());
+        <form className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-3" onSubmit={(event) => {
+          event.preventDefault();
+          setStore(storeInput.trim());
+          setPages([]);
+          setSelected(null);
+        }}>
+          <label className="block text-sm">ID da loja
+            <Input placeholder="Todas as lojas" value={storeInput} inputMode="numeric" pattern="[1-9][0-9]*" maxLength={10}
+              onChange={(event) => setStoreInput(event.target.value)} />
+          </label>
+          <label className="block text-sm">Situação
+            <select className={`block ${selectStyle}`} value={status} onChange={(event) => {
+              setStatus(event.target.value as Status | "");
               setPages([]);
               setSelected(null);
             }}>
-              <label className="block text-sm">ID da loja
-                <Input placeholder="Todas as lojas" value={storeInput} inputMode="numeric" pattern="[1-9][0-9]*" maxLength={10}
-                  onChange={(event) => setStoreInput(event.target.value)} />
-              </label>
-              <label className="block text-sm">Situação
-                <select className={`block ${selectStyle}`} value={status} onChange={(event) => {
-                  setStatus(event.target.value as Status | "");
-                  setPages([]);
-                  setSelected(null);
-                }}>
-                  <option value="">Todas</option>
-                  {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
-              </label>
-              <Button type="submit">Filtrar</Button>
-            </form>
-            {list.isFetching && <p role="status">Carregando chamados…</p>}
-            <ErrorText error={list.error} />
-            {list.data?.cases.length === 0 && <p>Nenhum chamado encontrado.</p>}
-            {selected && <SupportCase key={selected.id} caseId={selected.id} onClose={() => setSelected(null)} />}
-            <ul className="divide-y">
-              {list.data?.cases.map((item) => (
-                <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-                  <div className="min-w-0 break-words">
-                    <strong>#{item.id} · {item.subject}</strong>
-                    <p>{item.store_name} #{item.tenant_id} · {statuses[item.status]} · {item.assignee_name ?? "Sem responsável"}</p>
-                  </div>
-                  <Button size="sm" variant="outline" onClick={() => setSelected(item)}>Ver chamado</Button>
-                </li>
-              ))}
-            </ul>
-            <div className="flex gap-2">
-              {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Mais recentes</Button>}
-              {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Mais antigos</Button>}
-            </div>
-          </>
-        )}
+              <option value="">Todas</option>
+              {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+          <Button type="submit">Filtrar</Button>
+          <Button type="button" variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>
+            <RefreshCw className="mr-2 size-4" aria-hidden="true" /> Atualizar
+          </Button>
+        </form>
+        {list.isLoading && <OperationsSkeleton label="Carregando chamados" />}
+        <ErrorText error={list.error} />
+        {list.data?.cases.length === 0 && <OperationsEmpty>Nenhum chamado encontrado.</OperationsEmpty>}
+        {selected && <SupportCase key={selected.id} caseId={selected.id} onClose={() => setSelected(null)} />}
+        <ul className="divide-y">
+          {list.data?.cases.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+              <div className="min-w-0 break-words">
+                <strong>#{item.id} · {item.subject}</strong>
+                <p className="mt-0.5 text-slate-600">{item.store_name} #{item.tenant_id} · {item.assignee_name ?? "Sem responsável"}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.status === "resolved" ? "bg-emerald-50 text-emerald-800" : item.status.startsWith("waiting") ? "bg-amber-50 text-amber-900" : "bg-sky-50 text-sky-800"}`}>{statuses[item.status]}</span>
+                <Button size="sm" variant="outline" onClick={() => setSelected(item)}>Ver chamado</Button>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="flex gap-2">
+          {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Mais recentes</Button>}
+          {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Mais antigos</Button>}
+        </div>
       </CardContent>
     </Card>
   );
