@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, api } from "@/lib/api";
 
+import { StoreSupport } from "./StoreSupport";
+
 interface Store {
   id: number;
   business_name: string;
@@ -203,6 +205,7 @@ export default function OperationsPage() {
           </CardContent>
         </Card>
       )}
+      {selection && detail.data && <StoreSupport key={selection.id} storeId={selection.id} />}
     </main>
   );
 }

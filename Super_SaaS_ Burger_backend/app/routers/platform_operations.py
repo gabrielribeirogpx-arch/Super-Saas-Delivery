@@ -1,15 +1,23 @@
-"""Read-only operations for explicitly authorized platform operators."""
+"""Operations and support for explicitly authorized platform operators."""
 
 import os
+from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.deps import require_admin_user
 from app.models.admin_user import AdminUser
+from app.models.food99_test_order import Food99TestOrder
 from app.models.ifood_connection import IFoodConnection
+from app.models.ifood_event import IFoodEvent
+from app.models.ifood_order import IFoodOrder
+from app.models.order import Order
+from app.models.platform_support_note import PlatformSupportNote
 from app.models.plan import Plan
 from app.models.subscription import Subscription
 from app.models.tenant import Tenant
@@ -21,6 +29,7 @@ def require_platform_operator(response: Response, user: AdminUser = Depends(requ
     if not any(str(user.id) == operator_id.strip() for operator_id in operator_ids):
         raise HTTPException(status_code=403, detail="Acesso restrito à equipe do Fomizero")
     response.headers["Cache-Control"] = "private, no-store"
+    return user
 
 
 router = APIRouter(
@@ -107,3 +116,114 @@ def store_detail(
         "subscription": subscription,
         "ifood": ifood,
     }
+
+
+@router.get("/stores/{store_id}/order-diagnostic")
+def diagnose_order(
+    store_id: int,
+    source: Literal["fomizero", "ifood", "99food"],
+    reference: str = Query(min_length=1, max_length=64),
+    db: Session = Depends(get_db),
+):
+    reference = reference.strip().removeprefix("#")
+    if source == "fomizero":
+        if not reference.isascii() or not reference.isdecimal() or len(reference) > 10 or int(reference) > 2147483647:
+            raise HTTPException(status_code=422, detail="Informe o ID numérico do pedido")
+        order = db.execute(
+            select(Order.status, Order.created_at, Order.ready_at, Order.start_delivery_at)
+            .where(Order.tenant_id == store_id, Order.id == int(reference))
+        ).one_or_none()
+        if order is not None:
+            return {"status": order.status, "events": order_milestones(
+                ("Pedido registrado", order.created_at),
+                ("Marcado como pronto", order.ready_at),
+                ("Entrega iniciada", order.start_delivery_at),
+            )}
+    elif source == "ifood":
+        try:
+            order_id = str(UUID(reference))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Informe o ID completo do pedido iFood") from None
+        order = db.execute(
+            select(IFoodOrder.created_at, IFoodOrder.imported_at)
+            .where(IFoodOrder.tenant_id == store_id, IFoodOrder.order_id == order_id)
+        ).one_or_none()
+        rows = db.execute(
+            select(IFoodEvent.code, IFoodEvent.received_at)
+            .where(IFoodEvent.tenant_id == store_id, IFoodEvent.order_id == order_id)
+            .order_by(IFoodEvent.received_at.desc(), IFoodEvent.event_id.desc())
+            .limit(PAGE_SIZE + 1)
+        ).all()
+        if order is not None or rows:
+            milestones = order_milestones(
+                ("Pedido importado pelo Fomizero", order.imported_at),
+            ) if order is not None else []
+            return {
+                "status": None,
+                "events": order_milestones(*((f"Evento iFood: {row.code}", row.received_at) for row in rows[:PAGE_SIZE])) + milestones,
+                "truncated": len(rows) > PAGE_SIZE,
+            }
+    else:
+        if not reference.isascii() or not reference.isdecimal() or len(reference) > 19:
+            raise HTTPException(status_code=422, detail="Informe o ID numérico do pedido 99Food")
+        card = db.scalar(
+            select(Food99TestOrder.card)
+            .where(Food99TestOrder.tenant_id == store_id, Food99TestOrder.order_id == reference)
+        )
+        if card is not None:
+            return {
+                "status": card.get("status"),
+                "events": order_milestones(("Pedido de teste registrado", card.get("created_at"))),
+            }
+    raise HTTPException(status_code=404, detail="Pedido ou evento não encontrado nesta loja")
+
+
+def order_milestones(*entries):
+    return [{"label": label, "at": timestamp} for label, timestamp in entries if timestamp is not None]
+
+
+class SupportNoteCreate(BaseModel):
+    note: str = Field(min_length=1, max_length=2000)
+
+
+@router.get("/stores/{store_id}/support-notes")
+def list_support_notes(
+    store_id: int,
+    before: int | None = Query(None, ge=1),
+    db: Session = Depends(get_db),
+):
+    query = select(
+        PlatformSupportNote.id,
+        PlatformSupportNote.operator_name,
+        PlatformSupportNote.note,
+        PlatformSupportNote.created_at,
+    ).where(PlatformSupportNote.tenant_id == store_id)
+    if before is not None:
+        query = query.where(PlatformSupportNote.id < before)
+    rows = db.execute(query.order_by(PlatformSupportNote.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
+    return {"notes": rows[:PAGE_SIZE], "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None}
+
+
+@router.post("/stores/{store_id}/support-notes", status_code=201)
+def create_support_note(
+    store_id: int,
+    payload: SupportNoteCreate,
+    x_platform_support: Literal["1"] = Header(),
+    user: AdminUser = Depends(require_platform_operator),
+    db: Session = Depends(get_db),
+):
+    writers = os.getenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "").split(",")
+    if not any(str(user.id) == writer.strip() for writer in writers):
+        raise HTTPException(status_code=403, detail="Sua conta pode consultar o histórico. A permissão de registro ainda precisa ser liberada.")
+    note = payload.note.strip()
+    if not note:
+        raise HTTPException(status_code=422, detail="Escreva uma nota de atendimento")
+    if db.scalar(select(Tenant.id).where(Tenant.id == store_id)) is None:
+        raise HTTPException(status_code=404, detail="Loja não encontrada")
+
+    record = PlatformSupportNote(tenant_id=store_id, operator_id=user.id, operator_name=user.name, note=note)
+    db.add(record)
+    db.flush()
+    note_id = record.id
+    db.commit()
+    return {"id": note_id}

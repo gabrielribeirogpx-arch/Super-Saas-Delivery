@@ -187,6 +187,7 @@ app.add_middleware(
         "X-Billing-Action",
         "X-Email-Action",
         "X-Billing-Review",
+        "X-Platform-Support",
         "X-Requested-With",
         "X-Tenant-ID",
         "Idempotency-Key",
