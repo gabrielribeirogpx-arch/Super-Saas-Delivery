@@ -131,6 +131,7 @@ def _delivery_orders_to_dict(db: Session, orders: List[Order], tenant_id: int) -
             "assigned_delivery_user_id": order.assigned_delivery_user_id,
             "assigned_delivery_user_name": driver_names.get(order.assigned_delivery_user_id),
             "ifood_on_demand": bool(getattr(order, "ifood_on_demand", None)),
+            "entrega99_delivery": (getattr(order, "entrega99_delivery", None) or {}).get("status"),
         }
         for order in orders
     ]
@@ -386,6 +387,8 @@ def update_status(
     if not order:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
 
+    if getattr(order, "entrega99_delivery", None) and new_status != order.status:
+        raise HTTPException(409, "A entrega deste pedido é atualizada pela 99Entrega.")
     if getattr(order, "ifood_on_demand", None) and new_status != order.status:
         raise HTTPException(409, "Acompanhe a entrega deste pedido pelo iFood.")
 
@@ -500,6 +503,9 @@ def start_delivery_order(
     if not order:
         raise HTTPException(404, "Pedido não encontrado")
 
+    if getattr(order, "entrega99_delivery", None):
+        raise HTTPException(409, "A entrega deste pedido foi encaminhada à 99Entrega.")
+
     if getattr(order, "ifood_on_demand", None):
         raise HTTPException(409, "A entrega deste pedido foi encaminhada ao iFood.")
 
@@ -532,6 +538,9 @@ def complete_delivery_order(
 ):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
     order = _get_order_for_tenant(db=db, order_id=order_id, tenant_id=tenant_id)
+
+    if getattr(order, "entrega99_delivery", None):
+        raise HTTPException(409, "A entrega deste pedido é atualizada pela 99Entrega.")
 
     current_status = (order.status or "").upper()
     if current_status in DELIVERED_STATUSES:

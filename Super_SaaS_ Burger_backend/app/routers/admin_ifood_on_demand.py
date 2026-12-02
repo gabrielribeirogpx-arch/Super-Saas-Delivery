@@ -62,7 +62,7 @@ def _access(db: Session, user: AdminUser):
 def _eligibility(order: Order):
     if (
         order.order_type != "delivery" or order.status.upper() not in {"READY", "PRONTO", "READY_FOR_DELIVERY"}
-        or order.assigned_delivery_user_id or order.start_delivery_at or order.ifood_on_demand
+        or order.assigned_delivery_user_id or order.start_delivery_at or order.ifood_on_demand or order.entrega99_delivery
     ):
         raise HTTPException(409, "A contratação exige um pedido de entrega pronto e sem entregador atribuído.")
 
