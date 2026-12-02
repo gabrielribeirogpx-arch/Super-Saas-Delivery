@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 from datetime import datetime, timezone
@@ -19,7 +20,7 @@ from starlette.requests import ClientDisconnect
 
 from app.core.database import get_db
 from app.models.food99_callback import Food99Callback
-
+from app.models.food99_callback_failure import Food99CallbackFailure
 from app.models.food99_test_order import Food99TestOrder
 from app.models.tenant import Tenant
 from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, fetch_order, kitchen_card, platform_delivery_status
@@ -27,6 +28,8 @@ from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, fetch_orde
 router = APIRouter()
 MAX_BODY_BYTES = 1024 * 1024
 MAX_INT64 = MAX_ID
+ORDER_EVENTS = {"orderNew", "orderCancel", "orderFinish", "deliveryStatus"}
+logger = logging.getLogger(__name__)
 
 
 def _error(status_code: int, message: str) -> JSONResponse:
@@ -63,7 +66,7 @@ def _process(db, receipt, data, secret):
     shop = os.getenv("FOOD99_TEST_APP_SHOP_ID")
     shop_id = os.getenv("FOOD99_TEST_SHOP_ID")
     tenant_slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
-    if shop and receipt.app_shop_id == shop and receipt.event_type in {"orderNew", "orderCancel", "orderFinish", "deliveryStatus"}:
+    if shop and receipt.app_shop_id == shop and receipt.event_type in ORDER_EVENTS:
         if not shop_id or not tenant_slug:
             raise Food99Error("Test store mapping is incomplete")
         tenant_id = db.scalar(select(Tenant.id).where(Tenant.slug == tenant_slug))
@@ -112,6 +115,53 @@ def _process(db, receipt, data, secret):
             db.execute(statement)
 
     _record(db, receipt)
+
+
+def _process_with_diagnostics(db, receipt, data, secret):
+    try:
+        _process(db, receipt, data, secret)
+    except Exception as exc:
+        db.rollback()
+        try:
+            _record_failure(db, receipt, data, exc)
+        except Exception:
+            db.rollback()
+            logger.warning("Could not record 99Food callback failure")
+        raise
+
+
+def _record_failure(db, receipt, data, error):
+    slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
+    if (
+        not slug
+        or receipt.app_shop_id != os.getenv("FOOD99_TEST_APP_SHOP_ID")
+        or receipt.event_type not in ORDER_EVENTS
+    ):
+        return
+    tenant_id = db.scalar(select(Tenant.id).where(Tenant.slug == slug))
+    if tenant_id is None:
+        return
+
+    reason = "processing_failed"
+    if isinstance(error, Food99Error):
+        reason = {
+            "Test store mapping is incomplete": "configuration_incomplete",
+            "Missing or invalid order_id": "invalid_order_id",
+        }.get(str(error), "order_lookup_failed")
+
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+    statement = insert(Food99CallbackFailure).values(
+        body_digest=receipt.body_digest, tenant_id=tenant_id, app_id=receipt.app_id,
+        app_shop_id=receipt.app_shop_id, event_type=receipt.event_type,
+        event_timestamp=receipt.event_timestamp, order_id=_order_id(data),
+        reason=reason, failed_at=datetime.now(timezone.utc),
+    )
+    db.execute(statement.on_conflict_do_update(
+        index_elements=[Food99CallbackFailure.body_digest],
+        set_={"reason": statement.excluded.reason, "failed_at": statement.excluded.failed_at},
+        where=Food99CallbackFailure.tenant_id == tenant_id,
+    ))
+    db.commit()
 
 
 @router.post("/api/webhooks/99food/test")
@@ -165,7 +215,7 @@ async def receive_food99_test_callback(request: Request, db: Session = Depends(g
         event_timestamp=timestamp,
     )
     try:
-        await run_in_threadpool(_process, db, receipt, event["data"], secret)
+        await run_in_threadpool(_process_with_diagnostics, db, receipt, event["data"], secret)
     except Food99Error as exc:
         return _error(503, str(exc))
     return {"errno": 0, "errmsg": "ok"}
