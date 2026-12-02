@@ -22,7 +22,7 @@ import { sidebarItems } from "@/components/sidebar";
 import { useSession } from "@/hooks/use-session";
 import { usePlanAccess } from "@/hooks/use-plan-access";
 import { featureBlocked, routeFeature } from "@/lib/planAccess";
-import { isDeliveryRole } from "@/lib/authorization";
+import { canAccessMerchantSupport, isDeliveryRole } from "@/lib/authorization";
 import { canReviewBilling } from "@/lib/billingReviews";
 import { cn } from "@/lib/utils";
 import logo from "../public/fomizero-logo.svg";
@@ -56,7 +56,8 @@ export function Topbar() {
   const items = sidebarItems.filter(
     (item) =>
       (!deliveryOnly || item.label === "Entregas") &&
-      (item.label !== "Assinaturas" || canReviewBilling(session?.role)),
+      (item.label !== "Assinaturas" || canReviewBilling(session?.role)) &&
+      (item.label !== "Ajuda" || canAccessMerchantSupport(session?.role)),
   );
   const tabs = deliveryOnly
     ? [
@@ -280,7 +281,7 @@ export function Topbar() {
               { label: "Crescimento", labels: ["WhatsApp", "IA", "Marketing"] },
               {
                 label: "Minha loja",
-                labels: ["Minha Loja", "Usuários", "Auditoria", "Assinaturas"],
+                labels: ["Minha Loja", "Usuários", "Ajuda", "Auditoria", "Assinaturas"],
               },
             ].map((group) => {
               const entries = items.filter((item) =>

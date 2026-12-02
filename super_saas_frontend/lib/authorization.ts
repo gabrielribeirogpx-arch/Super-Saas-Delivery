@@ -23,3 +23,7 @@ export function permittedLandingPath(user: Pick<AdminUser, "role" | "tenant_id">
     ? `/admin/${user.tenant_id}/delivery`
     : "/dashboard";
 }
+
+export function canAccessMerchantSupport(role: AdminRole | null | undefined) {
+  return ["admin", "owner"].includes(normalizeRole(role));
+}

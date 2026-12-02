@@ -5521,6 +5521,21 @@
         "title": "PrintSettingsIn",
         "type": "object"
       },
+      "PublicCaseReply": {
+        "properties": {
+          "note": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "PublicCaseReply",
+        "type": "object"
+      },
       "PublicMenuCategory": {
         "properties": {
           "id": {

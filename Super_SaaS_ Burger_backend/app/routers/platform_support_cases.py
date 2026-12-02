@@ -71,7 +71,7 @@ def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Sessio
     case = db.get(Case, case_id)
     if case is None:
         raise HTTPException(404, "Chamado não encontrado")
-    query = select(Event.id, Event.note, Event.status, Event.created_at, Event.operator_name,
+    query = select(Event.id, Event.note, Event.status, Event.created_at, Event.operator_name, Event.visibility,
                    Event.assignee_id, AdminUser.name.label("assignee_name")).outerjoin(
                        AdminUser, AdminUser.id == Event.assignee_id,
                    ).where(Event.case_id == case_id)
@@ -80,7 +80,7 @@ def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Sessio
     rows = db.execute(query.order_by(Event.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
     return {
         "id": case.id, "subject": case.subject, "order_reference": case.order_reference, "status": case.status, "version": case.version,
-        "assignee_id": case.assignee_id, "events": rows[:PAGE_SIZE],
+        "assignee_id": case.assignee_id, "merchant_visible": case.merchant_visible, "events": rows[:PAGE_SIZE],
         "food99": linked_food99_status(db, case) if case.food99_failure_digest else None,
         "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None,
     }
@@ -134,10 +134,10 @@ def support_assignees(db: Session = Depends(get_db)):
     ).order_by(AdminUser.name, AdminUser.id)).mappings().all()
 
 
-def record_case_event(db, case, operator, note):
+def record_case_event(db, case, operator, note, *, visibility="internal"):
     db.add(Event(
         case_id=case.id, operator_id=operator.id, operator_name=operator.name,
-        note=note, status=case.status, assignee_id=case.assignee_id,
+        note=note, status=case.status, assignee_id=case.assignee_id, visibility=visibility,
     ))
 
 
@@ -225,4 +225,17 @@ def escalate_food99_failure(store_id: int, digest: str, operator=Depends(case_wr
         case_id = db.scalar(linked_case)
         if case_id is None:
             raise
+    return {"id": case_id}
+
+class PublicCaseReply(BaseModel):
+    note: Note
+
+
+@router.post("/support-cases/{case_id}/public-replies", status_code=201)
+def reply_to_merchant(case_id: int, payload: PublicCaseReply, operator=Depends(case_writer), db: Session = Depends(get_db)):
+    case = db.scalar(select(Case).where(Case.id == case_id, Case.merchant_visible.is_(True)).with_for_update())
+    if case is None:
+        raise HTTPException(404, "Chamado do restaurante não encontrado")
+    record_case_event(db, case, operator, payload.note, visibility="support")
+    db.commit()
     return {"id": case_id}

@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String, Text, func
+from sqlalchemy import Boolean, Column, false, DateTime, ForeignKey, Index, Integer, String, Text, func
 
 from app.core.database import Base
 
@@ -16,6 +16,7 @@ class PlatformSupportCase(Base):
     subject = Column(String(160), nullable=False)
     order_reference = Column(String(64))
     food99_failure_digest = Column(String(64))
+    merchant_visible = Column(Boolean, nullable=False, server_default=false())
     status = Column(String(32), nullable=False)
     assignee_id = Column(Integer)
     version = Column(Integer, nullable=False, default=1)
@@ -32,6 +33,7 @@ class PlatformSupportCaseEvent(Base):
     operator_id = Column(Integer, nullable=False)
     operator_name = Column(String, nullable=False)
     note = Column(Text, nullable=False)
+    visibility = Column(String(16), nullable=False, server_default="internal")
     status = Column(String(32), nullable=False)
     assignee_id = Column(Integer)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
