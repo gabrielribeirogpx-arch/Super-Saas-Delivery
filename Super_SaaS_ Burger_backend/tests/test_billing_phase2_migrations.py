@@ -75,7 +75,7 @@ def test_phase2_migrations_roundtrip_preserves_phase1_data_and_matches_models(ph
     engine, cfg = phase1_db
     tenant_columns = sa.inspect(engine).get_columns("tenants")
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["20261202_01_food99_driver"]
+    assert script.get_heads() == ["20261202_02_food99_driver_pool"]
     command.upgrade(cfg, HEAD)
     inspector = sa.inspect(engine)
     assert PHASE2_TABLES <= set(inspector.get_table_names())

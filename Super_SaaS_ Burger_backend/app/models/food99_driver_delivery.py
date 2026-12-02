@@ -14,6 +14,6 @@ class Food99DriverDelivery(Base):
     id = sa.Column(sa.Integer, primary_key=True)
     tenant_id = sa.Column(sa.Integer, nullable=False)
     order_id = sa.Column(sa.String(19), nullable=False)
-    driver_id = sa.Column(sa.Integer, sa.ForeignKey("admin_users.id"), nullable=False)
+    driver_id = sa.Column(sa.Integer, sa.ForeignKey("admin_users.id"), nullable=True)
     last_location = sa.Column(sa.JSON, nullable=True)
     completed_at = sa.Column(sa.DateTime(timezone=True), nullable=True)

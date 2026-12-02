@@ -15,7 +15,7 @@ _WORKFLOW = {"ready": "DRIVER_ASSIGNED", "out_for_delivery": "OUT_FOR_DELIVERY",
 
 
 def _serialize(job, card):
-    workflow = _WORKFLOW[card["status"]]
+    workflow = "READY_FOR_DELIVERY" if job.driver_id is None else _WORKFLOW[card["status"]]
     return {
         "id": -(DRIVER_ID_OFFSET + job.id),
         "source": "99food",
@@ -37,14 +37,16 @@ def _serialize(job, card):
 def driver_food99_state(db, driver):
     slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
     if not slug or db.scalar(select(Tenant.slug).where(Tenant.id == driver.tenant_id)) != slug:
-        return [], 0
+        return [], [], 0
     jobs = db.execute(select(Food99DriverDelivery, Food99TestOrder.card).join(
         Food99TestOrder,
         (Food99TestOrder.tenant_id == Food99DriverDelivery.tenant_id)
         & (Food99TestOrder.order_id == Food99DriverDelivery.order_id),
     ).where(
         Food99DriverDelivery.tenant_id == driver.tenant_id,
-        Food99DriverDelivery.driver_id == driver.id,
+        ((Food99DriverDelivery.driver_id == driver.id) | (
+            Food99DriverDelivery.driver_id.is_(None) & (Food99TestOrder.card["status"].as_string() == "ready")
+        )),
         Food99TestOrder.card["delivery_type"].as_integer() == 2,
         Food99TestOrder.card["status"].as_string().in_(["ready", "out_for_delivery"]),
     ).order_by(Food99DriverDelivery.id)).all()
@@ -54,14 +56,16 @@ def driver_food99_state(db, driver):
         Food99DriverDelivery.driver_id == driver.id,
         Food99DriverDelivery.completed_at >= today,
     ))
-    return [_serialize(job, card) for job, card in jobs], int(completed or 0)
+    available, assigned = [], []
+    for job, card in jobs:
+        (available if job.driver_id is None else assigned).append(_serialize(job, card))
+    return available, assigned, int(completed or 0)
 
 
-def _load(db, driver, delivery_id, *, lock=False):
+def _load(db, driver, delivery_id, *, lock=False, allow_available=False):
     job = db.scalar(select(Food99DriverDelivery).where(
         Food99DriverDelivery.id == -delivery_id - DRIVER_ID_OFFSET,
         Food99DriverDelivery.tenant_id == driver.tenant_id,
-        Food99DriverDelivery.driver_id == driver.id,
     ))
     if job is None:
         raise HTTPException(404, "Entrega não encontrada")
@@ -69,14 +73,27 @@ def _load(db, driver, delivery_id, *, lock=False):
     if lock:
         db.refresh(job)
     card = order.card if order else None
-    if job.driver_id != driver.id or not card or card.get("delivery_type") != 2 or card.get("status") not in _WORKFLOW:
+    if not card or card.get("delivery_type") != 2 or card.get("status") not in _WORKFLOW:
+        raise HTTPException(404, "Entrega não encontrada")
+    available = allow_available and job.driver_id is None and card["status"] == "ready"
+    if job.driver_id != driver.id and not available:
         raise HTTPException(404, "Entrega não encontrada")
     return job, card
 
 
 def get_driver_food99_delivery(db, driver, delivery_id):
-    job, card = _load(db, driver, delivery_id)
+    job, card = _load(db, driver, delivery_id, allow_available=True)
     return _serialize(job, card)
+
+
+def accept_food99_delivery(db, driver, delivery_id):
+    job, card = _load(db, driver, delivery_id, lock=True, allow_available=True)
+    if card["status"] != "ready":
+        raise HTTPException(409, "A entrega já avançou")
+    if job.driver_id is None:
+        job.driver_id = driver.id
+        db.commit()
+    return {"ok": True, "order_id": delivery_id, "status": "DRIVER_ASSIGNED"}
 
 
 def act_on_food99_delivery(db, driver, delivery_id, target, *, transition):
