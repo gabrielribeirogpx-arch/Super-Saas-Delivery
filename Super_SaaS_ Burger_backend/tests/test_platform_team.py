@@ -40,7 +40,7 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_IDS", "22")
     monkeypatch.setenv("FOMIZERO_PLATFORM_WEB_ORIGIN", "https://central.example.com")
     messages = []
-    monkeypatch.setattr(team.mail, "send_email", lambda address, message: messages.append((address, message.text)) or "accepted")
+    monkeypatch.setattr(team.mail, "send_email", lambda address, message: messages.append((address, message)) or "accepted")
     head = {"X-Platform-Support": "1"}
     payload = {"name": "Atendente", "email": "atendente@example.com", "role": "support", "stores": [21]}
     root = "/api/platform/team"
@@ -54,7 +54,11 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     assert invite.status_code == 201, invite.text
     member = invite.json()
     assert member["stores"] == []
-    token = re.search(r"/operacoes/acesso#([\w-]+)", messages[0][1])[1]
+    token = re.search(r"/operacoes/acesso#([\w-]+)", messages[0][1].text)[1]
+    invitation = messages[0][1]
+    assert "Aceitar convite" in invitation.html and "Atendimento" in invitation.text
+    assert "3 dias" in invitation.html and "SUA LOJA" not in invitation.html
+    assert f'https://central.example.com/operacoes/acesso#{token}' in invitation.html
     assert token not in invite.text
     with Session(engine) as db:
         assert db.get(team.Member, member["id"]).token_digest == team.digest(token)
@@ -69,8 +73,9 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     with Session(engine) as db, db.begin():
         db.get(team.Member, member["id"]).sent_at = team.current_time() - team.timedelta(minutes=3)
     assert operator.post(root + "/session/link", headers=head, json={"email": payload["email"]}).status_code == 204
-    next_token = re.search(r"/operacoes/acesso#([\w-]+)", messages[-1][1])[1]
+    next_token = re.search(r"/operacoes/acesso#([\w-]+)", messages[-1][1].text)[1]
     assert next_token != token
+    assert "Entrar na Central" in messages[-1][1].html and "15 minutos" in messages[-1][1].text
     assert operator.post(root + "/session/exchange", headers=head, json={"token": next_token}).status_code == 200
     assert operator.get(root + "/session").json()["has_stores"] is False
     assert operator.get(root + "/support-cases").json()["cases"] == []
