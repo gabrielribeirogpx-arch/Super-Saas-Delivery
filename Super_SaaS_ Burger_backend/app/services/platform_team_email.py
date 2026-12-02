@@ -12,13 +12,13 @@ def platform_team_message(*, name: str, role: str, url: str, invite: bool) -> Em
     role_label, role_description = ROLES[role]
     first_name = name.strip().split(maxsplit=1)[0] if name.strip() else ""
     greeting = f"Olá, {first_name}!" if first_name else "Olá!"
-    subject = "Seu convite para a Central de Operações | Fomizero" if invite else "Seu link de acesso à Central de Operações | Fomizero"
-    title = "Você foi convidado para a Central de Operações" if invite else "Entre na Central de Operações"
+    subject = "Seu convite para a Central de Operações | Fomizero" if invite else "Redefina sua senha da Central de Operações | Fomizero"
+    title = "Você foi convidado para a Central de Operações" if invite else "Defina sua senha da Central de Operações"
     intro = (
-        "A equipe do Fomizero convidou você para usar a Central de Operações. Aceite o convite para ativar sua conta."
-        if invite else "Use o botão abaixo para abrir sua sessão de operador."
+        "A equipe do Fomizero convidou você para usar a Central de Operações. Aceite o convite e crie sua senha para ativar a conta."
+        if invite else "Use o botão abaixo para definir uma senha para sua conta de operador."
     )
-    action = "Aceitar convite" if invite else "Entrar na Central"
+    action = "Aceitar convite" if invite else "Definir senha"
     validity = "3 dias" if invite else "15 minutos"
     notice = f"Este link é de uso único e expira em {validity}. Se você não esperava esta mensagem, pode ignorá-la."
     address = escape(url, quote=True)

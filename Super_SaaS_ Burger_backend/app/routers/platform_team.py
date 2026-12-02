@@ -1,12 +1,13 @@
 import hashlib
 import os
 import secrets
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Query, Request, Response
-from pydantic import BaseModel, EmailStr, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, SecretStr, StringConstraints
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -18,6 +19,7 @@ from app.models.tenant import Tenant
 from app.routers import platform_support_cases as cases
 from app.routers.platform_operations import require_platform_operator
 from app.services import transactional_emails as mail
+from app.services.passwords import hash_password, verify_password
 from app.services.platform_team_email import platform_team_message
 
 router = APIRouter(prefix="/api/platform/team", tags=["platform-team"])
@@ -92,8 +94,23 @@ class Login(BaseModel):
     email: EmailStr
 
 
+class PlatformPasswordLogin(Login):
+    password: SecretStr
+
+
 class Exchange(BaseModel):
     token: Token
+    password: SecretStr
+
+
+@lru_cache(maxsize=1)
+def dummy_password_hash():
+    return hash_password(secrets.token_urlsafe(32))
+
+
+def limit_attempt(endpoint):
+    if not _login_limit.check(tenant_id="platform-team", endpoint=endpoint).allowed:
+        raise HTTPException(429, "Muitas tentativas. Aguarde um minuto e tente novamente.")
 
 
 def validated_stores(db, store_ids):
@@ -167,6 +184,7 @@ def invite_member(payload: Invite, action: Action, operator=Depends(owner), db: 
     member.role = payload.role
     member.stores = stores
     member.state = "invited"
+    member.password_hash = None
     token = issue_link(member, invite=True)
     try:
         db.flush()
@@ -235,22 +253,59 @@ def login_link(payload: Login, action: Action, background: BackgroundTasks, db: 
         background.add_task(send_login_link, db.get_bind(), str(payload.email).lower())
 
 
-@router.post("/session/exchange")
-def exchange(payload: Exchange, action: Action, response: Response, db: Session = Depends(get_db)):
-    now = current_time()
-    session = secrets.token_urlsafe(32)
-    member_id = db.scalar(update(Member).where(
-        Member.token_digest == digest(payload.token), Member.token_expires_at > now,
-        Member.state.in_(("invited", "active")),
-    ).values(token_digest=None, token_expires_at=None, state="active",
-             session_digest=digest(session), session_expires_at=now + timedelta(hours=8)).returning(Member.id))
-    if member_id is None:
-        raise HTTPException(401, "Link inválido ou expirado.")
+def session_values(token, now):
+    return {"session_digest": digest(token), "session_expires_at": now + timedelta(hours=8)}
+
+
+def signed_in(db, response, member_id, token):
     audit(db, db.get(Member, member_id), -member_id, "signed_in")
     db.commit()
-    response.set_cookie(COOKIE, session, max_age=8 * 3600, secure=True, httponly=True, samesite="strict", path="/api/platform/team")
+    response.set_cookie(COOKIE, token, max_age=8 * 3600, secure=True, httponly=True, samesite="strict", path="/api/platform/team")
     response.headers["Cache-Control"] = "private, no-store"
     return {"authenticated": True}
+
+
+@router.post("/session/login")
+def login(payload: PlatformPasswordLogin, action: Action, response: Response, db: Session = Depends(get_db)):
+    limit_attempt("password-login")
+    password = payload.password.get_secret_value()
+    if len(password) < 8 or len(password.encode("utf-8")) > 72:
+        raise HTTPException(401, "E-mail ou senha inválidos.")
+    member = db.scalar(select(Member).where(Member.email == str(payload.email).lower(), Member.state == "active"))
+    saved_hash = member.password_hash if member else None
+    valid = verify_password(password, saved_hash or dummy_password_hash())
+    if not valid or not saved_hash:
+        raise HTTPException(401, "E-mail ou senha inválidos.")
+    token = secrets.token_urlsafe(32)
+    member_id = db.scalar(update(Member).where(
+        Member.id == member.id, Member.state == "active", Member.password_hash == saved_hash,
+    ).values(**session_values(token, current_time())).returning(Member.id))
+    if member_id is None:
+        raise HTTPException(401, "E-mail ou senha inválidos.")
+    return signed_in(db, response, member_id, token)
+
+
+@router.post("/session/exchange")
+def exchange(payload: Exchange, action: Action, response: Response, db: Session = Depends(get_db)):
+    limit_attempt("password-setup")
+    password = payload.password.get_secret_value()
+    if len(password) < 8 or len(password.encode("utf-8")) > 72:
+        raise HTTPException(422, "Use pelo menos 8 caracteres e até 72 bytes na senha.")
+    now = current_time()
+    criteria = (
+        Member.token_digest == digest(payload.token), Member.token_expires_at > now,
+        Member.state.in_(("invited", "active")),
+    )
+    if db.scalar(select(Member.id).where(*criteria)) is None:
+        raise HTTPException(401, "Link inválido ou expirado.")
+    session = secrets.token_urlsafe(32)
+    member_id = db.scalar(update(Member).where(*criteria).values(
+        token_digest=None, token_expires_at=None, state="active", password_hash=hash_password(password),
+        **session_values(session, now),
+    ).returning(Member.id))
+    if member_id is None:
+        raise HTTPException(401, "Link inválido ou expirado.")
+    return signed_in(db, response, member_id, session)
 
 
 @router.get("/session")

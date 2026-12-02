@@ -63,11 +63,22 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     with Session(engine) as db:
         assert db.get(team.Member, member["id"]).token_digest == team.digest(token)
 
-    exchange = operator.post(root + "/session/exchange", headers=head, json={"token": token})
+    password = "senha-inicial-2026"
+    assert operator.post(root + "/session/exchange", headers=head, json={"token": token, "password": "curta"}).status_code == 422
+    exchange = operator.post(root + "/session/exchange", headers=head, json={"token": token, "password": password})
     assert exchange.status_code == 200, exchange.text
     assert "HttpOnly" in exchange.headers["set-cookie"]
     assert "Secure" in exchange.headers["set-cookie"]
-    assert operator.post(root + "/session/exchange", headers=head, json={"token": token}).status_code == 401
+    assert operator.post(root + "/session/exchange", headers=head, json={"token": token, "password": password}).status_code == 401
+    with Session(engine) as db:
+        stored = db.get(team.Member, member["id"]).password_hash
+        assert stored != password and team.verify_password(password, stored)
+    assert operator.post(root + "/session/logout", headers=head).status_code == 204
+    credentials = {"email": payload["email"], "password": password}
+    assert operator.post(root + "/session/login", headers=head, json={**credentials, "password": "senha-incorreta"}).status_code == 401
+    assert operator.post(root + "/session/login", headers=head, json=credentials).status_code == 200
+    assert len(messages) == 1
+    previous_session = TestClient(app, base_url="https://central.example.com", cookies=operator.cookies)
     assert operator.post(root + "/session/link", headers=head, json={"email": payload["email"]}).status_code == 204
     assert len(messages) == 1
     with Session(engine) as db, db.begin():
@@ -75,8 +86,12 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     assert operator.post(root + "/session/link", headers=head, json={"email": payload["email"]}).status_code == 204
     next_token = re.search(r"/operacoes/acesso#([\w-]+)", messages[-1][1].text)[1]
     assert next_token != token
-    assert "Entrar na Central" in messages[-1][1].html and "15 minutos" in messages[-1][1].text
-    assert operator.post(root + "/session/exchange", headers=head, json={"token": next_token}).status_code == 200
+    assert "Definir senha" in messages[-1][1].html and "15 minutos" in messages[-1][1].text
+    assert operator.post(root + "/session/exchange", headers=head, json={"token": next_token, "password": "nova-senha-2026"}).status_code == 200
+    assert previous_session.get(root + "/session").status_code == 401
+    assert operator.post(root + "/session/login", headers=head, json=credentials).status_code == 401
+    assert operator.post(root + "/session/login", headers=head, json={**credentials, "password": "nova-senha-2026"}).status_code == 200
+    assert len(messages) == 2
     assert operator.get(root + "/session").json()["has_stores"] is False
     assert operator.get(root + "/support-cases").json()["cases"] == []
     assert operator.get(root + "/support-cases?store_id=21").json()["cases"] == []
