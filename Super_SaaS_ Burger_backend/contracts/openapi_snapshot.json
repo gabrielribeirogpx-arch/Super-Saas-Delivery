@@ -114,6 +114,34 @@
         "title": "AIConfigUpdate",
         "type": "object"
       },
+      "Access": {
+        "properties": {
+          "role": {
+            "enum": [
+              "support",
+              "viewer"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "stores": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role",
+          "stores"
+        ],
+        "title": "Access",
+        "type": "object"
+      },
       "AdminAuditRead": {
         "properties": {
           "action": {
@@ -1431,7 +1459,6 @@
           "assignee_id": {
             "anyOf": [
               {
-                "minimum": 1.0,
                 "type": "integer"
               },
               {
@@ -2337,6 +2364,20 @@
           "password"
         ],
         "title": "EmailCorrectionRequest",
+        "type": "object"
+      },
+      "Exchange": {
+        "properties": {
+          "token": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Token",
+            "type": "string"
+          }
+        },
+        "required": [
+          "token"
+        ],
+        "title": "Exchange",
         "type": "object"
       },
       "FiscalProduct": {
@@ -3799,6 +3840,61 @@
           "created_at"
         ],
         "title": "InventoryMovementRead",
+        "type": "object"
+      },
+      "Invite": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "support",
+              "viewer"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "stores": {
+            "items": {
+              "exclusiveMinimum": 0.0,
+              "type": "integer"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "role",
+          "stores",
+          "name",
+          "email"
+        ],
+        "title": "Invite",
+        "type": "object"
+      },
+      "Login": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "title": "Login",
         "type": "object"
       },
       "LoginPayload": {
