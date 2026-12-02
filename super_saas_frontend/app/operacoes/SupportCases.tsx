@@ -1,11 +1,11 @@
 "use client";
 
-import { Headset, RefreshCw } from "lucide-react";
+import { ArrowRight, CheckCircle2, ClipboardList, Headset, LockKeyhole, MessageSquare, Plus, Receipt, RefreshCw, Send, SlidersHorizontal, Store, UserRound, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 
@@ -57,8 +57,34 @@ type CaseDetail = {
   }[];
 };
 
-const selectStyle = "h-10 rounded-md border border-slate-200 bg-white px-3 text-sm";
-const textAreaStyle = "min-h-24 w-full rounded-md border border-slate-200 px-3 py-2 text-sm";
+const selectStyle = "h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600";
+const fieldStyle = "grid min-w-0 gap-1.5 text-sm font-medium text-slate-800";
+const editorStyle = "space-y-4 rounded-xl border border-slate-200 bg-white p-3 sm:p-4";
+const textAreaStyle = "min-h-24 w-full resize-y rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-normal focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600";
+
+const statusColors: Record<Status, string> = {
+  open: "bg-sky-50 text-sky-800 ring-sky-100",
+  in_progress: "bg-indigo-50 text-indigo-800 ring-indigo-100",
+  waiting_customer: "bg-amber-50 text-amber-900 ring-amber-100",
+  waiting_partner: "bg-orange-50 text-orange-900 ring-orange-100",
+  resolved: "bg-emerald-50 text-emerald-800 ring-emerald-100",
+};
+
+function StatusBadge({ status }: { status: Status }) {
+  return <span className={`inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${statusColors[status]}`}>
+    <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />{statuses[status]}
+  </span>;
+}
+
+function NoteField({ label, note, onChange, placeholder, autoFocus }: {
+  label: string; note: string; onChange: (value: string) => void; placeholder: string; autoFocus?: boolean;
+}) {
+  return <label className={fieldStyle}>
+    {label}
+    <textarea className={textAreaStyle} value={note} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} required maxLength={2000} autoFocus={autoFocus} />
+    <span className="justify-self-end text-xs font-normal tabular-nums text-slate-600" aria-hidden="true">{note.length}/2000</span>
+  </label>;
+}
 
 function ErrorText({ error }: { error: unknown }) {
   return error ? <p role="alert" className="text-sm text-red-700">
@@ -88,30 +114,30 @@ export function NewSupportCase({ storeId }: { storeId: number }) {
   });
   return (
     <Card>
-      <CardHeader><CardTitle>Chamados da loja</CardTitle></CardHeader>
+      <CardHeader><OperationsHeading icon={Headset} title="Chamados da loja" /></CardHeader>
       <CardContent className="space-y-3">
-        {create.data && <p role="status">Chamado #{create.data.id} aberto. Acompanhe em Fila de chamados.</p>}
+        {create.data && <p role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />Chamado #{create.data.id} aberto. Acompanhe em Fila de chamados.</p>}
         {open ? (
-          <form className="space-y-3" onSubmit={(event) => {
+          <form className={editorStyle} onSubmit={(event) => {
             event.preventDefault();
             if (subject.trim() && note.trim() && !create.isPending) create.mutate();
           }}>
-            <label className="block text-sm">Assunto
-              <Input value={subject} onChange={(event) => setSubject(event.target.value)} required maxLength={160} />
-            </label>
-            <label className="block text-sm">ID do pedido (opcional)
-              <Input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={64} />
-            </label>
-            <label className="block text-sm">Descrição do atendimento
-              <textarea className={textAreaStyle} value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} />
-            </label>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <label className={fieldStyle}>Assunto
+                <Input value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Resuma o problema" autoFocus required maxLength={160} />
+              </label>
+              <label className={fieldStyle}>ID do pedido (opcional)
+                <Input value={reference} onChange={(event) => setReference(event.target.value)} maxLength={64} />
+              </label>
+            </div>
+            <NoteField label="Descrição do atendimento" note={note} onChange={setNote} placeholder="Descreva o que aconteceu e o que já foi verificado." />
             <div className="flex flex-wrap gap-2">
-              <Button type="submit" disabled={create.isPending || !subject.trim() || !note.trim()}>Criar chamado</Button>
+              <Button type="submit" disabled={create.isPending || !subject.trim() || !note.trim()}>{create.isPending ? "Criando…" : "Criar chamado"}</Button>
               <Button type="button" variant="outline" disabled={create.isPending} onClick={() => setOpen(false)}>Cancelar</Button>
             </div>
             <ErrorText error={create.error} />
           </form>
-        ) : <Button variant="outline" onClick={() => { create.reset(); setOpen(true); }}>Abrir chamado</Button>}
+        ) : <Button variant="outline" onClick={() => { create.reset(); setOpen(true); }}><Plus className="mr-2 size-4" aria-hidden="true" />Abrir chamado</Button>}
       </CardContent>
     </Card>
   );
@@ -140,19 +166,19 @@ export function SupportQueue({ active }: { active: boolean }) {
   const next = list.data?.next_before;
   return (
     <Card className="rounded-2xl shadow-sm">
-      <CardHeader><OperationsHeading icon={Headset} title="Fila de chamados" /></CardHeader>
-      <CardContent className="space-y-4">
-        <form className="flex flex-wrap items-end gap-3 rounded-xl bg-slate-50 p-3" onSubmit={(event) => {
+      <CardHeader className="p-4 pb-0 sm:p-5 sm:pb-0"><OperationsHeading icon={Headset} title="Fila de chamados" /></CardHeader>
+      <CardContent className="space-y-4 p-4 sm:p-5">
+        <form className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3" onSubmit={(event) => {
           event.preventDefault();
           setStore(storeInput.trim());
           setPages([]);
           setSelected(null);
         }}>
-          <label className="block text-sm">ID da loja
+          <label className={`${fieldStyle} grow basis-36 sm:max-w-48`}>ID da loja
             <Input placeholder="Todas as lojas" value={storeInput} inputMode="numeric" pattern="[1-9][0-9]*" maxLength={10}
               onChange={(event) => setStoreInput(event.target.value)} />
           </label>
-          <label className="block text-sm">Situação
+          <label className={`${fieldStyle} grow basis-40 sm:max-w-52`}>Situação
             <select className={`block ${selectStyle}`} value={status} onChange={(event) => {
               setStatus(event.target.value as Status | "");
               setPages([]);
@@ -162,7 +188,7 @@ export function SupportQueue({ active }: { active: boolean }) {
               {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
-          <Button type="submit">Filtrar</Button>
+          <Button type="submit"><SlidersHorizontal className="mr-2 size-4" aria-hidden="true" />Filtrar</Button>
           <Button type="button" variant="outline" disabled={list.isFetching} onClick={() => void list.refetch()}>
             <RefreshCw className="mr-2 size-4" aria-hidden="true" /> Atualizar
           </Button>
@@ -170,21 +196,29 @@ export function SupportQueue({ active }: { active: boolean }) {
         {list.isLoading && <OperationsSkeleton label="Carregando chamados" />}
         <ErrorText error={list.error} />
         {list.data?.cases.length === 0 && <OperationsEmpty>Nenhum chamado encontrado.</OperationsEmpty>}
-        {selected && <SupportCase key={selected.id} caseId={selected.id} onClose={() => setSelected(null)} />}
-        <ul className="divide-y">
-          {list.data?.cases.map((item) => (
-            <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
-              <div className="min-w-0 break-words">
-                <strong>#{item.id} · {item.subject}</strong>
-                <p className="mt-0.5 text-slate-600">{item.store_name} #{item.tenant_id} · {item.assignee_name ?? "Sem responsável"}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${item.status === "resolved" ? "bg-emerald-50 text-emerald-800" : item.status.startsWith("waiting") ? "bg-amber-50 text-amber-900" : "bg-sky-50 text-sky-800"}`}>{statuses[item.status]}</span>
-                <Button size="sm" variant="outline" onClick={() => setSelected(item)}>Ver chamado</Button>
-              </div>
+        {active && selected && <SupportCase key={selected.id} caseId={selected.id} summary={selected} onClose={() => setSelected(null)} />}
+        {!!list.data?.cases.length && <ul className="grid gap-2.5">
+          {list.data.cases.map((item) => (
+            <li key={item.id}>
+              <button type="button" aria-haspopup="dialog" onClick={() => setSelected(item)}
+                className="group flex w-full flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-red-200 hover:bg-rose-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 sm:p-4">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600 group-hover:bg-red-50 group-hover:text-red-700" aria-hidden="true"><MessageSquare className="size-[18px]" /></span>
+                <span className="min-w-0 flex-1 basis-36">
+                  <span className="block break-words text-sm font-semibold leading-snug text-slate-950"><span className="mr-2 text-xs font-medium text-slate-500">#{item.id}</span>{item.subject}</span>
+                  <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+                    <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><Store className="size-3.5 shrink-0" aria-hidden="true" />{item.store_name} #{item.tenant_id}</span>
+                    <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><UserRound className="size-3.5 shrink-0" aria-hidden="true" />{item.assignee_name ?? "Sem responsável"}</span>
+                    {item.order_reference && <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><Receipt className="size-3.5 shrink-0" aria-hidden="true" />Pedido {item.order_reference}</span>}
+                  </span>
+                </span>
+                <span className="ml-auto flex shrink-0 items-center gap-3">
+                  <StatusBadge status={item.status} />
+                  <span className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 group-hover:text-red-700" aria-hidden="true"><ArrowRight className="size-4" /></span>
+                </span>
+              </button>
             </li>
           ))}
-        </ul>
+        </ul>}
         <div className="flex gap-2">
           {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Mais recentes</Button>}
           {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Mais antigos</Button>}
@@ -207,87 +241,121 @@ function supportDate(value: string) {
   return new Date(timestamp).toLocaleString("pt-BR");
 }
 
-export function SupportCase({ caseId, onClose }: { caseId: number; onClose: () => void }) {
+export function SupportCase({ caseId, summary, onClose }: { caseId: number; summary?: CaseSummary; onClose: () => void }) {
   const [pages, setPages] = useState<number[]>([]);
-  const [editing, setEditing] = useState(false);
-  const panel = useRef<HTMLElement>(null);
+  const [editor, setEditor] = useState<"internal" | "public" | null>(null);
+  const [feedback, setFeedback] = useState("");
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
-    panel.current?.focus();
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => { if (dialog?.open) dialog.close(); };
   }, []);
+
   const before = pages.at(-1);
   const detail = useQuery({
     queryKey: [...queueKey, "detail", caseId, before],
     queryFn: () => api.get<CaseDetail>(`${base}/support-cases/${caseId}${before ? `?before=${before}` : ""}`),
     retry: false,
     refetchOnWindowFocus: false,
+    placeholderData: (previous) => previous,
   });
-  const next = detail.data?.next_before;
+  const ticket = detail.data;
+  const next = ticket?.next_before;
+  const status = ticket?.status ?? summary?.status;
+  const reference = ticket?.order_reference ?? summary?.order_reference;
+
+  function close() {
+    dialogRef.current?.close();
+    onClose();
+  }
+
+  function saved(message: string) {
+    setEditor(null);
+    setPages([]);
+    setFeedback(message);
+  }
+
   return (
-    <section ref={panel} tabIndex={-1} className="space-y-4 rounded-xl border p-4" aria-label="Detalhes do chamado">
-      <div className="flex flex-wrap justify-between gap-2">
-        <h3 className="font-semibold break-words">#{caseId} · {detail.data?.subject ?? "Chamado"}</h3>
-        <Button size="sm" variant="outline" onClick={onClose}>Fechar chamado</Button>
-      </div>
-      {detail.data?.order_reference && <p className="break-words text-sm">Pedido {detail.data.order_reference}</p>}
-      {detail.data?.food99 && (
-        <div className="space-y-2 rounded-md bg-slate-50 p-3 text-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h4 className="font-semibold">Integração 99Food em teste</h4>
-            <Button size="sm" variant="outline" disabled={detail.isFetching} onClick={() => void detail.refetch()}>
-              Atualizar situação
-            </Button>
+    <dialog ref={dialogRef} aria-labelledby={titleId}
+      onCancel={(event) => { event.preventDefault(); close(); }}
+      className="fixed inset-0 m-auto w-[calc(100%-1.5rem)] max-w-[58rem] overflow-hidden rounded-2xl border border-slate-200 bg-white p-0 text-slate-950 shadow-2xl backdrop:bg-slate-950/45">
+      <div className="flex max-h-[calc(100dvh-1.5rem)] min-h-0 flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <div className="mb-1.5 flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
+              Chamado #{caseId}{status && <StatusBadge status={status} />}
+            </div>
+            <h2 id={titleId} className="break-words text-lg font-bold leading-tight sm:text-xl">{ticket?.subject ?? summary?.subject ?? "Detalhes do chamado"}</h2>
+            {(summary || reference) && <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
+              {summary && <span className="flex min-w-0 items-center gap-1.5 break-all"><Store className="size-3.5 shrink-0" aria-hidden="true" />{summary.store_name} #{summary.tenant_id}</span>}
+              {reference && <span className="flex min-w-0 items-center gap-1.5 break-all"><Receipt className="size-3.5 shrink-0" aria-hidden="true" />Pedido {reference}</span>}
+            </div>}
           </div>
-          <p>{food99Status[detail.data.food99.state]}</p>
-          {detail.data.food99.failed_at && (
-            <p>{detail.data.food99.event_type} · Falha registrada em {supportDate(detail.data.food99.failed_at)}</p>
+          <Button size="icon" variant="outline" className="size-9 shrink-0" aria-label="Fechar detalhes do chamado" title="Fechar detalhes" onClick={close}>
+            <X className="size-4" aria-hidden="true" />
+          </Button>
+        </header>
+        <div className="min-h-0 space-y-4 overflow-y-auto overscroll-contain p-4 sm:p-5">
+          {detail.isLoading && <OperationsSkeleton label="Carregando chamado" />}
+          <ErrorText error={detail.error} />
+          {ticket?.food99 && (
+            <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-semibold">Integração 99Food em teste</h3>
+                <Button size="sm" variant="outline" disabled={detail.isFetching} onClick={() => void detail.refetch()}>Atualizar situação</Button>
+              </div>
+              <p>{food99Status[ticket.food99.state]}</p>
+              {ticket.food99.failed_at && <p>{ticket.food99.event_type} · Falha registrada em {supportDate(ticket.food99.failed_at)}</p>}
+              {ticket.food99.processed_at && <p>Processado em {supportDate(ticket.food99.processed_at)}</p>}
+            </div>
           )}
-          {detail.data.food99.processed_at && (
-            <p>Processado em {supportDate(detail.data.food99.processed_at)}</p>
-          )}
+          {ticket && <>
+            {feedback && <p role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 className="size-4" aria-hidden="true" />{feedback}</p>}
+            {!editor && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+              <Button variant="outline" onClick={() => { setFeedback(""); setEditor("internal"); }}><LockKeyhole className="mr-2 size-4" aria-hidden="true" />Registrar andamento</Button>
+              {ticket.merchant_visible && <Button onClick={() => { setFeedback(""); setEditor("public"); }}><Send className="mr-2 size-4" aria-hidden="true" />Responder ao restaurante</Button>}
+            </div>}
+            {editor === "internal" && <UpdateSupportCase detail={ticket} onCancel={() => setEditor(null)} onSaved={() => saved("Andamento registrado.")} />}
+            {editor === "public" && ticket.merchant_visible && <PublicReply caseId={caseId} onCancel={() => setEditor(null)} onSent={() => saved("Resposta publicada.")} />}
+            <section aria-label="Histórico do chamado" aria-busy={detail.isFetching} className="space-y-3">
+              <h3 className="flex items-center gap-2 text-sm font-bold"><ClipboardList className="size-4 text-slate-600" aria-hidden="true" />Histórico do chamado</h3>
+              {!ticket.events.length && <OperationsEmpty>Nenhum evento registrado.</OperationsEmpty>}
+              <ol className="space-y-2">
+                {ticket.events.map((event) => {
+                  const internal = event.visibility !== "merchant" && event.visibility !== "support";
+                  const Icon = internal ? LockKeyhole : event.visibility === "support" ? Send : Store;
+                  return <li key={event.id} className={`rounded-xl border p-3 text-sm sm:p-4 ${internal ? "border-slate-200 bg-slate-50" : event.visibility === "support" ? "border-rose-100 bg-rose-50/50" : "border-sky-100 bg-sky-50/50"}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="flex items-center gap-1.5 break-all text-xs font-semibold text-slate-700"><Icon className="size-3.5 shrink-0" aria-hidden="true" />{internal ? "Nota interna" : event.visibility === "support" ? "Resposta ao restaurante" : "Mensagem do restaurante"}</p>
+                        <p className="mt-1 break-words font-semibold">{event.operator_name}</p>
+                      </div>
+                      <time className="text-xs tabular-nums text-slate-600" dateTime={event.created_at}>{supportDate(event.created_at)}</time>
+                    </div>
+                    <p className="mt-2 whitespace-pre-wrap break-words leading-relaxed">{event.note}</p>
+                    {internal && <p className="mt-2 break-words text-xs text-slate-600">{statuses[event.status]} · {event.assignee_name ?? "Sem responsável"}</p>}
+                  </li>;
+                })}
+              </ol>
+              {(pages.length > 0 || next) && <div className="flex flex-wrap gap-2">
+                {pages.length > 0 && <Button size="sm" variant="outline" disabled={detail.isFetching} onClick={() => setPages(pages.slice(0, -1))}>Eventos mais recentes</Button>}
+                {next && <Button size="sm" variant="outline" disabled={detail.isFetching} onClick={() => setPages([...pages, next])}>Eventos mais antigos</Button>}
+              </div>}
+            </section>
+          </>}
         </div>
-      )}
-      {detail.isFetching && <p role="status">Carregando andamento…</p>}
-      <ErrorText error={detail.error} />
-      {detail.data && (
-        <>
-          <p className="text-sm font-medium">{statuses[detail.data.status]}</p>
-          {editing ? (
-            <UpdateSupportCase key={detail.data.version} detail={detail.data} onSaved={() => {
-              setEditing(false);
-              setPages([]);
-            }} />
-          ) : <Button variant="outline" size="sm" onClick={() => setEditing(true)}>Registrar andamento</Button>}
-          {detail.data.merchant_visible && <PublicReply caseId={caseId} onSent={() => setPages([])} />}
-          <ol className="divide-y">
-            {detail.data.events.map((event) => (
-              <li key={event.id} className="py-2 text-sm">
-                <p><strong>{event.operator_name}</strong> · {statuses[event.status]} · {event.assignee_name ?? "Sem responsável"}</p>
-                {detail.data?.merchant_visible && (
-                  <p className="text-xs text-slate-600">
-                    {event.visibility === "merchant" ? "Mensagem do restaurante" : event.visibility === "support" ? "Resposta ao restaurante" : "Nota interna"}
-                  </p>
-                )}
-                <time className="text-slate-600" dateTime={event.created_at}>
-                  {supportDate(event.created_at)}
-                </time>
-                <p className="whitespace-pre-wrap break-words">{event.note}</p>
-              </li>
-            ))}
-          </ol>
-          <div className="flex flex-wrap gap-2">
-            {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Eventos mais recentes</Button>}
-            {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Eventos mais antigos</Button>}
-          </div>
-        </>
-      )}
-    </section>
+      </div>
+    </dialog>
   );
 }
 
-function UpdateSupportCase({ detail, onSaved }: { detail: CaseDetail; onSaved: () => void }) {
+function UpdateSupportCase({ detail, onSaved, onCancel }: { detail: CaseDetail; onSaved: () => void; onCancel: () => void }) {
   const [status, setStatus] = useState(detail.status);
   const [assignee, setAssignee] = useState(detail.assignee_id ? String(detail.assignee_id) : "");
   const [note, setNote] = useState("");
+  const [version, setVersion] = useState(detail.version);
   const client = useQueryClient();
   const operators = useQuery({
     queryKey: ["platform-operations", "support-assignees"],
@@ -296,7 +364,7 @@ function UpdateSupportCase({ detail, onSaved }: { detail: CaseDetail; onSaved: (
   });
   const update = useMutation({
     mutationFn: () => api.patch(`${base}/support-cases/${detail.id}`, {
-      status, assignee_id: assignee ? Number(assignee) : null, note, version: detail.version,
+      status, assignee_id: assignee ? Number(assignee) : null, note, version,
     }, headers),
     onSuccess: () => {
       onSaved();
@@ -306,72 +374,75 @@ function UpdateSupportCase({ detail, onSaved }: { detail: CaseDetail; onSaved: (
   });
   const missingAssignee = assignee && !operators.data?.some((operator) => String(operator.id) === assignee);
   return (
-    <form className="space-y-3" onSubmit={(event) => {
+    <form className={editorStyle} onSubmit={(event) => {
       event.preventDefault();
-      if (note.trim() && !update.isPending) update.mutate();
+      if (note.trim() && !update.isPending && version === detail.version) update.mutate();
     }}>
-      <label className="block text-sm">Situação
-        <select className={`block ${selectStyle}`} value={status} onChange={(event) => setStatus(event.target.value as Status)}>
-          {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <label className="block text-sm">Responsável
-        <select className={`block ${selectStyle}`} value={assignee} onChange={(event) => setAssignee(event.target.value)}>
-          <option value="">Sem responsável</option>
-          {missingAssignee && <option value={assignee}>Operador #{assignee}</option>}
-          {operators.data?.map((operator) => <option key={operator.id} value={operator.id}>{operator.name}</option>)}
-        </select>
-      </label>
-      <label className="block text-sm">Andamento ou próximo passo
-        <textarea className={textAreaStyle} value={note} onChange={(event) => setNote(event.target.value)} required maxLength={2000} />
-      </label>
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold"><LockKeyhole className="size-4 text-slate-600" aria-hidden="true" />Registrar andamento</h3>
+        <p className="mt-1 text-sm text-slate-600">Visível apenas para a equipe do Fomizero.</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className={fieldStyle}>Situação
+          <select className={`block ${selectStyle}`} value={status} onChange={(event) => setStatus(event.target.value as Status)}>
+            {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </label>
+        <label className={fieldStyle}>Responsável
+          <select className={`block ${selectStyle}`} value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+            <option value="">Sem responsável</option>
+            {missingAssignee && <option value={assignee}>Operador #{assignee}</option>}
+            {operators.data?.map((operator) => <option key={operator.id} value={operator.id}>{operator.name}</option>)}
+          </select>
+        </label>
+      </div>
+      <NoteField autoFocus label="Andamento ou próximo passo" note={note} onChange={setNote} placeholder="Registre o que foi feito ou o próximo passo." />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={update.isPending || !note.trim()}>Salvar andamento</Button>
-        <Button type="button" variant="outline" disabled={update.isPending} onClick={onSaved}>Cancelar</Button>
+        <Button type="submit" disabled={update.isPending || !note.trim() || version !== detail.version}>{update.isPending ? "Salvando…" : "Salvar andamento"}</Button>
+        <Button type="button" variant="outline" disabled={update.isPending} onClick={onCancel}>Cancelar</Button>
         {update.error instanceof ApiError && update.error.status === 409 && (
-          <Button type="button" variant="outline" onClick={() => void client.invalidateQueries({ queryKey: queueKey })}>
-            Recarregar chamado
-          </Button>
+          <Button type="button" variant="outline" onClick={() => void client.invalidateQueries({ queryKey: queueKey })}>Recarregar chamado</Button>
         )}
       </div>
+      {version !== detail.version && <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        O chamado foi atualizado. Revise a situação e o responsável antes de salvar.
+        <Button type="button" size="sm" variant="outline" onClick={() => {
+          setVersion(detail.version);
+          setStatus(detail.status);
+          setAssignee(detail.assignee_id ? String(detail.assignee_id) : "");
+          update.reset();
+        }}>Usar dados atualizados</Button>
+      </div>}
       <ErrorText error={operators.error} />
       <ErrorText error={update.error} />
     </form>
   );
 }
 
-function PublicReply({ caseId, onSent }: { caseId: number; onSent: () => void }) {
-  const [open, setOpen] = useState(false);
+function PublicReply({ caseId, onSent, onCancel }: { caseId: number; onSent: () => void; onCancel: () => void }) {
   const [note, setNote] = useState("");
   const client = useQueryClient();
   const reply = useMutation({
     mutationFn: () => api.post(`${base}/support-cases/${caseId}/public-replies`, { note }, headers),
     onSuccess: () => {
-      setNote("");
-      setOpen(false);
       onSent();
       void client.invalidateQueries({ queryKey: [...queueKey, "detail", caseId] });
     },
   });
 
-  if (!open) return (
-    <div className="space-y-2">
-      <Button variant="outline" size="sm" onClick={() => { reply.reset(); setOpen(true); }}>Responder ao restaurante</Button>
-      {reply.isSuccess && <p role="status" className="text-sm">Resposta publicada.</p>}
-    </div>
-  );
-
   return (
-    <form className="space-y-2 rounded-md border p-3" onSubmit={(event) => {
+    <form className={`${editorStyle} border-rose-200 bg-rose-50/40`} onSubmit={(event) => {
       event.preventDefault();
       if (note.trim() && !reply.isPending) reply.mutate();
     }}>
-      <label className="block text-sm">Resposta visível ao restaurante
-        <textarea className={textAreaStyle} value={note} maxLength={2000} required onChange={(event) => setNote(event.target.value)} />
-      </label>
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold"><Send className="size-4 text-red-700" aria-hidden="true" />Responder ao restaurante</h3>
+        <p className="mt-1 text-sm text-slate-600">A mensagem ficará visível para o restaurante na Central de Ajuda.</p>
+      </div>
+      <NoteField autoFocus label="Resposta ao restaurante" note={note} onChange={setNote} placeholder="Escreva a orientação ou informe o próximo passo." />
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={!note.trim() || reply.isPending}>Publicar resposta</Button>
-        <Button type="button" variant="outline" disabled={reply.isPending} onClick={() => setOpen(false)}>Cancelar</Button>
+        <Button type="submit" disabled={!note.trim() || reply.isPending}>{reply.isPending ? "Publicando…" : "Publicar resposta"}</Button>
+        <Button type="button" variant="outline" disabled={reply.isPending} onClick={onCancel}>Cancelar</Button>
       </div>
       <ErrorText error={reply.error} />
     </form>

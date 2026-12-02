@@ -151,7 +151,7 @@ export function Overview({ data, navigate, openStore }: {
   ].filter(({ count }) => count > 0);
 
   return <div className="space-y-4">
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,max(13.5rem,calc(25%_-_0.5625rem))),1fr))]">
       <Metric icon={Store} label="Lojas (total)" value={data.stores.total} detail={`${formatNumber.format(data.stores.new_this_month)} cadastradas neste mês`} onClick={() => navigate("stores")} />
       <Metric icon={CircleCheck} label="Lojas ativas" value={data.stores.active} tone="green" onClick={() => navigate("stores", "store_active")} />
       <Metric icon={Clock} label="Em período de teste" value={data.subscriptions.trial} onClick={() => navigate("commercial", "trialing")} />
@@ -161,12 +161,12 @@ export function Overview({ data, navigate, openStore }: {
       <Metric icon={TriangleAlert} label="Inadimplência" value={data.delinquency_rate === null ? "—" : formatPercent.format(data.delinquency_rate)} detail={`${data.subscriptions.past_due} assinaturas em atraso`} onClick={() => navigate("commercial", "past_due")} />
       <Metric icon={CircleX} label="Cancelamentos no mês" value={data.cancellations} detail="Eventos registrados neste mês" />
     </div>
-    <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+    <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
       <RegistrationChart data={data.registrations} />
       <RevenuePanel />
       <HealthPanel checkedAt={data.checked_at} />
     </div>
-    <div className="grid items-start gap-4 lg:grid-cols-2 xl:grid-cols-[1fr_1.1fr_1.2fr]">
+    <div className="grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
       <Panel icon={Headset} title="Chamados">
         <p className="mb-3 text-sm text-slate-600"><strong className="mr-1 text-2xl text-slate-950">{formatNumber.format(Object.values(data.support).reduce((sum, count) => sum + count, 0))}</strong> abertos neste mês</p>
         <ul className="divide-y divide-slate-100">
@@ -197,7 +197,7 @@ export function Overview({ data, navigate, openStore }: {
 }
 
 export function OverviewSkeleton() {
-  return <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+  return <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(min(100%,max(13.5rem,calc(25%_-_0.5625rem))),1fr))]">
     {Array.from({ length: 8 }, (_, index) => <Card className="rounded-[16px] p-3" key={index}><OperationsSkeleton label={index === 0 ? "Carregando visão geral" : ""} /></Card>)}
   </div>;
 }
