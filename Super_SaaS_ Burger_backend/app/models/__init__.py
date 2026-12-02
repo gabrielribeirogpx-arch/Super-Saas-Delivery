@@ -71,3 +71,5 @@ from app.models.ifood_driver_delivery import IFoodDriverDelivery
 from app.models.ifood_connection import IFoodConnection
 from .food99_test_order import Food99TestOrder
 from .food99_driver_delivery import Food99DriverDelivery
+
+from app.models.platform_support_note import PlatformSupportNote
