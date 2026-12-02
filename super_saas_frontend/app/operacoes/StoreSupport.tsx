@@ -1,18 +1,21 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError, api } from "@/lib/api";
 
+import { failureReasons } from "./IntegrationHealth";
+
 type Source = "fomizero" | "ifood" | "99food";
 type Diagnostic = {
   status: string | null;
   events: { label: string; at: string }[];
   truncated?: boolean;
+  food99_failure_reason?: string;
 };
 type NotePage = {
   notes: { id: number; note: string; operator_name: string; created_at: string }[];
@@ -24,12 +27,18 @@ function asDate(value: string) {
   return new Date(withZone);
 }
 
-export function StoreSupport({ storeId }: { storeId: number }) {
+export function StoreSupport({ storeId, initialFood99OrderId }: { storeId: number; initialFood99OrderId?: string }) {
   const base = `/api/platform/operations/stores/${storeId}`;
   const queryClient = useQueryClient();
-  const [source, setSource] = useState<Source>("fomizero");
-  const [reference, setReference] = useState("");
-  const [lookup, setLookup] = useState<{ source: Source; reference: string } | null>(null);
+  const [source, setSource] = useState<Source>(initialFood99OrderId ? "99food" : "fomizero");
+  const [reference, setReference] = useState(initialFood99OrderId ?? "");
+  const [lookup, setLookup] = useState<{ source: Source; reference: string } | null>(
+    initialFood99OrderId ? { source: "99food", reference: initialFood99OrderId } : null,
+  );
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (initialFood99OrderId) heading.current?.focus();
+  }, [initialFood99OrderId]);
   const [showHistory, setShowHistory] = useState(false);
   const [pages, setPages] = useState<number[]>([]);
   const [note, setNote] = useState("");
@@ -63,7 +72,7 @@ export function StoreSupport({ storeId }: { storeId: number }) {
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Card>
-        <CardHeader><CardTitle>Diagnóstico de pedido</CardTitle></CardHeader>
+        <CardHeader><h2 ref={heading} tabIndex={-1} className="text-lg font-semibold">Diagnóstico de pedido</h2></CardHeader>
         <CardContent className="space-y-4">
           <form className="space-y-3" onSubmit={(event) => {
             event.preventDefault();
@@ -93,6 +102,7 @@ export function StoreSupport({ storeId }: { storeId: number }) {
           )}
           {diagnostic.data && (
             <div className="space-y-2 text-sm">
+              {diagnostic.data.food99_failure_reason && <p>{failureReasons[diagnostic.data.food99_failure_reason] ?? "Falha de processamento"}</p>}
               {diagnostic.data.status && <p><strong>Status registrado</strong> {diagnostic.data.status}</p>}
               {diagnostic.data.events.length === 0 && <p>Nenhum marco com horário registrado.</p>}
               <ul className="divide-y">

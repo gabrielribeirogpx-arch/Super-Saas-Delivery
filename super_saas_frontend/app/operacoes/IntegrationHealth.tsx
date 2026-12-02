@@ -35,7 +35,7 @@ const statuses = {
   unlinked: "Sem vínculo registrado",
 };
 
-const failureReasons: Record<string, string> = {
+export const failureReasons: Record<string, string> = {
   configuration_incomplete: "Configuração da loja de teste incompleta",
   invalid_order_id: "ID do pedido ausente ou inválido",
   order_lookup_failed: "Falha ao consultar ou importar o pedido da 99Food",
@@ -75,6 +75,7 @@ export function IntegrationHealth({ storeId }: { storeId: number }) {
     ),
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: ["platform-operations", "integration-health", storeId] });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "food99-pending"] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "support-notes", storeId] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "order-diagnostic", storeId] });
     },

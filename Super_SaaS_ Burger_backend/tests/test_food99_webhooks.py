@@ -369,3 +369,58 @@ def test_processing_failure_is_deduplicated_without_acknowledging_callback(monke
             assert len(notes) == 3
             assert all(note.operator_id == 22 and note.tenant_id == 17 for note in notes)
             assert "pedido recuperado" in notes[1].note
+
+
+def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
+    from datetime import datetime, timezone
+
+    from app.models.admin_user import AdminUser
+    from app.routers import platform_operations as operations
+
+    engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
+    for model in (operations.Tenant, operations.Food99Callback, operations.Food99TestOrder, operations.Food99CallbackFailure):
+        model.__table__.create(engine)
+
+    now = datetime.now(timezone.utc)
+    with Session(engine) as db, db.begin():
+        db.add_all([operations.Tenant(id=17, slug="tempero"), operations.Tenant(id=18, slug="other")])
+        for index in range(29):
+            db.add(operations.Food99CallbackFailure(
+                body_digest=f"{index:064x}", tenant_id=18 if index == 28 else 17,
+                app_id="123", app_shop_id="shop", event_type="orderNew",
+                event_timestamp=1, order_id=str(index + 1), reason="order_lookup_failed", failed_at=now,
+            ))
+        db.add(operations.Food99Callback(
+            body_digest=f"{0:064x}", app_id="123", app_shop_id="shop", event_type="orderNew", event_timestamp=1,
+        ))
+        # A terminal marker also prevents re-importing a cancelled order.
+        db.add(operations.Food99TestOrder(tenant_id=17, order_id="2", card=None))
+
+    def database():
+        with Session(engine) as db:
+            yield db
+
+    app = FastAPI()
+    app.include_router(operations.router)
+    app.dependency_overrides[get_db] = database
+    app.dependency_overrides[operations.require_admin_user] = lambda: AdminUser(id=22)
+    monkeypatch.setenv("FOOD99_TEST_TENANT_SLUG", "tempero")
+    monkeypatch.setenv("FOOD99_TEST_APP_ID", "123")
+    monkeypatch.setenv("FOOD99_TEST_APP_SHOP_ID", "shop")
+    path = "/api/platform/operations/food99-pending"
+    with TestClient(app) as client:
+        monkeypatch.delenv("FOMIZERO_PLATFORM_OPERATOR_IDS", raising=False)
+        assert client.get(path).status_code == 403
+        monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
+        assert client.get(path, params={"store_id": 18}).json()["failures"] == []
+        first = client.get(path, params={"store_id": 17}).json()
+        assert len(first["failures"]) == 25
+        assert [row["order_id"] for row in first["failures"]] == [str(i) for i in range(28, 3, -1)]
+        cursor = first["next_cursor"]
+        second = client.get(path, params={"before_at": cursor["at"], "before_id": cursor["id"]}).json()
+        assert [row["order_id"] for row in second["failures"]] == ["3"]
+        assert second["next_cursor"] is None
+        diagnostic = client.get("/api/platform/operations/stores/17/order-diagnostic", params={
+            "source": "99food", "reference": "3",
+        }).json()
+        assert diagnostic["food99_failure_reason"] == "order_lookup_failed"

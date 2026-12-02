@@ -8,7 +8,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -187,6 +187,18 @@ def diagnose_order(
             return {
                 "status": card.get("status"),
                 "events": order_milestones(("Pedido de teste registrado", card.get("created_at"))),
+            }
+        failure = db.execute(
+            select(Food99CallbackFailure.event_type, Food99CallbackFailure.reason, Food99CallbackFailure.failed_at)
+            .where(Food99CallbackFailure.tenant_id == store_id, Food99CallbackFailure.order_id == reference)
+            .order_by(Food99CallbackFailure.failed_at.desc(), Food99CallbackFailure.body_digest.desc())
+            .limit(1)
+        ).one_or_none()
+        if failure is not None:
+            return {
+                "status": None,
+                "events": order_milestones((f"Falha no processamento de {failure.event_type}", failure.failed_at)),
+                "food99_failure_reason": failure.reason,
             }
     raise HTTPException(status_code=404, detail="Pedido ou evento não encontrado nesta loja")
 
@@ -536,3 +548,55 @@ def retry_food99_failure(
     ))
     db.commit()
     return {"outcome": outcome}
+
+@router.get("/food99-pending")
+def list_food99_pending(
+    store_id: int | None = Query(None, ge=1, le=2147483647),
+    before_at: datetime | None = None,
+    before_id: str | None = Query(None, pattern=r"^[0-9a-f]{64}$"),
+    db: Session = Depends(get_db),
+):
+    if (before_at is None) != (before_id is None):
+        raise HTTPException(422, "Cursor incompleto")
+    slug = os.getenv("FOOD99_TEST_TENANT_SLUG")
+    app_id = os.getenv("FOOD99_TEST_APP_ID")
+    shop_id = os.getenv("FOOD99_TEST_APP_SHOP_ID")
+    if not slug or not app_id or not shop_id:
+        return {"failures": [], "next_cursor": None}
+
+    failure = Food99CallbackFailure
+    acknowledged = select(Food99Callback.body_digest).where(
+        Food99Callback.body_digest == failure.body_digest,
+    ).exists()
+    imported = select(Food99TestOrder.order_id).where(
+        Food99TestOrder.tenant_id == failure.tenant_id,
+        Food99TestOrder.order_id == failure.order_id,
+    ).exists()
+    query = select(
+        failure.body_digest, failure.tenant_id, Tenant.business_name.label("store_name"),
+        failure.event_type, failure.order_id, failure.reason, failure.failed_at,
+    ).join(Tenant, Tenant.id == failure.tenant_id).where(
+        Tenant.slug == slug, failure.app_id == app_id, failure.app_shop_id == shop_id,
+        ~acknowledged, or_(failure.event_type != "orderNew", ~imported),
+    )
+    if store_id is not None:
+        query = query.where(failure.tenant_id == store_id)
+    if before_at is not None:
+        query = query.where(or_(
+            failure.failed_at < before_at,
+            and_(failure.failed_at == before_at, failure.body_digest < before_id),
+        ))
+    rows = db.execute(
+        query.order_by(failure.failed_at.desc(), failure.body_digest.desc()).limit(PAGE_SIZE + 1)
+    ).mappings().all()
+    page = rows[:PAGE_SIZE]
+    return {
+        "failures": [
+            {field: value for field, value in row.items() if field != "body_digest"}
+            for row in page
+        ],
+        "next_cursor": (
+            {"at": page[-1]["failed_at"], "id": page[-1]["body_digest"]}
+            if len(rows) > PAGE_SIZE else None
+        ),
+    }
