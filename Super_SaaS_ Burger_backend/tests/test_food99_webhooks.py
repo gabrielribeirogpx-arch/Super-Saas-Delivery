@@ -378,7 +378,7 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
     from app.routers import platform_operations as operations, platform_support_cases as cases
 
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    for model in (operations.Tenant, operations.Food99Callback, operations.Food99TestOrder, operations.Food99CallbackFailure, operations.PlatformSupportCase, cases.Event, AdminUser):
+    for model in (operations.Tenant, operations.Food99Callback, operations.Food99TestOrder, operations.Food99CallbackFailure, operations.PlatformSupportCase, cases.Event, cases.PlatformTeamMember, AdminUser):
         model.__table__.create(engine)
 
     now = datetime.now(timezone.utc)
