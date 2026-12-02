@@ -41,7 +41,6 @@ def ready():
 
 def request_recovery(db, slug, email, audience="admin"):
     ready()
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
     tenant = db.query(Tenant).filter_by(slug=slug, is_active=True).one_or_none()
     if tenant is None or is_reserved_platform_subdomain(slug):
         return
@@ -50,23 +49,34 @@ def request_recovery(db, slug, email, audience="admin"):
         func.lower(AdminUser.role).in_(['delivery','driver']) if audience == 'driver' else func.lower(AdminUser.role).notin_(['delivery','driver'])).one_or_none()
     if user is None:
         return
+    send_recovery_for_user(db, tenant, user, audience)
+
+
+def send_recovery_for_user(db, tenant, user, audience):
+    if is_reserved_platform_subdomain(tenant.slug):
+        return "unavailable"
+    slug = tenant.slug
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     # Atomic DB cooldown across processes, reserved before outbound HTTP.
-    reserved = db.execute(update(AdminUser).where(AdminUser.id == user.id,
+    reserved = db.execute(update(AdminUser).where(AdminUser.id == user.id, AdminUser.tenant_id == tenant.id,
+        AdminUser.active.is_(True), AdminUser.email == user.email, AdminUser.role == user.role,
         or_(AdminUser.recovery_sent_at.is_(None), AdminUser.recovery_sent_at < now - timedelta(seconds=60)))
         .values(recovery_sent_at=now).execution_options(synchronize_session=False))
     if reserved.rowcount != 1:
-        db.rollback(); return
+        db.rollback()
+        return "cooldown"
     uid, tid, address, version = user.id, user.tenant_id, user.email, user.credential_version or 0
+    password_hash, name, business_name = user.password_hash, user.name, tenant.business_name
     db.commit()
-    token = serializer(audience).dumps({'u':uid, 't':tid, 'v':version, 'p':hmac.new(config.ADMIN_SESSION_SECRET.encode(), user.password_hash.encode(), hashlib.sha256).hexdigest(), 'n':secrets.token_urlsafe(16)})
+    token = serializer(audience).dumps({'u':uid, 't':tid, 'v':version, 'p':hmac.new(config.ADMIN_SESSION_SECRET.encode(), password_hash.encode(), hashlib.sha256).hexdigest(), 'n':secrets.token_urlsafe(16)})
     path = '/driver/redefinir-senha' if audience == 'driver' else '/redefinir-senha'
     link = f'https://{slug}.{base_domain()}{path}#' + urlencode({'token':token})
-    message = recovery_message(user.name,tenant.business_name,link,driver=audience == "driver")
+    message = recovery_message(name,business_name,link,driver=audience == "driver")
     delivery = send_email(address,message)
     log_admin_action(db,tenant_id=tid,user_id=None,actor_type='system',action='auth.recovery_requested',entity_type='admin_user',entity_id=uid,
         meta={'delivery':delivery})
     db.commit()
-    # Same public response even for provider errors, cooldown or unknown users.
+    return delivery
 
 
 def reset_password(db, token, password, slug=None, audience="admin"):

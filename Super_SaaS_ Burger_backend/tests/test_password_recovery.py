@@ -167,3 +167,32 @@ def test_old_database_migration_preserves_password_and_can_roll_back(tmp_path,mo
     command.downgrade(cfg,'20261019_01_hotmart')
     assert {c['name'] for c in sa.inspect(engine).get_columns('admin_users')}=={'id','password_hash'}
     engine.dispose()
+
+
+def test_platform_recovery_requires_permission_and_audits_outcome(client, sessions, mail, monkeypatch):
+    from app.routers import platform_operations as operations
+
+    client.app.include_router(operations.router)
+    client.app.dependency_overrides[operations.require_admin_user] = lambda: AdminUser(id=22, name="Suporte")
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
+    monkeypatch.delenv("FOMIZERO_PLATFORM_RECOVERY_OPERATOR_IDS", raising=False)
+    with sessions() as db:
+        tenant_id = db.get(AdminUser, 1).tenant_id
+    base = "/api/platform/operations/stores"
+    path = f"{base}/{tenant_id}/users/1/recovery"
+    headers = {"X-Platform-Support": "1"}
+
+    assert client.post(path, headers=headers).status_code == 403
+    monkeypatch.setenv("FOMIZERO_PLATFORM_RECOVERY_OPERATOR_IDS", "22")
+    assert client.post(f"{base}/999/users/1/recovery", headers=headers).status_code == 404
+    assert client.post(path).status_code == 422
+    response = client.post(path, headers=headers)
+    assert response.json() == {"delivery": "accepted"}
+    assert mail[0]["to"] == ["owner@example.com"]
+    assert token(mail) not in response.text
+    assert client.post(path, headers=headers).json() == {"delivery": "cooldown"}
+    assert len(mail) == 1
+    notes = client.get(f"{base}/{tenant_id}/support-notes").json()["notes"]
+    assert len(notes) == 2
+    assert notes[1]["operator_name"] == "Suporte"
+    assert "provedor aceitou" in notes[1]["note"]
