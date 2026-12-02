@@ -329,7 +329,7 @@ def list_food99_delivery_orders(
     ))
     return [{
         **{key: card.get(key) for key in (
-            "food99_order_id", "daily_order_number", "status", "delivery_type", "delivery_address", "created_at",
+            "food99_order_id", "daily_order_number", "status", "delivery_type", "delivery_address", "created_at", "platform_delivery_status",
         )},
         "driver_name": driver_name,
     } for card, driver_name in rows]
