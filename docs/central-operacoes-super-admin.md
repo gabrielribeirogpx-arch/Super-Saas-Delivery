@@ -37,3 +37,8 @@ As rotas globais exigem sessão administrativa e inclusão explícita em `FOMIZE
 ## Validação
 
 O teste `tests/test_platform_overview.py` cobre sessão ausente, operador sem autorização, resposta privada, filtros e exclusão das assinaturas com vigência expirada. A validação inclui regressões de plataforma, 99Food, Hotmart, recuperação de acesso e frontend. O build de produção local encontrou falta de espaço em disco. O repositório não configura lint para o frontend.
+
+- TypeScript passou com `tsc --noEmit`. A validação local resolveu a dependência `@playwright/test` do teste existente em um diretório temporário.
+- `npm test` passou com 49 testes.
+- Os 94 cenários de backend selecionados passaram em execuções complementares. Dois cenários de recuperação foram repetidos após liberar espaço.
+- O teste no Chromium, com respostas simuladas somente no ambiente local, passou em desktop (1440 px) e celular (390 px). Verificou carregamento do gráfico, navegação, sino, filtro, modal com Escape e acesso restrito, sem erros JavaScript. A autorização e os cálculos também foram validados separadamente pela API com banco de teste.
