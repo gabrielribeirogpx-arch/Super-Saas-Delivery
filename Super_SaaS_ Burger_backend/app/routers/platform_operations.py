@@ -1,6 +1,7 @@
 """Operations and support for explicitly authorized platform operators."""
 
 import os
+from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.deps import require_admin_user
 from app.models.admin_user import AdminUser
+from app.models.food99_callback import Food99Callback
 from app.models.food99_test_order import Food99TestOrder
 from app.models.ifood_connection import IFoodConnection
 from app.models.ifood_event import IFoodEvent
@@ -21,7 +23,7 @@ from app.models.platform_support_note import PlatformSupportNote
 from app.models.plan import Plan
 from app.models.subscription import Subscription
 from app.models.tenant import Tenant
-from app.services.ifood_orders import pilot_connection_status
+from app.services.ifood_orders import pilot_connection_status, utc
 from app.services import password_recovery as recovery
 
 
@@ -280,3 +282,70 @@ def request_support_recovery(
     ))
     db.commit()
     return {"delivery": delivery}
+
+
+@router.get("/stores/{store_id}/integration-health")
+def integration_health(store_id: int, db: Session = Depends(get_db)):
+    slug = db.scalar(select(Tenant.slug).where(Tenant.id == store_id))
+    if slug is None:
+        raise HTTPException(status_code=404, detail="Loja não encontrada")
+
+    pilot = pilot_connection_status(store_id)
+    if pilot is not None:
+        ifood_status, merchant_id = pilot
+        ifood_environment = "test"
+    else:
+        connection = db.execute(
+            select(IFoodConnection.merchant_id, IFoodConnection.expires_at)
+            .where(IFoodConnection.tenant_id == store_id)
+        ).one_or_none()
+        merchant_id = connection.merchant_id if connection else None
+        ifood_environment = "production" if connection else None
+        ifood_status = "unlinked"
+        if connection:
+            ifood_status = (
+                "production_token_expired" if utc(connection.expires_at) <= datetime.now(timezone.utc)
+                else "registered"
+            )
+
+    ifood_events = select(IFoodEvent.code.label("code"), IFoodEvent.received_at).where(
+        IFoodEvent.tenant_id == store_id
+    )
+    if merchant_id:
+        ifood_events = ifood_events.where(IFoodEvent.merchant_id == merchant_id)
+    ifood_events = ifood_events.order_by(IFoodEvent.received_at.desc(), IFoodEvent.event_id.desc())
+    ifood_event = db.execute(ifood_events.limit(1)).mappings().first()
+    ifood_failure = db.execute(ifood_events.where(IFoodEvent.code.in_(
+        ("REQUEST_DRIVER_FAILED", "CANCELLATION_REQUEST_FAILED")
+    )).limit(1)).mappings().first()
+
+    food99_status = "unlinked"
+    food99_event = None
+    food99_mapped = slug == os.getenv("FOOD99_TEST_TENANT_SLUG")
+    if food99_mapped:
+        app_id = os.getenv("FOOD99_TEST_APP_ID")
+        app_shop_id = os.getenv("FOOD99_TEST_APP_SHOP_ID")
+        food99_status = "configuration_required"
+        if app_id and app_shop_id and os.getenv("FOOD99_TEST_SHOP_ID") and os.getenv("FOOD99_TEST_APP_SECRET"):
+            food99_status = "configured"
+        if app_id and app_shop_id:
+            food99_event = db.execute(
+                select(Food99Callback.event_type.label("code"), Food99Callback.received_at)
+                .where(Food99Callback.app_id == app_id, Food99Callback.app_shop_id == app_shop_id)
+                .order_by(Food99Callback.received_at.desc(), Food99Callback.body_digest.desc())
+                .limit(1)
+            ).mappings().first()
+
+    return {
+        "ifood": {
+            "status": ifood_status,
+            "environment": ifood_environment,
+            "last_event": ifood_event,
+            "last_failure": ifood_failure,
+        },
+        "food99": {
+            "status": food99_status,
+            "environment": "test" if food99_mapped else None,
+            "last_event": food99_event,
+        },
+    }

@@ -12,7 +12,8 @@ from app.routers import platform_operations as operations
 def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'support.db'}")
     for model in (operations.Tenant, operations.Food99TestOrder, operations.IFoodOrder,
-                  operations.IFoodEvent, operations.PlatformSupportNote):
+                  operations.IFoodEvent, operations.IFoodConnection, operations.Food99Callback,
+                  operations.PlatformSupportNote):
         model.__table__.create(engine)
     order_id = "5764704118019001066"
     ifood_id = str(uuid4())
@@ -24,6 +25,14 @@ def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_p
             operations.Food99TestOrder(
                 tenant_id=21, order_id=order_id,
                 card={"status": "pending", "created_at": now.isoformat(), "customer_phone": "internal"},
+            ),
+            operations.Food99Callback(
+                body_digest="test-digest", app_id="123", app_shop_id="shop-test",
+                event_type="orderNew", event_timestamp=1, received_at=now,
+            ),
+            operations.IFoodEvent(
+                event_id=str(uuid4()), tenant_id=21, merchant_id=str(uuid4()),
+                order_id=ifood_id, code="REQUEST_DRIVER_FAILED", occurred_at=now, received_at=now,
             ),
             operations.IFoodEvent(
                 event_id=str(uuid4()), tenant_id=21, merchant_id=str(uuid4()),
@@ -54,7 +63,22 @@ def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_p
     assert "internal" not in result.text
     assert client.get(diagnostic(29), params=params).status_code == 404
     result = client.get(diagnostic(21), params={"source": "ifood", "reference": ifood_id})
-    assert result.json()["events"][0]["label"] == "Evento iFood: PLACED"
+    assert {event["label"] for event in result.json()["events"]} == {
+        "Evento iFood: PLACED", "Evento iFood: REQUEST_DRIVER_FAILED",
+    }
+
+    monkeypatch.setenv("IFOOD_PILOT_TENANT_ID", "21")
+    monkeypatch.setenv("IFOOD_PILOT_ENABLED", "false")
+    monkeypatch.setenv("FOOD99_TEST_TENANT_SLUG", "tempero")
+    monkeypatch.setenv("FOOD99_TEST_APP_ID", "123")
+    monkeypatch.setenv("FOOD99_TEST_APP_SHOP_ID", "shop-test")
+    health = client.get(f"{base}/21/integration-health").json()
+    assert health["ifood"]["status"] == "configuration_required"
+    assert health["ifood"]["last_failure"]["code"] == "REQUEST_DRIVER_FAILED"
+    assert health["food99"]["last_event"]["code"] == "orderNew"
+    other_health = client.get(f"{base}/29/integration-health").json()
+    assert other_health["ifood"]["last_event"] is None
+    assert other_health["food99"]["last_event"] is None
 
     headers = {"X-Platform-Support": "1"}
     payload = {"note": " Pedido conferido "}
