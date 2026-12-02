@@ -111,20 +111,20 @@ def fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id):
     return order
 
 
-def _send_order_action(client, app_id, secret, app_shop_id, order_id, method, action):
+def _send_order_action(client, app_id, secret, app_shop_id, order_id, method, action, **params):
     auth_params = dict(app_id=app_id, app_secret=secret, app_shop_id=app_shop_id)
     token = _shop_token(client, secret, auth_params)
     path = f"/v1/order/order/{action}"
     try:
         return _signed_request(
-            client, method, path, secret, object_data=False, auth_token=token, order_id=int(order_id),
+            client, method, path, secret, object_data=False, auth_token=token, order_id=int(order_id), **params,
         )
     except Food99Error as exc:
         if exc.errno != 10102:
             raise
         token = _shop_token(client, secret, auth_params, expired_token=token)
         return _signed_request(
-            client, method, path, secret, object_data=False, auth_token=token, order_id=int(order_id),
+            client, method, path, secret, object_data=False, auth_token=token, order_id=int(order_id), **params,
         )
 
 
@@ -132,6 +132,14 @@ def confirm_order(client, app_id, secret, app_shop_id, order_id):
     accepted = _send_order_action(client, app_id, secret, app_shop_id, order_id, "POST", "confirm")
     if accepted is not True:
         raise Food99Error("A 99Food não confirmou o aceite")
+
+
+def cancel_order(client, app_id, secret, app_shop_id, order_id, reason_id):
+    cancelled = _send_order_action(
+        client, app_id, secret, app_shop_id, order_id, "POST", "cancel", reason_id=reason_id,
+    )
+    if cancelled is not True:
+        raise Food99Error("A 99Food não confirmou o cancelamento")
 
 
 def ready_order(client, app_id, secret, app_shop_id, order_id):

@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, List, Literal
 
 import httpx
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse
 from sqlalchemy import func, select
@@ -24,7 +25,7 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.tenant import Tenant
 from app.services.admin_audit import log_admin_action
-from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, confirm_order, deliver_order, delivery_details, fetch_order, ready_order
+from app.services.food99_orders import API_ROOT, MAX_ID, Food99Error, cancel_order, confirm_order, deliver_order, delivery_details, fetch_order, ready_order
 from app.services.order_outbox import enqueue_order_status_changed
 
 router = APIRouter(tags=["kds"])
@@ -341,7 +342,25 @@ def update_food99_delivery_order(
     return _advance_food99_order(request, order_id, tenant_id, db, user, target=target)
 
 
-def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
+class Food99Cancellation(BaseModel):
+    reason_id: Literal[1010, 1020, 1030, 1040, 1050, 1060, 1080]
+
+
+@router.post("/api/kds/99food/orders/{order_id}/cancel")
+def cancel_food99_kds_order(
+    request: Request,
+    order_id: str,
+    cancellation: Food99Cancellation,
+    tenant_id: int = Depends(get_request_tenant_id),
+    db: Session = Depends(get_db),
+    user: AdminUser = Depends(require_admin_user),
+):
+    return _advance_food99_order(
+        request, order_id, tenant_id, db, user, target="cancelled", reason_id=cancellation.reason_id,
+    )
+
+
+def _advance_food99_order(request, order_id, tenant_id, db, user, *, target, reason_id=None):
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
     if not re.fullmatch(r"[1-9][0-9]{0,18}", order_id) or int(order_id) > MAX_ID:
         raise HTTPException(404, "Pedido 99Food não encontrado")
@@ -363,6 +382,8 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
     current = test_order.card["status"]
     if current == target or (current in {"ready", "out_for_delivery", "delivered"} and target == "preparing"):
         return {"status": current}
+    if current == "cancelled" or (target == "cancelled" and current not in {"pending", "preparing", "ready"}):
+        raise HTTPException(409, "O pedido está fora da etapa de cancelamento no KDS")
     if target in {"delivery_check", "out_for_delivery"} and current != "ready":
         raise HTTPException(409, "Marque o pedido como pronto antes de iniciar a entrega")
     if target == "delivered" and current != "out_for_delivery":
@@ -390,6 +411,8 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
                         **test_order.card, **delivery_details(details), "status": "delivered", "delivery_address": None,
                     }
                 db.commit()
+                if target == "cancelled" and details.get("cancel_time"):
+                    return {"status": "cancelled"}
                 if target == "delivered" and not details.get("cancel_time"):
                     return {"status": "delivered"}
                 raise HTTPException(409, "O pedido já foi encerrado na 99Food")
@@ -397,7 +420,9 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
                 raise Food99Error("A 99Food ainda não informou quem fará a entrega")
             if target in {"out_for_delivery", "delivered"} and details.get("delivery_type") != 2:
                 raise HTTPException(409, "Esta ação é exclusiva para entrega própria da loja")
-            if target == "delivered":
+            if target == "cancelled":
+                cancel_order(client, app_id, secret, app_shop_id, order_id, reason_id)
+            elif target == "delivered":
                 deliver_order(client, app_id, secret, app_shop_id, order_id)
             elif target == "ready":
                 ready_order(client, app_id, secret, app_shop_id, order_id)
@@ -405,6 +430,7 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
                 confirm_order(client, app_id, secret, app_shop_id, order_id)
     except Food99Error as exc:
         action = {
+            "cancelled": "cancelar o pedido",
             "ready": "marcar o pedido como pronto",
             "preparing": "aceitar o pedido",
             "delivery_check": "consultar a modalidade",
@@ -415,7 +441,7 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
 
     status = current if target == "delivery_check" else target
     test_order.card = {**test_order.card, **delivery_details(details), "status": status}
-    if target == "delivered":
+    if target in {"cancelled", "delivered"}:
         test_order.card = {**test_order.card, "delivery_address": None}
     db.commit()
     return {"status": status}

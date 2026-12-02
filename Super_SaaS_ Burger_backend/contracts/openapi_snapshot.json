@@ -2358,6 +2358,28 @@
         "title": "FiscalTestOrder",
         "type": "object"
       },
+      "Food99Cancellation": {
+        "properties": {
+          "reason_id": {
+            "enum": [
+              1010,
+              1020,
+              1030,
+              1040,
+              1050,
+              1060,
+              1080
+            ],
+            "title": "Reason Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason_id"
+        ],
+        "title": "Food99Cancellation",
+        "type": "object"
+      },
       "ForgotRequest": {
         "properties": {
           "email": {
@@ -10665,6 +10687,56 @@
           }
         },
         "summary": "Accept Food99 Kds Order",
+        "tags": [
+          "kds"
+        ]
+      }
+    },
+    "/api/kds/99food/orders/{order_id}/cancel": {
+      "post": {
+        "operationId": "cancel_food99_kds_order_api_kds_99food_orders__order_id__cancel_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Food99Cancellation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Food99 Kds Order",
         "tags": [
           "kds"
         ]
