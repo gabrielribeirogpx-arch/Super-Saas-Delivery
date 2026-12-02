@@ -6230,6 +6230,21 @@
         "title": "PublicStoreResponse",
         "type": "object"
       },
+      "QuoteRequest": {
+        "properties": {
+          "vehicle_type": {
+            "default": "entrega_moto",
+            "enum": [
+              "entrega_moto",
+              "entrega_car"
+            ],
+            "title": "Vehicle Type",
+            "type": "string"
+          }
+        },
+        "title": "QuoteRequest",
+        "type": "object"
+      },
       "RecoveryRead": {
         "properties": {
           "message": {
@@ -8181,6 +8196,72 @@
         "summary": "Admin Reports",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/admin/99entrega/orders/{order_id}/quote": {
+      "post": {
+        "operationId": "quote_api_admin_99entrega_orders__order_id__quote_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "title": "Order Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tenant_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tenant Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Quote",
+        "tags": [
+          "admin-99entrega"
         ]
       }
     },
