@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronRight, Headset, Inbox, LoaderCircle, MessageCircle, Plus, RefreshCw, Send } from "lucide-react";
+import { ArrowLeft, ChevronRight, Headset, Inbox, LoaderCircle, MessageCircle, Plus, ReceiptText, RefreshCw, Send } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -90,13 +90,13 @@ export default function HelpPage() {
   const cases = list.data?.cases ?? [];
   return (
     <div className="min-w-0 space-y-6 pb-6">
-      <header className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-gradient-to-br from-[#801821] via-[#a21e2b] to-[#6b1723] px-6 py-7 text-white shadow-sm sm:px-8">
+      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-white to-rose-50/80 px-5 py-5 shadow-sm sm:px-7">
         <div className="flex items-start gap-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/25 bg-white/10"><Headset className="size-6" aria-hidden="true" /></span>
-          <div><h1 className="text-3xl font-bold tracking-tight">Central de Ajuda</h1>
-            <p className="mt-2 text-sm text-red-50">Abra um chamado e acompanhe as respostas da equipe Fomizero.</p></div>
+          <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-rose-700"><Headset className="size-6" aria-hidden="true" /></span>
+          <div><h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Central de Ajuda</h1>
+            <p className="mt-1 text-sm text-slate-600">Abra um chamado e acompanhe as respostas da equipe Fomizero.</p></div>
         </div>
-        <Button className="gap-2 bg-white text-red-800 hover:bg-red-50" onClick={() => setCreating(true)}>
+        <Button className="gap-2" onClick={() => setCreating(true)}>
           <Plus className="size-5" aria-hidden="true" /> Abrir chamado
         </Button>
       </header>
@@ -115,17 +115,33 @@ export default function HelpPage() {
               <p className="mt-1 text-sm text-slate-600">Os chamados da sua loja aparecerão aqui.</p>
             </div>
           )}
-          <ul className="divide-y divide-slate-100">
-            {cases.map((item) => <li key={item.id}>
-              <button type="button" aria-pressed={selected === item.id} onClick={() => setSelected(item.id)}
-                className={`flex w-full items-center gap-3 px-5 py-4 text-left outline-offset-[-3px] hover:bg-slate-50 ${selected === item.id ? "bg-red-50/60" : ""}`}>
-                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-slate-100"><MessageCircle className="size-4" aria-hidden="true" /></span>
-                <span className="min-w-0 flex-1"><span className="block text-xs text-slate-600">#{item.id}</span>
-                  <span className="mb-2 block break-words text-sm font-semibold">{item.subject}</span><StatusBadge status={item.status} /></span>
-                <ChevronRight className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
-              </button>
-            </li>)}
-          </ul>
+          {cases.length > 0 && <ul className="grid gap-2.5 p-3">
+            {cases.map((item) => {
+              const isSelected = selected === item.id;
+              return (
+                <li key={item.id}>
+                  <button type="button" aria-pressed={isSelected} onClick={() => setSelected(item.id)}
+                    className={`group flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 ${isSelected ? "border-rose-200 bg-rose-50/60 ring-1 ring-inset ring-rose-100" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}>
+                    <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${isSelected ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"}`}>
+                      <MessageCircle className="size-[18px]" aria-hidden="true" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-xs font-medium tabular-nums text-slate-600">Chamado #{item.id}</span>
+                      <span className="mt-0.5 block break-words text-sm font-semibold leading-snug text-slate-950">{item.subject}</span>
+                      <span className="mt-2 flex flex-wrap items-center gap-2">
+                        <StatusBadge status={item.status} />
+                        {item.order_reference && <span className="inline-flex min-w-0 items-center gap-1 text-xs text-slate-600">
+                          <ReceiptText className="size-3.5 shrink-0" aria-hidden="true" />
+                          <span className="min-w-0 break-words">Pedido {item.order_reference}</span>
+                        </span>}
+                      </span>
+                    </span>
+                    <ChevronRight className={`size-4 shrink-0 self-center ${isSelected ? "text-rose-700" : "text-slate-400 group-hover:text-slate-700"}`} aria-hidden="true" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>}
           {(pages.length > 0 || list.data?.next_before) && <div className="border-t border-slate-100 p-4"><Pages pages={pages} next={list.data?.next_before} onChange={setPages} /></div>}
         </section>
         {selected !== null ? (
