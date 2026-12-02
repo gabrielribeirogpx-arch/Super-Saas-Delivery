@@ -318,9 +318,9 @@ function IFoodOrderRow({ order, refresh }: { order: IFoodOrder; refresh: () => v
     <>
       <TableRow className={cn("border-slate-100 hover:bg-brand-50/40", expanded && "bg-brand-50/60")}>
         <TableCell mobileLabel="Pedido" className="font-semibold text-slate-950">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>#{order.display_id}</span>
-            <Badge variant="outline" className="border-red-200 bg-red-50 px-2 py-0.5">
+          <div className="inline-grid max-w-full grid-cols-[6ch_auto] items-center gap-x-2">
+            <span className="break-all tabular-nums">#{order.display_id}</span>
+            <Badge variant="outline" className="justify-self-start border-red-200 bg-red-50 px-2 py-0.5">
               <img src="/brand/ifood.svg" alt="iFood" width={28} height={15} />
             </Badge>
           </div>
