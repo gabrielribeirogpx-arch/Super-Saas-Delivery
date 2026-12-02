@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { RequestErrorState } from "@/components/request-error-state";
-import { Select } from "@/components/ui/select";
+import { OrderCancellationForm } from "@/components/OrderCancellationForm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -194,6 +194,8 @@ function IFoodDispatchAction({ order, refresh }: { order: IFoodOrder; refresh: (
 
 export function IFoodKdsActions({ order, refresh }: { order: IFoodOrder; refresh: () => void }) {
   const confirmation = useIFoodConfirmation({ order, refresh });
+  const [cancellationOpen, setCancellationOpen] = useState(false);
+  const [cancellationRequested, setCancellationRequested] = useState(false);
   const ready = useMutation({
     mutationFn: () => api.post<{ ready_pending: boolean }>(`${endpoint}/${order.order_id}/ready`),
     onSuccess: refresh,
@@ -201,6 +203,13 @@ export function IFoodKdsActions({ order, refresh }: { order: IFoodOrder; refresh
   const inPreparation = order.state === "CONFIRMED" || order.state === "PREPARATION_STARTED";
   const readyPending = inPreparation && (order.ready_pending || ready.isSuccess);
   const status = readyPending ? "Aviso de pedido pronto enviado ao iFood. Aguardando retorno." : confirmation.state;
+  if (order.cancellation_status === "pending" || (cancellationRequested && order.cancellation_status !== "rejected")) {
+    return <p role="status" className="text-sm font-semibold text-slate-700">Aguardando cancelamento</p>;
+  }
+  if (cancellationOpen && order.can_cancel) {
+    return <IFoodCancellationForm orderId={order.order_id} refusal={order.state === "PLACED"}
+      refresh={() => { setCancellationRequested(true); refresh(); }} close={() => setCancellationOpen(false)} />;
+  }
   return (
     <div className="space-y-2">
       <p role="status" className="text-sm font-semibold text-slate-700">
@@ -216,6 +225,14 @@ export function IFoodKdsActions({ order, refresh }: { order: IFoodOrder; refresh
         </Button>
       )}
       <IFoodDispatchAction order={order} refresh={refresh} />
+      {order.cancellation_status === "rejected" && <p role="status" className="text-sm text-red-700">Cancelamento recusado pelo iFood</p>}
+      {order.can_cancel && <Button type="button" size="lg" variant="outline" className="text-red-700"
+        disabled={ready.isPending || confirmation.confirm.isPending} onClick={() => {
+          setCancellationRequested(false);
+          setCancellationOpen(true);
+        }}>
+        {order.state === "PLACED" ? "Recusar pedido" : "Cancelar pedido"}
+      </Button>}
     </div>
   );
 }
@@ -237,12 +254,12 @@ const statusTone: Record<string, string> = {
   CANCELLED: "border-red-200 bg-red-50 text-red-800",
 };
 
-function IFoodCancellationForm({ orderId, refresh, close }: {
+function IFoodCancellationForm({ orderId, refresh, close, refusal = false }: {
+  refusal?: boolean;
   orderId: string;
   refresh: () => void;
   close: () => void;
 }) {
-  const [reason, setReason] = useState("");
   const reasons = useQuery({
     queryKey: ["ifood-cancellation-reasons", orderId],
     queryFn: () => api.get<{ reasons: { code: string; description: string }[] }>(
@@ -251,7 +268,7 @@ function IFoodCancellationForm({ orderId, refresh, close }: {
     retry: false,
   });
   const cancel = useMutation({
-    mutationFn: () => api.post(`${endpoint}/${orderId}/cancel`, { reason }),
+    mutationFn: (reason: string) => api.post(`${endpoint}/${orderId}/cancel`, { reason }),
     onSuccess: () => {
       refresh();
       close();
@@ -261,42 +278,23 @@ function IFoodCancellationForm({ orderId, refresh, close }: {
   const available = reasons.data?.reasons ?? [];
 
   return (
-    <form className="max-w-md space-y-3" onSubmit={(event) => {
-      event.preventDefault();
-      if (available.some((option) => option.code === reason) && !cancel.isPending) cancel.mutate();
-    }}>
-      {reasons.isPending && <p role="status">Consultando motivos no iFood…</p>}
-      {reasons.isError && (
-        <div className="space-y-2">
+    <OrderCancellationForm
+      reasons={available}
+      refusal={refusal}
+      pending={cancel.isPending}
+      loading={reasons.isFetching}
+      error={cancel.error instanceof ApiError ? cancel.error.message : cancel.isError ? "Não foi possível solicitar o cancelamento." : undefined}
+      onConfirm={(reason) => cancel.mutate(reason)}
+      onClose={close}
+      notice={<>
+        {reasons.isPending && <p role="status">Consultando motivos no iFood…</p>}
+        {reasons.isError && <div className="space-y-2">
           <RequestErrorState error={reasons.error} />
-          <Button type="button" size="sm" variant="outline" onClick={() => { void reasons.refetch(); }}>
-            Consultar novamente
-          </Button>
-        </div>
-      )}
-      {reasons.isSuccess && available.length === 0 && <p>O iFood não disponibilizou motivos para este pedido.</p>}
-      {available.length > 0 && (
-        <label className="block space-y-1">
-          <span>Motivo do cancelamento</span>
-          <Select className="w-full" value={reason} disabled={cancel.isPending} onChange={(event) => setReason(event.target.value)}>
-            <option value="">Selecione o motivo</option>
-            {available.map((option) => <option key={option.code} value={option.code}>{option.description}</option>)}
-          </Select>
-        </label>
-      )}
-      {cancel.error && <p role="alert" className="text-red-700">
-        {cancel.error instanceof ApiError ? cancel.error.message : "Não foi possível solicitar o cancelamento."}
-      </p>}
-      <div className="flex flex-wrap gap-2">
-        {available.length > 0 && (
-          <Button type="submit" size="sm" variant="destructive"
-            disabled={cancel.isPending || reasons.isFetching || !available.some((option) => option.code === reason)}>
-            {cancel.isPending ? "Enviando…" : "Enviar cancelamento ao iFood"}
-          </Button>
-        )}
-        <Button type="button" size="sm" variant="outline" onClick={close} disabled={cancel.isPending}>Voltar</Button>
-      </div>
-    </form>
+          <Button type="button" size="sm" variant="outline" onClick={() => void reasons.refetch()}>Tentar novamente</Button>
+        </div>}
+        {reasons.isSuccess && available.length === 0 && <p>O iFood não disponibilizou motivos para este pedido.</p>}
+      </>}
+    />
   );
 }
 

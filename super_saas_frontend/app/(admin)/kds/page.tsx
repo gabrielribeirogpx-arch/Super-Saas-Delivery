@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select } from "@/components/ui/select";
 import { LoadingExperience } from "@/components/ui/loading-experience";
+import { OrderCancellationForm } from "@/components/OrderCancellationForm";
 import { api, ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
@@ -39,16 +40,15 @@ const food99CancellationReasons = [
   [1050, "Cliente solicitou o cancelamento"],
   [1060, "Sem entregador disponível"],
   [1080, "Outro motivo"],
-] as const;
+].map(([code, description]) => ({ code: String(code), description: String(description) }));
 
 function Food99OrderAction({ orderId, action }: { orderId: string; action: "accept" | "ready" | null }) {
   const label = action === "ready" ? "Marcar pronto" : "Aceitar pedido";
   const cancelLabel = action === "accept" ? "Recusar pedido" : "Cancelar pedido";
   const [showCancellation, setShowCancellation] = useState(false);
-  const [reason, setReason] = useState("");
   const queryClient = useQueryClient();
   const mutation = useMutation({
-    mutationFn: (operation: "accept" | "ready" | "cancel") =>
+    mutationFn: ({ operation, reason }: { operation: "accept" | "ready" | "cancel"; reason?: string }) =>
       api.post(`/api/kds/99food/orders/${orderId}/${operation}`, operation === "cancel" ? { reason_id: Number(reason) } : undefined),
     onSettled: async () => {
       await Promise.all([
@@ -61,31 +61,19 @@ function Food99OrderAction({ orderId, action }: { orderId: string; action: "acce
   return (
     <div className="space-y-2">
       {showCancellation ? (
-        <form className="space-y-2 rounded-lg border border-red-100 p-3" onSubmit={(event) => {
-          event.preventDefault();
-          if (reason && !mutation.isPending) mutation.mutate("cancel");
-        }}>
-          <label className="block text-sm font-medium">
-            Motivo
-            <select required value={reason} onChange={(event) => setReason(event.target.value)}
-              disabled={mutation.isPending} className="mt-1 block w-full rounded-md border border-slate-300 bg-white p-2">
-              <option value="">Selecione um motivo</option>
-              {food99CancellationReasons.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-            </select>
-          </label>
-          <div className="flex flex-wrap gap-2">
-            <Button type="button" variant="outline" disabled={mutation.isPending} onClick={() => {
-              setShowCancellation(false);
-              mutation.reset();
-            }}>Voltar</Button>
-            <Button type="submit" variant="destructive" disabled={!reason || mutation.isPending}>
-              {mutation.isPending ? "Enviando à 99Food…" : `Confirmar ${action === "accept" ? "recusa" : "cancelamento"}`}
-            </Button>
-          </div>
-        </form>
+        <OrderCancellationForm
+          reasons={food99CancellationReasons}
+          refusal={action === "accept"}
+          pending={mutation.isPending}
+          onConfirm={(reason) => mutation.mutate({ operation: "cancel", reason })}
+          onClose={() => {
+            mutation.reset();
+            setShowCancellation(false);
+          }}
+        />
       ) : (
         <div className="flex flex-wrap gap-2">
-          {action && <Button type="button" size="lg" className="flex-1" disabled={mutation.isPending} onClick={() => mutation.mutate(action)}>
+          {action && <Button type="button" size="lg" className="flex-1" disabled={mutation.isPending} onClick={() => mutation.mutate({ operation: action })}>
             {mutation.isPending ? "Confirmando com a 99Food…" : label}
           </Button>}
           <Button type="button" size="lg" variant="outline" className="text-red-700" disabled={mutation.isPending} onClick={() => {
