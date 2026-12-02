@@ -74,7 +74,7 @@ def _process(db, receipt, data, secret):
         if order_id is None:
             raise Food99Error("Missing or invalid order_id")
         terminal = receipt.event_type != "orderNew"
-        existing = db.get(Food99TestOrder, (tenant_id, order_id))
+        existing = db.get(Food99TestOrder, (tenant_id, order_id), with_for_update=terminal)
         if terminal or existing is None:
             card = None
             if not terminal:
@@ -82,13 +82,16 @@ def _process(db, receipt, data, secret):
                     order = fetch_order(client, receipt.app_id, secret, shop, shop_id, order_id)
                 card = kitchen_card(order, order_id, datetime.now(timezone.utc))
 
+            if receipt.event_type == "orderFinish" and existing is not None and existing.card is not None:
+                card = {**existing.card, "status": "delivered", "delivery_address": None}
+
             insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
             statement = insert(Food99TestOrder).values(
                 tenant_id=tenant_id, order_id=order_id, card=card,
             )
             if terminal:
                 statement = statement.on_conflict_do_update(
-                    index_elements=["tenant_id", "order_id"], set_={"card": None},
+                    index_elements=["tenant_id", "order_id"], set_={"card": card},
                 )
             else:
                 statement = statement.on_conflict_do_nothing()

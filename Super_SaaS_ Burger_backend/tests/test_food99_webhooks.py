@@ -219,7 +219,10 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
         assert kds.list_food99_delivery_orders(request, 17, db, None)[0]["delivery_address"] == "Rua de teste, 10"
         assert kds.update_food99_delivery_order(request, order_id, "delivered", 17, db, None) == {"status": "delivered"}
         assert delivered == [order_id]
-        assert kds.list_food99_delivery_orders(request, 17, db, None) == []
+        history = kds.list_food99_delivery_orders(request, 17, db, None)
+        assert len(history) == 1
+        assert history[0]["status"] == "delivered"
+        assert history[0]["delivery_address"] is None
 
     assert attempts == [order_id, order_id]
     assert ready_attempts == [order_id, order_id]

@@ -158,7 +158,7 @@ def list_kds_orders(
         test_cards = list(db.scalars(select(Food99TestOrder.card).where(
             Food99TestOrder.tenant_id == tenant_id,
             Food99TestOrder.card.is_not(None),
-            Food99TestOrder.card["status"].as_string() != "out_for_delivery",
+            Food99TestOrder.card["status"].as_string().in_(["pending", "preparing", "ready"]),
         )).all())
     if not orders:
         return test_cards
@@ -319,7 +319,7 @@ def list_food99_delivery_orders(
     require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
     cards = db.scalars(select(Food99TestOrder.card).where(
         Food99TestOrder.tenant_id == tenant_id,
-        Food99TestOrder.card["status"].as_string().in_(["ready", "out_for_delivery"]),
+        Food99TestOrder.card["status"].as_string().in_(["ready", "out_for_delivery", "delivered"]),
     ))
     return [{
         key: card.get(key) for key in (
@@ -361,7 +361,7 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
         raise HTTPException(404, "Pedido 99Food indisponível")
 
     current = test_order.card["status"]
-    if current == target or (current in {"ready", "out_for_delivery"} and target == "preparing"):
+    if current == target or (current in {"ready", "out_for_delivery", "delivered"} and target == "preparing"):
         return {"status": current}
     if target in {"delivery_check", "out_for_delivery"} and current != "ready":
         raise HTTPException(409, "Marque o pedido como pronto antes de iniciar a entrega")
@@ -383,9 +383,18 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
         with httpx.Client(base_url=API_ROOT, timeout=4) as client:
             details = fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id)
             if details.get("cancel_time") or details.get("complete_time"):
-                test_order.card = None
+                if details.get("cancel_time"):
+                    test_order.card = None
+                else:
+                    test_order.card = {
+                        **test_order.card, **delivery_details(details), "status": "delivered", "delivery_address": None,
+                    }
                 db.commit()
+                if target == "delivered" and not details.get("cancel_time"):
+                    return {"status": "delivered"}
                 raise HTTPException(409, "O pedido já foi encerrado na 99Food")
+            if target == "delivery_check" and details.get("delivery_type") not in (1, 2):
+                raise Food99Error("A 99Food ainda não informou quem fará a entrega")
             if target in {"out_for_delivery", "delivered"} and details.get("delivery_type") != 2:
                 raise HTTPException(409, "Esta ação é exclusiva para entrega própria da loja")
             if target == "delivered":
@@ -405,10 +414,9 @@ def _advance_food99_order(request, order_id, tenant_id, db, user, *, target):
         raise HTTPException(502, f"Não foi possível {action}. {exc}") from None
 
     status = current if target == "delivery_check" else target
+    test_order.card = {**test_order.card, **delivery_details(details), "status": status}
     if target == "delivered":
-        test_order.card = None
-    else:
-        test_order.card = {**test_order.card, **delivery_details(details), "status": status}
+        test_order.card = {**test_order.card, "delivery_address": None}
     db.commit()
     return {"status": status}
 
