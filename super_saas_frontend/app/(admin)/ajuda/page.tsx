@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AccessDenied } from "@/components/access-denied";
+import { SupportAgentIcon } from "@/components/support-agent-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supportNotificationsKey } from "@/components/support-header-actions";
@@ -247,7 +248,9 @@ function CaseConversation({ caseId, onClose, onToast }: { caseId: number; onClos
               return (
                 <li key={message.id} className={`max-w-[95%] space-y-2 rounded-xl border px-4 py-3 text-sm sm:max-w-[88%] ${message.visibility === "support" ? "border-slate-200 bg-white" : "ml-auto border-red-100 bg-red-50/70"}`}>
                   <div className="flex flex-wrap justify-between gap-2">
-                    <strong>{message.visibility === "support" ? "Suporte Fomizero" : "Restaurante"}</strong>
+                    <strong className="inline-flex items-center gap-1.5">
+                      {message.visibility === "support" ? <><SupportAgentIcon />Suporte Fomizero</> : "Restaurante"}
+                    </strong>
                     <time className="text-xs text-slate-600" dateTime={timestamp}>{new Date(timestamp).toLocaleString("pt-BR")}</time>
                   </div>
                   <p className="whitespace-pre-wrap break-words">{message.note}</p>

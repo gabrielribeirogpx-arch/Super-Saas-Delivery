@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, ClipboardList, Headset, LockKeyhole, MessageS
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 
+import { SupportAgentIcon } from "@/components/support-agent-icon";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -332,12 +333,7 @@ export function SupportCase({ caseId, summary, onClose }: { caseId: number; summ
                         <p className="flex items-center gap-1.5 break-all text-xs font-semibold text-slate-700"><Icon className="size-3.5 shrink-0" aria-hidden="true" />{internal ? "Nota interna" : event.visibility === "support" ? "Resposta ao restaurante" : "Mensagem do restaurante"}</p>
                         <p className="mt-1 flex min-w-0 items-center gap-1.5 font-semibold">
                           {event.visibility === "support" && (
-                            <svg aria-hidden="true" className="size-4 shrink-0 text-rose-700" viewBox="0 0 24 24"
-                              fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                              <path d="M4 12V10a8 8 0 0 1 16 0v2M4 11H3v3a2 2 0 0 0 2 2h1v-5H4Zm16 0h1v3a2 2 0 0 1-2 2h-1v-5h2Zm-1 5a3 3 0 0 1-3 3h-2" />
-                              <circle cx="12" cy="10" r="3" />
-                              <path d="M6 22a6 6 0 0 1 12 0" />
-                            </svg>
+                            <SupportAgentIcon />
                           )}
                           <span className="min-w-0 break-words">{event.operator_name}</span>
                         </p>
