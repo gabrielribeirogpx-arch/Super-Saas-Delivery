@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError } from "@/components/request-error-state";
@@ -71,6 +71,24 @@ export default function OperationsPage() {
   const [search, setSearch] = useState("");
   const [storePages, setStorePages] = useState([0]);
   const [selection, setSelection] = useState<{ id: number; userPages: number[] } | null>(null);
+  const storeDialog = useRef<HTMLDialogElement>(null);
+  const hasSelection = selection !== null;
+
+  useEffect(() => {
+    const dialog = storeDialog.current;
+    if (!hasSelection || !dialog) return;
+
+    dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
+    };
+  }, [hasSelection]);
+
+  function closeStoreDialog() {
+    storeDialog.current?.close();
+    setSelection(null);
+  }
+
   const stores = useQuery({
     ...queryOptions,
     queryKey: ["platform-operations", "stores", search, storePages.at(-1)],
@@ -142,7 +160,7 @@ export default function OperationsPage() {
                     <TableCell mobileLabel="Domínio">{store.custom_domain || store.slug}</TableCell>
                     <TableCell mobileLabel="Situação">{store.is_active ? "Ativa" : "Inativa"}</TableCell>
                     <TableCell mobileLabel="Ações">
-                      <Button variant="outline" size="sm" onClick={() => setSelection({ id: store.id, userPages: [0] })}>
+                      <Button variant="outline" size="sm" aria-haspopup="dialog" onClick={() => setSelection({ id: store.id, userPages: [0] })}>
                         Ver ficha
                       </Button>
                     </TableCell>
@@ -158,54 +176,71 @@ export default function OperationsPage() {
         </CardContent>
       </Card>
       {selection && (
-        <Card aria-live="polite">
-          <CardHeader><CardTitle>{detail.data?.store.business_name ?? "Ficha da loja"}</CardTitle></CardHeader>
-          <CardContent className="space-y-4">
-            {detail.isLoading && <p>Carregando ficha…</p>}
-            {detail.isError && <p role="alert">Não foi possível carregar a ficha da loja.</p>}
-            {detail.data && (
-              <>
-                <dl className="grid gap-3 sm:grid-cols-2">
-                  <div>
-                    <dt className="font-semibold">Assinatura</dt>
-                    <dd>{detail.data.subscription
-                      ? `${detail.data.subscription.plan_name} · ${subscriptionLabels[detail.data.subscription.status] ?? detail.data.subscription.status}`
-                      : "Sem assinatura registrada"}</dd>
-                  </div>
-                  <div>
-                    <dt className="font-semibold">iFood</dt>
-                    <dd>
-                      {ifood?.connection_status
-                        ? ifoodLabels[ifood.connection_status]
-                        : ifood?.merchant_name ?? "Sem conexão registrada"}
-                      {ifood?.environment === "test" && " · Ambiente de teste"}
-                      {ifood?.connection_status && ifood.merchant_name && ` · ${ifood.merchant_name}`}
-                    </dd>
-                  </div>
-                </dl>
-                <h2 className="font-semibold">Usuários da loja</h2>
-                {detail.data.users.length === 0 && <p>Nenhum usuário nesta página.</p>}
-                <ul className="divide-y">
-                  {detail.data.users.map((user) => (
-                    <li className="break-words py-2 text-sm" key={user.id}>
-                      <strong>{user.name}</strong> · {user.email} · {user.role} · {user.active ? "Ativo" : "Inativo"}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <Pagination
-              previous={selection.userPages.length > 1
-                ? () => setSelection({ ...selection, userPages: selection.userPages.slice(0, -1) })
-                : undefined}
-              next={nextUserPage
-                ? () => setSelection({ ...selection, userPages: [...selection.userPages, nextUserPage] })
-                : undefined}
-            />
-          </CardContent>
-        </Card>
+        <dialog
+          ref={storeDialog}
+          aria-labelledby="store-dialog-title"
+          onCancel={(event) => {
+            event.preventDefault();
+            closeStoreDialog();
+          }}
+          className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-5xl overflow-y-auto overscroll-contain rounded-2xl border border-slate-200 bg-slate-50 p-0 text-slate-950 shadow-xl backdrop:bg-slate-950/40"
+        >
+          <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b bg-white px-4 py-3 sm:px-6">
+            <h2 id="store-dialog-title" className="min-w-0 break-words text-lg font-semibold">
+              {detail.data?.store.business_name ?? "Ficha da loja"}
+            </h2>
+            <Button variant="outline" size="sm" onClick={closeStoreDialog}>Fechar</Button>
+          </div>
+          <div className="space-y-4 p-4 sm:p-6">
+            <Card>
+              <CardContent className="space-y-4 pt-4" aria-live="polite">
+                {detail.isLoading && <p>Carregando ficha…</p>}
+                {detail.isError && <p role="alert">Não foi possível carregar a ficha da loja.</p>}
+                {detail.data && (
+                  <>
+                    <dl className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <dt className="font-semibold">Assinatura</dt>
+                        <dd>{detail.data.subscription
+                          ? `${detail.data.subscription.plan_name} · ${subscriptionLabels[detail.data.subscription.status] ?? detail.data.subscription.status}`
+                          : "Sem assinatura registrada"}</dd>
+                      </div>
+                      <div>
+                        <dt className="font-semibold">iFood</dt>
+                        <dd>
+                          {ifood?.connection_status
+                            ? ifoodLabels[ifood.connection_status]
+                            : ifood?.merchant_name ?? "Sem conexão registrada"}
+                          {ifood?.environment === "test" && " · Ambiente de teste"}
+                          {ifood?.connection_status && ifood.merchant_name && ` · ${ifood.merchant_name}`}
+                        </dd>
+                      </div>
+                    </dl>
+                    <h2 className="font-semibold">Usuários da loja</h2>
+                    {detail.data.users.length === 0 && <p>Nenhum usuário nesta página.</p>}
+                    <ul className="divide-y">
+                      {detail.data.users.map((user) => (
+                        <li className="break-words py-2 text-sm" key={user.id}>
+                          <strong>{user.name}</strong> · {user.email} · {user.role} · {user.active ? "Ativo" : "Inativo"}
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+                <Pagination
+                  previous={selection.userPages.length > 1
+                    ? () => setSelection({ ...selection, userPages: selection.userPages.slice(0, -1) })
+                    : undefined}
+                  next={nextUserPage
+                    ? () => setSelection({ ...selection, userPages: [...selection.userPages, nextUserPage] })
+                    : undefined}
+                />
+              </CardContent>
+            </Card>
+            {detail.isSuccess && <StoreSupport key={selection.id} storeId={selection.id} />}
+          </div>
+        </dialog>
       )}
-      {selection && detail.data && <StoreSupport key={selection.id} storeId={selection.id} />}
     </main>
   );
 }
