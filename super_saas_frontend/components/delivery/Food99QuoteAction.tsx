@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 
@@ -51,7 +50,9 @@ export function Food99QuoteAction({ orderId, marketplace = false, dispatch }: {
         <Button type="button" variant="outline"
           className="h-auto min-h-10 w-full gap-2 whitespace-normal rounded-xl border-yellow-200 bg-yellow-50/60 px-2 py-2 font-semibold leading-tight text-slate-900 shadow-sm hover:border-yellow-300 hover:bg-yellow-100"
           aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-          <Truck className="size-4 shrink-0" aria-hidden="true" />
+          <span className="grid h-6 w-8 shrink-0 place-items-center rounded-md bg-white ring-1 ring-yellow-100">
+            <img src="/brand/99.png" alt="" width={20} height={20} />
+          </span>
           Cotar entrega pela 99Entrega
         </Button>
       </div>
