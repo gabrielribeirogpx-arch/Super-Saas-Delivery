@@ -13,6 +13,7 @@ from app.models.ifood_connection import IFoodConnection
 from app.models.plan import Plan
 from app.models.subscription import Subscription
 from app.models.tenant import Tenant
+from app.services.ifood_orders import pilot_connection_status
 
 
 def require_platform_operator(response: Response, user: AdminUser = Depends(require_admin_user)):
@@ -85,9 +86,20 @@ def store_detail(
         .join(Plan, Plan.id == Subscription.plan_id)
         .where(Subscription.tenant_id == store_id)
     ).mappings().one_or_none()
-    ifood = db.execute(
-        select(IFoodConnection.merchant_name).where(IFoodConnection.tenant_id == store_id)
-    ).mappings().one_or_none()
+    pilot = pilot_connection_status(store_id)
+    if pilot is not None:
+        ifood = {"environment": "test", "connection_status": pilot[0], "merchant_name": None}
+    else:
+        merchant_name = db.scalar(
+            select(IFoodConnection.merchant_name).where(IFoodConnection.tenant_id == store_id)
+        )
+        ifood = None
+        if merchant_name is not None:
+            ifood = {
+                "environment": "production",
+                "connection_status": "registered",
+                "merchant_name": merchant_name,
+            }
     return {
         "store": store,
         "users": users[:PAGE_SIZE],
