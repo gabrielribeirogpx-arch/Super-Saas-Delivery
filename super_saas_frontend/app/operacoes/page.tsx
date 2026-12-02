@@ -206,9 +206,9 @@ export default function OperationsPage() {
   const alertCount = data ? data.subscriptions.past_due + data.pending_food99 + data.subscriptions.trial_ending : 0;
 
   return (
-    <div className="min-h-dvh bg-[#f7f8fb] text-slate-950 lg:grid lg:grid-cols-[220px_minmax(0,1fr)]">
-      <aside className="border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-dvh lg:border-b-0 lg:border-r">
-        <div className="flex items-center gap-3 px-4 py-4 lg:px-5 lg:py-7">
+    <div className="min-h-dvh bg-[#f7f8fb] text-slate-950 lg:grid [--ops-gutter:clamp(0.75rem,1.65vw,1.65rem)] lg:grid-cols-[clamp(11.75rem,15vw,13.25rem)_minmax(0,1fr)]">
+      <aside className="border-b border-slate-200 bg-white lg:sticky lg:top-0 lg:h-dvh lg:overflow-y-auto lg:border-b-0 lg:border-r">
+        <div className="flex items-center gap-2.5 px-4 py-4 lg:py-5">
           <Image src="/brand/fomizero-horizontal.svg" alt="Fomizero" width={118} height={34} priority />
           <span className="rounded-full bg-red-50 px-2 py-1 text-xs font-bold text-red-800">SaaS</span>
         </div>
@@ -216,17 +216,17 @@ export default function OperationsPage() {
           {workspaces.map(({ id, label, icon: Icon }) => (
             <button type="button" key={id} aria-current={workspace === id ? "page" : undefined} disabled={!data}
               onClick={() => navigate(id)}
-              className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2.5 text-left text-sm font-semibold focus-visible:outline-red-700 ${workspace === id ? "bg-red-600 text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"}`}>
+              className={`flex shrink-0 items-center gap-2 rounded-xl px-2.5 py-2.5 text-left max-lg:whitespace-nowrap text-sm font-semibold focus-visible:outline-red-700 ${workspace === id ? "bg-red-600 text-white shadow-sm" : "text-slate-700 hover:bg-slate-100"}`}>
               <Icon className="size-4 shrink-0" aria-hidden="true" />{label}
               {id === "cases" && !!data?.open_cases && <span className={`ml-auto rounded-full px-1.5 text-xs ${workspace === id ? "bg-white text-red-800" : "bg-red-50 text-red-800"}`}>{data.open_cases}</span>}
             </button>
           ))}
         </nav>
       </aside>
-      <main className="min-w-0 space-y-4 px-3 pb-8 sm:px-5 xl:px-7">
-        <header className="relative -mx-3 flex flex-wrap items-center justify-between gap-4 border-b border-rose-100/70 bg-[radial-gradient(ellipse_at_top_right,_#ffe4e8,_white_68%)] px-4 py-5 sm:-mx-5 sm:px-5 xl:-mx-7 xl:px-7">
+      <main className="min-w-0 space-y-4 px-[var(--ops-gutter)] pb-8">
+        <header className="relative mx-[calc(-1*var(--ops-gutter))] flex flex-wrap items-center justify-between gap-3 border-b border-rose-100/70 bg-[radial-gradient(ellipse_at_top_right,_#ffe4e8,_white_68%)] px-[var(--ops-gutter)] py-[clamp(0.75rem,1.2vw,1.25rem)]">
           <div>
-            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{workspace === "overview" ? "Central de Operações" : workspaces.find(({ id }) => id === workspace)?.label}</h1>
+            <h1 className="text-[clamp(1.45rem,2.1vw,1.875rem)] font-bold leading-tight tracking-tight">{workspace === "overview" ? "Central de Operações" : workspaces.find(({ id }) => id === workspace)?.label}</h1>
             {workspace === "overview" && <p className="mt-1 text-sm text-slate-600">Visão geral e controle completo da plataforma Fomizero.</p>}
           </div>
           {data && <div className="flex items-center gap-3">
