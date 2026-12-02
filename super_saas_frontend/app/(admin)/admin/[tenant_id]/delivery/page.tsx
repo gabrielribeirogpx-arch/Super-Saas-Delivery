@@ -30,6 +30,7 @@ interface DeliveryAddress {
 interface DeliveryOrder {
   id: number;
   daily_order_number?: number | null;
+  channel?: string | null;
   status: string;
   cliente_nome: string;
   cliente_telefone: string;
@@ -294,6 +295,7 @@ export default function AdminDeliveryPage() {
   const ifoodRows = rows.filter((row) => row.provider === "ifood");
 
   function renderOrder(order: DeliveryOrder, storeId: number) {
+    const fromFomizeroMenu = ["own_store", "public_menu"].includes(order.channel?.trim().toLowerCase() ?? "");
     const normalizedStatus = (order.status || "").toUpperCase();
     const statusLabel = STATUS_LABEL[normalizedStatus] ?? "Status indisponível";
     const shipmentState = order.ifood_on_demand ? shipmentStatuses.get(order.id)?.toUpperCase() : undefined;
@@ -336,7 +338,9 @@ export default function AdminDeliveryPage() {
               : shipmentStage === "problem" || shipmentStage === "cancelled" ? "bg-red-50 text-red-800"
               : isOutForDelivery || shipmentStage === "route" ? "bg-violet-50 text-violet-800"
               : "bg-amber-50 text-amber-800"}
-            brand={order.ifood_on_demand && <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-red-600">
+            brand={fromFomizeroMenu ? (
+              <img src="/brand/fomizero-simbolo.svg" width={40} height={40} className="size-10 shrink-0 object-contain" alt="Pedido do cardápio Fomizero" />
+            ) : order.ifood_on_demand && <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-red-600">
               <img src="/brand/ifood.svg" width={23} height={13} className="brightness-0 invert" alt="iFood" />
             </span>}
           />
