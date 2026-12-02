@@ -30,6 +30,8 @@ type CaseSummary = {
 };
 type CaseDetail = {
   id: number;
+  subject: string;
+  order_reference: string | null;
   status: Status;
   version: number;
   assignee_id: number | null;
@@ -156,7 +158,7 @@ export function SupportQueue() {
             {list.isFetching && <p role="status">Carregando chamados…</p>}
             <ErrorText error={list.error} />
             {list.data?.cases.length === 0 && <p>Nenhum chamado encontrado.</p>}
-            {selected && <SupportCase key={selected.id} item={selected} onClose={() => setSelected(null)} />}
+            {selected && <SupportCase key={selected.id} caseId={selected.id} onClose={() => setSelected(null)} />}
             <ul className="divide-y">
               {list.data?.cases.map((item) => (
                 <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
@@ -179,7 +181,7 @@ export function SupportQueue() {
   );
 }
 
-function SupportCase({ item, onClose }: { item: CaseSummary; onClose: () => void }) {
+export function SupportCase({ caseId, onClose }: { caseId: number; onClose: () => void }) {
   const [pages, setPages] = useState<number[]>([]);
   const [editing, setEditing] = useState(false);
   const panel = useRef<HTMLElement>(null);
@@ -188,8 +190,8 @@ function SupportCase({ item, onClose }: { item: CaseSummary; onClose: () => void
   }, []);
   const before = pages.at(-1);
   const detail = useQuery({
-    queryKey: [...queueKey, "detail", item.id, before],
-    queryFn: () => api.get<CaseDetail>(`${base}/support-cases/${item.id}${before ? `?before=${before}` : ""}`),
+    queryKey: [...queueKey, "detail", caseId, before],
+    queryFn: () => api.get<CaseDetail>(`${base}/support-cases/${caseId}${before ? `?before=${before}` : ""}`),
     retry: false,
     refetchOnWindowFocus: false,
   });
@@ -197,10 +199,10 @@ function SupportCase({ item, onClose }: { item: CaseSummary; onClose: () => void
   return (
     <section ref={panel} tabIndex={-1} className="space-y-4 rounded-xl border p-4" aria-label="Detalhes do chamado">
       <div className="flex flex-wrap justify-between gap-2">
-        <h3 className="font-semibold break-words">#{item.id} · {item.subject}</h3>
+        <h3 className="font-semibold break-words">#{caseId} · {detail.data?.subject ?? "Chamado"}</h3>
         <Button size="sm" variant="outline" onClick={onClose}>Fechar chamado</Button>
       </div>
-      {item.order_reference && <p className="break-words text-sm">Pedido {item.order_reference}</p>}
+      {detail.data?.order_reference && <p className="break-words text-sm">Pedido {detail.data.order_reference}</p>}
       {detail.isFetching && <p role="status">Carregando andamento…</p>}
       <ErrorText error={detail.error} />
       {detail.data && (

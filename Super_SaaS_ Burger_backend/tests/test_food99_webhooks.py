@@ -375,10 +375,10 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
     from datetime import datetime, timezone
 
     from app.models.admin_user import AdminUser
-    from app.routers import platform_operations as operations
+    from app.routers import platform_operations as operations, platform_support_cases as cases
 
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    for model in (operations.Tenant, operations.Food99Callback, operations.Food99TestOrder, operations.Food99CallbackFailure):
+    for model in (operations.Tenant, operations.Food99Callback, operations.Food99TestOrder, operations.Food99CallbackFailure, operations.PlatformSupportCase, cases.Event, AdminUser):
         model.__table__.create(engine)
 
     now = datetime.now(timezone.utc)
@@ -402,8 +402,9 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
 
     app = FastAPI()
     app.include_router(operations.router)
+    app.include_router(cases.router)
     app.dependency_overrides[get_db] = database
-    app.dependency_overrides[operations.require_admin_user] = lambda: AdminUser(id=22)
+    app.dependency_overrides[operations.require_admin_user] = lambda: AdminUser(id=22, name="Suporte")
     monkeypatch.setenv("FOOD99_TEST_TENANT_SLUG", "tempero")
     monkeypatch.setenv("FOOD99_TEST_APP_ID", "123")
     monkeypatch.setenv("FOOD99_TEST_APP_SHOP_ID", "shop")
@@ -431,3 +432,23 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
             "source": "99food", "reference": "3",
         }).json()
         assert diagnostic["food99_failure_reason"] == "order_lookup_failed"
+        endpoint = f"/api/platform/operations/stores/17/food99-failures/{2:064x}/support-case"
+        headers = {"X-Platform-Support": "1"}
+        monkeypatch.delenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", raising=False)
+        assert client.post(endpoint, headers=headers).status_code == 403
+        monkeypatch.setenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "22")
+        assert client.post(endpoint.replace("/17/", "/18/"), headers=headers).status_code == 404
+        assert client.post(endpoint.replace(f"{2:064x}", f"{1:064x}"), headers=headers).status_code == 409
+        created = client.post(endpoint, headers=headers)
+        assert created.status_code == 200
+        case_id = created.json()["id"]
+        assert client.post(endpoint, headers=headers).json() == {"id": case_id}
+        row = client.get(path, params={"before_at": cursor["at"], "before_id": cursor["id"]}).json()["failures"][0]
+        assert row["case_id"] == case_id and "escalation_id" not in row
+        with Session(engine) as db, db.begin():
+            db.add(operations.Food99TestOrder(tenant_id=17, order_id="3", card={"status": "pending"}))
+        assert client.get(path, params={"before_at": cursor["at"], "before_id": cursor["id"]}).json()["failures"] == []
+        detail = client.get(f"/api/platform/operations/support-cases/{case_id}").json()
+        assert detail["order_reference"] == "3"
+        assert len(detail["events"]) == 1
+        assert "Falha ao consultar ou importar o pedido" in detail["events"][0]["note"]

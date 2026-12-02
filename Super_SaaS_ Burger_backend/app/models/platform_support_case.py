@@ -8,12 +8,14 @@ class PlatformSupportCase(Base):
     __table_args__ = (
         Index("ix_support_cases_store_id", "tenant_id", "id"),
         Index("ix_support_cases_status_id", "status", "id"),
+        Index("ux_support_cases_food99_failure", "food99_failure_digest", unique=True),
     )
 
     id = Column(Integer, primary_key=True)
     tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False)
     subject = Column(String(160), nullable=False)
     order_reference = Column(String(64))
+    food99_failure_digest = Column(String(64))
     status = Column(String(32), nullable=False)
     assignee_id = Column(Integer)
     version = Column(Integer, nullable=False, default=1)

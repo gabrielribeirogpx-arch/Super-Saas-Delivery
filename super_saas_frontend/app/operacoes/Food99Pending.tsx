@@ -1,14 +1,15 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 
 import { Food99RetryFeedback, useFood99Retry } from "./food99Retry";
+import { SupportCase } from "./SupportCases";
 import { failureReasons } from "./IntegrationHealth";
 
 type Cursor = { at: string; id: string };
@@ -20,6 +21,8 @@ type Failure = {
   reason: string;
   failed_at: string;
   retry_id?: string;
+  escalation_id?: string;
+  case_id?: number | null;
 };
 
 export function Food99Pending({ onDiagnose }: {
@@ -31,6 +34,21 @@ export function Food99Pending({ onDiagnose }: {
   const [pages, setPages] = useState<Cursor[]>([]);
   const cursor = pages.at(-1);
   const retry = useFood99Retry();
+  const [caseId, setCaseId] = useState<number | null>(null);
+  const client = useQueryClient();
+  const escalate = useMutation({
+    mutationFn: ({ storeId, id }: { storeId: number; id: string }) =>
+      api.post<{ id: number }>(
+        `/api/platform/operations/stores/${storeId}/food99-failures/${id}/support-case`,
+        undefined,
+        { "X-Platform-Support": "1" },
+      ),
+    onSuccess: ({ id }) => {
+      setCaseId(id);
+      void client.invalidateQueries({ queryKey: ["platform-operations", "support-cases"] });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "food99-pending"] });
+    },
+  });
   const pending = useQuery({
     queryKey: ["platform-operations", "food99-pending", store, cursor],
     enabled: open,
@@ -60,6 +78,7 @@ export function Food99Pending({ onDiagnose }: {
               event.preventDefault();
               setStore(filter.trim());
               setPages([]);
+              setCaseId(null);
             }}>
               <label className="block text-sm">ID da loja
                 <Input value={filter} placeholder="Todas as lojas" inputMode="numeric" pattern="[1-9][0-9]*"
@@ -71,6 +90,11 @@ export function Food99Pending({ onDiagnose }: {
               </Button>
             </form>
             <Food99RetryFeedback retry={retry} />
+            {escalate.isError && <p role="alert" className="text-sm text-red-700">
+              {escalate.error instanceof ApiError && [403, 404, 409].includes(escalate.error.status)
+                ? escalate.error.message : "Não foi possível abrir o chamado."}
+            </p>}
+            {caseId !== null && <SupportCase key={caseId} caseId={caseId} onClose={() => setCaseId(null)} />}
             {pending.isFetching && <p role="status">Carregando pendências…</p>}
             {pending.isError && <p role="alert">Não foi possível consultar as pendências.</p>}
             {pending.data?.failures.length === 0 && <p>Nenhuma pendência registrada.</p>}
@@ -86,6 +110,13 @@ export function Food99Pending({ onDiagnose }: {
                       <p>{failureReasons[failure.reason] ?? "Falha de processamento"} · <time dateTime={timestamp}>{new Date(timestamp).toLocaleString("pt-BR")}</time></p>
                     </div>
                     <div className="flex flex-wrap gap-2">
+                      {failure.case_id ? (
+                        <Button size="sm" variant="outline" onClick={() => setCaseId(failure.case_id ?? null)}>Ver chamado</Button>
+                      ) : failure.escalation_id && (
+                        <Button size="sm" variant="outline" disabled={escalate.isPending} onClick={() => {
+                          if (failure.escalation_id) escalate.mutate({ storeId: failure.tenant_id, id: failure.escalation_id });
+                        }}>Abrir chamado</Button>
+                      )}
                       {failure.retry_id && <Button variant="outline" size="sm" disabled={retry.isPending}
                         onClick={() => {
                           if (failure.retry_id) retry.mutate({ id: failure.retry_id, storeId: failure.tenant_id, orderId: failure.order_id });
