@@ -1,11 +1,14 @@
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.deps import require_role
+from app.models.platform_support_case import MerchantSupportRead
 from app.routers.platform_operations import PAGE_SIZE
 from app.routers.platform_support_cases import Case, CaseCreate, Event, PublicCaseReply, record_case_event
 
@@ -85,3 +88,45 @@ def reply(
     record_case_event(db, case, user, payload.note, visibility="merchant")
     db.commit()
     return {"id": case_id}
+
+@router.get("/notifications")
+def notifications(user=Depends(support_user), db: Session = Depends(get_db)):
+    read = MerchantSupportRead
+    latest = (
+        select(Case.id.label("case_id"), Case.subject, func.max(Event.id).label("event_id"))
+        .join(Event, Event.case_id == Case.id)
+        .outerjoin(read, and_(read.case_id == Case.id, read.user_id == user.id))
+        .where(
+            Case.tenant_id == user.tenant_id, Case.merchant_visible.is_(True),
+            Event.visibility == "support", Event.id > func.coalesce(read.last_event_id, 0),
+        )
+        .group_by(Case.id, Case.subject)
+        .order_by(func.max(Event.id).desc())
+        .limit(21)
+    ).subquery()
+    rows = db.execute(select(
+        latest.c.case_id, latest.c.subject, Event.created_at,
+    ).join_from(latest, Event, Event.id == latest.c.event_id).order_by(latest.c.event_id.desc())).mappings().all()
+    return {"notifications": rows[:20], "has_more": len(rows) > 20}
+
+
+@router.post("/cases/{case_id}/read/{event_id}", status_code=204)
+def mark_read(
+    case_id: int, event_id: int, x_platform_support: Literal["1"] = Header(),
+    user=Depends(support_user), db: Session = Depends(get_db),
+):
+    case = find_case(db, user, case_id)
+    if db.scalar(select(Event.id).where(
+        Event.id == event_id, Event.case_id == case.id, Event.visibility == "support",
+    )) is None:
+        raise HTTPException(404, "Resposta não encontrada")
+    insert = sqlite_insert if db.get_bind().dialect.name == "sqlite" else pg_insert
+    read = MerchantSupportRead
+    statement = insert(read).values(user_id=user.id, case_id=case.id, last_event_id=event_id)
+    db.execute(statement.on_conflict_do_update(
+        index_elements=[read.user_id, read.case_id],
+        set_={"last_event_id": statement.excluded.last_event_id},
+        where=read.last_event_id < statement.excluded.last_event_id,
+    ))
+    db.commit()
+    return Response(status_code=204, headers={"Cache-Control": "private, no-store"})

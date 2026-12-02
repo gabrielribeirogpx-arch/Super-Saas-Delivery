@@ -37,3 +37,11 @@ class PlatformSupportCaseEvent(Base):
     status = Column(String(32), nullable=False)
     assignee_id = Column(Integer)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class MerchantSupportRead(Base):
+    __tablename__ = "merchant_support_reads"
+
+    user_id = Column(Integer, ForeignKey("admin_users.id", ondelete="CASCADE"), primary_key=True)
+    case_id = Column(Integer, ForeignKey("platform_support_cases.id", ondelete="CASCADE"), primary_key=True)
+    last_event_id = Column(Integer, nullable=False)

@@ -22,6 +22,7 @@ import { sidebarItems } from "@/components/sidebar";
 import { useSession } from "@/hooks/use-session";
 import { usePlanAccess } from "@/hooks/use-plan-access";
 import { featureBlocked, routeFeature } from "@/lib/planAccess";
+import { SupportHeaderActions } from "@/components/support-header-actions";
 import { canAccessMerchantSupport, isDeliveryRole } from "@/lib/authorization";
 import { canReviewBilling } from "@/lib/billingReviews";
 import { cn } from "@/lib/utils";
@@ -56,8 +57,7 @@ export function Topbar() {
   const items = sidebarItems.filter(
     (item) =>
       (!deliveryOnly || item.label === "Entregas") &&
-      (item.label !== "Assinaturas" || canReviewBilling(session?.role)) &&
-      (item.label !== "Ajuda" || canAccessMerchantSupport(session?.role)),
+      (item.label !== "Assinaturas" || canReviewBilling(session?.role)),
   );
   const tabs = deliveryOnly
     ? [
@@ -129,8 +129,13 @@ export function Topbar() {
     }
   };
 
+  const supportUser = session && canAccessMerchantSupport(session.role) ? session : null;
+
   return (
     <>
+      {supportUser && <div className="hidden justify-end border-b border-slate-200/70 bg-white px-6 py-2 lg:flex [.admin-shell:has(.tv-mode)_&]:hidden">
+        <SupportHeaderActions user={supportUser} />
+      </div>}
       <header className="admin-mobile-header sticky top-0 z-20 border-b border-slate-200/70 bg-white/95 px-4 backdrop-blur-xl lg:hidden">
         <div className="flex h-16 items-center justify-between gap-3">
           <Link
@@ -150,6 +155,8 @@ export function Topbar() {
           <span className="min-w-0 truncate text-sm font-semibold text-slate-600">
             {title}
           </span>
+          <div className="flex shrink-0 items-center gap-2">
+          {supportUser && <SupportHeaderActions user={supportUser} />}
           <button
             type="button"
             onClick={() => setIsOpen(true)}
@@ -161,6 +168,7 @@ export function Topbar() {
           >
             <Menu className="h-5 w-5" />
           </button>
+          </div>
         </div>
         {offline && (
           <p
@@ -281,7 +289,7 @@ export function Topbar() {
               { label: "Crescimento", labels: ["WhatsApp", "IA", "Marketing"] },
               {
                 label: "Minha loja",
-                labels: ["Minha Loja", "Usuários", "Ajuda", "Auditoria", "Assinaturas"],
+                labels: ["Minha Loja", "Usuários", "Auditoria", "Assinaturas"],
               },
             ].map((group) => {
               const entries = items.filter((item) =>
