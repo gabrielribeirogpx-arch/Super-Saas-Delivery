@@ -1,9 +1,11 @@
 import logging
 import os
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 from uuid import UUID
 
 import httpx
+from jose import JWTError, jwt
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -39,6 +41,26 @@ def pilot_credentials() -> tuple[str, int, UUID]:
     except (KeyError, ValueError):
         pass
     raise ValueError("configure valid pilot token, merchant UUID and tenant ID")
+
+
+def pilot_connection_status(
+    tenant_id: int,
+) -> tuple[Literal["configured", "expired", "configuration_required"], str | None] | None:
+    if str(tenant_id) != os.getenv("IFOOD_PILOT_TENANT_ID"):
+        return None
+
+    try:
+        token, _, merchant_id = pilot_credentials()
+    except ValueError:
+        return "configuration_required", None
+
+    try:
+        expiry = jwt.get_unverified_claims(token).get("exp")
+    except JWTError:
+        expiry = None
+    if isinstance(expiry, (int, float)) and expiry <= datetime.now(timezone.utc).timestamp():
+        return "expired", str(merchant_id)
+    return "configured", str(merchant_id)
 
 
 def item_summary(item: dict, depth: int = 0) -> dict:

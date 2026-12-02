@@ -10,7 +10,6 @@ import httpx
 from cryptography.fernet import InvalidToken
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
-from jose import JWTError, jwt
 from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -31,7 +30,7 @@ from app.routers.admin_ifood_review import router as ifood_review_router
 from app.routers.admin_ifood_merchant import router as ifood_merchant_router
 from app.services.ifood_connections import OAUTH_URL, exchange_tokens, production_access, production_oauth, seal, unseal
 from app.services.ifood_events import IFOOD_API
-from app.services.ifood_orders import pilot_credentials
+from app.services.ifood_orders import pilot_connection_status
 
 router = APIRouter(prefix="/api/admin/store", tags=["admin-store"])
 router.include_router(ifood_merchant_router)
@@ -148,21 +147,12 @@ def get_ifood_integration(
 ):
     response.headers["Cache-Control"] = "no-store"
     integration = IFoodIntegrationStatus(last_event=None)
-    if str(user.tenant_id) == os.getenv("IFOOD_PILOT_TENANT_ID"):
+    pilot = pilot_connection_status(user.tenant_id)
+    if pilot is not None:
         integration.environment = "test"
-        try:
-            token, _, merchant = pilot_credentials()
-        except ValueError:
-            integration.connection_status = "configuration_required"
-        else:
-            integration.merchant_id = str(merchant)
-            integration.connection_status = "configured"
-            try:
-                expiry = jwt.get_unverified_claims(token).get("exp")
-            except JWTError:
-                expiry = None
-            if isinstance(expiry, (int, float)) and expiry <= datetime.now(timezone.utc).timestamp():
-                integration.connection_status = "expired"
+        integration.connection_status, merchant_id = pilot
+        if merchant_id is not None:
+            integration.merchant_id = merchant_id
     elif production_oauth(user.tenant_id):
         integration.environment = "production"
         integration.production_available = True

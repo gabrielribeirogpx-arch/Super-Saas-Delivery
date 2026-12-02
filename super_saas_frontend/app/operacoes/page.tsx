@@ -35,7 +35,11 @@ interface StoreDetail {
     current_period_end: string | null;
     trial_end: string | null;
   } | null;
-  ifood: { merchant_name: string } | null;
+  ifood: {
+    environment?: "test" | "production";
+    connection_status?: "configured" | "expired" | "configuration_required" | "registered";
+    merchant_name: string | null;
+  } | null;
 }
 
 const subscriptionLabels: Record<string, string> = {
@@ -45,6 +49,13 @@ const subscriptionLabels: Record<string, string> = {
   past_due: "Em atraso",
   canceled: "Cancelada",
   expired: "Expirada",
+};
+
+const ifoodLabels = {
+  configured: "Conectado",
+  expired: "Token de teste expirado",
+  configuration_required: "Configuração incompleta",
+  registered: "Vínculo registrado",
 };
 
 const queryOptions = {
@@ -77,6 +88,7 @@ export default function OperationsPage() {
     ),
   });
 
+  const ifood = detail.data?.ifood;
   const nextStorePage = stores.data?.next_after;
   const nextUserPage = detail.data?.next_users_after;
 
@@ -160,7 +172,13 @@ export default function OperationsPage() {
                   </div>
                   <div>
                     <dt className="font-semibold">iFood</dt>
-                    <dd>{detail.data.ifood?.merchant_name ?? "Sem conexão registrada"}</dd>
+                    <dd>
+                      {ifood?.connection_status
+                        ? ifoodLabels[ifood.connection_status]
+                        : ifood?.merchant_name ?? "Sem conexão registrada"}
+                      {ifood?.environment === "test" && " · Ambiente de teste"}
+                      {ifood?.connection_status && ifood.merchant_name && ` · ${ifood.merchant_name}`}
+                    </dd>
                   </div>
                 </dl>
                 <h2 className="font-semibold">Usuários da loja</h2>
