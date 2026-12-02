@@ -89,15 +89,19 @@ export default function HelpPage() {
 
   const cases = list.data?.cases ?? [];
   return (
-    <div className="min-w-0 space-y-6 pb-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-white to-rose-50/80 px-5 py-5 shadow-sm sm:px-7">
-        <div className="flex items-start gap-4">
-          <span className="grid size-12 shrink-0 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-rose-700"><Headset className="size-6" aria-hidden="true" /></span>
-          <div><h1 className="text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Central de Ajuda</h1>
-            <p className="mt-1 text-sm text-slate-600">Abra um chamado e acompanhe as respostas da equipe Fomizero.</p></div>
+    <div className="min-w-0 space-y-4 pb-6 sm:space-y-6">
+      <header className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:gap-4 sm:rounded-2xl sm:bg-gradient-to-r sm:from-white sm:via-white sm:to-rose-50/80 sm:px-7 sm:py-5 sm:shadow-sm">
+        <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-none sm:items-start sm:gap-4">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 sm:size-12 sm:rounded-xl sm:border sm:border-rose-100 sm:bg-rose-50 sm:text-rose-700">
+            <Headset className="size-4 sm:size-6" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h1 className="text-base font-bold leading-tight tracking-tight text-slate-950 sm:text-3xl">Central de Ajuda</h1>
+            <p className="mt-1 hidden text-sm text-slate-600 sm:block">Abra um chamado e acompanhe as respostas da equipe Fomizero.</p>
+          </div>
         </div>
-        <Button className="gap-2" onClick={() => setCreating(true)}>
-          <Plus className="size-5" aria-hidden="true" /> Abrir chamado
+        <Button className="shrink-0 gap-1.5 max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:px-2 max-sm:text-xs max-sm:text-slate-700 max-sm:shadow-none max-sm:hover:bg-slate-50 sm:gap-2" onClick={() => setCreating(true)}>
+          <Plus className="size-4 sm:size-5" aria-hidden="true" /> Abrir chamado
         </Button>
       </header>
       <div className="grid items-start gap-5 lg:grid-cols-[clamp(18rem,32%,29rem)_minmax(0,1fr)]">
