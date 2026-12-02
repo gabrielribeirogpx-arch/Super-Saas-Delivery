@@ -207,7 +207,7 @@ function IntegrationsContent() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-[96rem] space-y-4 px-4 py-4 text-slate-950 sm:px-6 lg:py-6">
+    <div className="min-w-0 space-y-4 py-4 text-slate-950 lg:py-6">
       <header className="space-y-4">
         <nav aria-label="Caminho da página" className="flex items-center gap-2 text-sm text-slate-600">
           <Link href={integrationPath} className="rounded hover:text-red-700 focus-visible:outline-2 focus-visible:outline-red-500">Integrações</Link>

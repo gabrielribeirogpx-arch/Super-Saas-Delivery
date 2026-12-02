@@ -101,7 +101,7 @@ export default function FiscalPage() {
   });
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-2 sm:px-6">
+    <div className="min-w-0 space-y-6 py-2">
       <h1 className="text-2xl font-semibold text-slate-950">Fiscal</h1>
       <Card>
         <CardHeader>

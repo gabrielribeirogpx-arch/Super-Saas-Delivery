@@ -21,7 +21,7 @@ export default function RewardsPage() {
   const rewards = data ?? [];
   const isValid = Number(form.points_required) > 0 && Number(form.discount_value) > 0;
 
-  return <div className="mx-auto max-w-[1500px] space-y-6 pb-10">
+  return <div className="min-w-0 space-y-6 pb-10">
     <header><div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600"><Sparkles className="h-4 w-4" />Marketing</div><h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Recompensas</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Converta os pontos acumulados em benefícios que trazem seus clientes de volta.</p></header>
     <Card className="overflow-hidden rounded-[28px] border-slate-200/70 shadow-[0_20px_55px_-42px_rgba(15,23,42,0.55)]">
       <CardHeader className="flex-row items-center justify-between space-y-0 border-b border-slate-100 px-5 py-5 sm:px-7"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-slate-400">Novo benefício</p><CardTitle className="mt-1 text-xl">Criar recompensa</CardTitle></div><span className="grid h-11 w-11 place-items-center rounded-2xl bg-amber-50 text-amber-600"><Gift className="h-5 w-5" /></span></CardHeader>

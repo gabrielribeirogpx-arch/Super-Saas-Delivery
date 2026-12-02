@@ -74,7 +74,7 @@ export default function MinhaLojaPage() {
   const parsedFee = parseDeliveryFee(deliveryFee);
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-6 px-4 py-2 sm:px-6">
+    <div className="min-w-0 space-y-6 py-2">
       <div>
         <h1 className="text-2xl font-semibold text-slate-950">Operação da loja</h1>
         <p className="mt-1 text-sm text-slate-600">Controle a disponibilidade e a taxa de entrega. A identidade visual e o tempo exibido no cardápio ficam na Prévia do Cardápio.</p>

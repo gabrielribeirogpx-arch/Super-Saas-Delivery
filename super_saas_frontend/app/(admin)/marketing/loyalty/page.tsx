@@ -19,7 +19,7 @@ export default function LoyaltyPage() {
   const mutation = useMutation({ mutationFn: () => api.put("/api/admin/marketing/loyalty", { points_enabled: form.points_enabled, reais_por_ponto: Number(form.reais_por_ponto || 0), points_expiration_days: form.points_expiration_days ? Number(form.points_expiration_days) : null }), onSuccess: () => queryClient.invalidateQueries({ queryKey: ["marketing", "loyalty"] }) });
   const spend = Number(form.reais_por_ponto || 0);
 
-  return <div className="mx-auto max-w-[1500px] space-y-6 pb-10">
+  return <div className="min-w-0 space-y-6 pb-10">
     <header><div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600"><Sparkles className="h-4 w-4" />Marketing</div><h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Programa de fidelidade</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Transforme cada pedido em motivo para o cliente voltar ao seu restaurante.</p></header>
     {isLoading ? <LoadingExperience label="Preparando a fidelidade" compact /> : <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,.65fr)]">
       <Card className="overflow-hidden rounded-[28px] border-slate-200/70 shadow-[0_20px_55px_-42px_rgba(15,23,42,0.55)]">

@@ -58,7 +58,7 @@ export default function FinancePage() {
   if ((session && !canManagePayments(session.role)) || isForbiddenError(error)) return <AccessDenied />;
 
   return (
-    <div className="mx-auto max-w-[1500px] space-y-6 pb-10">
+    <div className="min-w-0 space-y-6 pb-10">
       <header className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600"><Landmark className="h-4 w-4" aria-hidden="true" />Gestão financeira</div>

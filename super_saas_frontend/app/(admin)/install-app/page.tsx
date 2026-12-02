@@ -9,7 +9,7 @@ export default function InstallAppPage() {
   const [dismissed, setDismissed] = useState(false);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 pb-8">
+    <div className="min-w-0 space-y-6 pb-8">
       <div>
         <p className="text-xs font-bold uppercase tracking-[0.15em] text-brand-700">Minha Loja</p>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">Fomizero no seu celular</h1>
