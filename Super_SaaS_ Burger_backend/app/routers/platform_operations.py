@@ -554,6 +554,7 @@ def list_food99_pending(
     store_id: int | None = Query(None, ge=1, le=2147483647),
     before_at: datetime | None = None,
     before_id: str | None = Query(None, pattern=r"^[0-9a-f]{64}$"),
+    operator: AdminUser = Depends(require_platform_operator),
     db: Session = Depends(get_db),
 ):
     if (before_at is None) != (before_id is None):
@@ -574,6 +575,7 @@ def list_food99_pending(
     ).exists()
     query = select(
         failure.body_digest, failure.tenant_id, Tenant.business_name.label("store_name"),
+        Tenant.is_active.label("store_active"),
         failure.event_type, failure.order_id, failure.reason, failure.failed_at,
     ).join(Tenant, Tenant.id == failure.tenant_id).where(
         Tenant.slug == slug, failure.app_id == app_id, failure.app_shop_id == shop_id,
@@ -590,11 +592,21 @@ def list_food99_pending(
         query.order_by(failure.failed_at.desc(), failure.body_digest.desc()).limit(PAGE_SIZE + 1)
     ).mappings().all()
     page = rows[:PAGE_SIZE]
+    retry_available = (
+        can_retry_food99(operator.id)
+        and bool(os.getenv("FOOD99_TEST_APP_SECRET"))
+        and bool(os.getenv("FOOD99_TEST_SHOP_ID"))
+    )
+    failures = []
+    for row in page:
+        item = dict(row)
+        digest = item.pop("body_digest")
+        active = item.pop("store_active")
+        if retry_available and active and eligible_food99_failure(item):
+            item["retry_id"] = digest
+        failures.append(item)
     return {
-        "failures": [
-            {field: value for field, value in row.items() if field != "body_digest"}
-            for row in page
-        ],
+        "failures": failures,
         "next_cursor": (
             {"at": page[-1]["failed_at"], "id": page[-1]["body_digest"]}
             if len(rows) > PAGE_SIZE else None

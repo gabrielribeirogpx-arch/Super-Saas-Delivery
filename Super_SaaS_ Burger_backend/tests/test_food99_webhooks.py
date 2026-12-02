@@ -407,6 +407,9 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
     monkeypatch.setenv("FOOD99_TEST_TENANT_SLUG", "tempero")
     monkeypatch.setenv("FOOD99_TEST_APP_ID", "123")
     monkeypatch.setenv("FOOD99_TEST_APP_SHOP_ID", "shop")
+    monkeypatch.setenv("FOOD99_TEST_APP_SECRET", "test")
+    monkeypatch.setenv("FOOD99_TEST_SHOP_ID", "456")
+    monkeypatch.delenv("FOMIZERO_PLATFORM_FOOD99_RETRY_OPERATOR_IDS", raising=False)
     path = "/api/platform/operations/food99-pending"
     with TestClient(app) as client:
         monkeypatch.delenv("FOMIZERO_PLATFORM_OPERATOR_IDS", raising=False)
@@ -415,6 +418,10 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
         assert client.get(path, params={"store_id": 18}).json()["failures"] == []
         first = client.get(path, params={"store_id": 17}).json()
         assert len(first["failures"]) == 25
+        assert all("retry_id" not in row for row in first["failures"])
+        monkeypatch.setenv("FOMIZERO_PLATFORM_FOOD99_RETRY_OPERATOR_IDS", "22")
+        first = client.get(path, params={"store_id": 17}).json()
+        assert first["failures"][0]["retry_id"] == f"{27:064x}"
         assert [row["order_id"] for row in first["failures"]] == [str(i) for i in range(28, 3, -1)]
         cursor = first["next_cursor"]
         second = client.get(path, params={"before_at": cursor["at"], "before_id": cursor["id"]}).json()

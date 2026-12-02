@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 
+import { Food99RetryFeedback, useFood99Retry } from "./food99Retry";
 import { failureReasons } from "./IntegrationHealth";
 
 type Cursor = { at: string; id: string };
@@ -18,6 +19,7 @@ type Failure = {
   order_id: string | null;
   reason: string;
   failed_at: string;
+  retry_id?: string;
 };
 
 export function Food99Pending({ onDiagnose }: {
@@ -28,6 +30,7 @@ export function Food99Pending({ onDiagnose }: {
   const [store, setStore] = useState("");
   const [pages, setPages] = useState<Cursor[]>([]);
   const cursor = pages.at(-1);
+  const retry = useFood99Retry();
   const pending = useQuery({
     queryKey: ["platform-operations", "food99-pending", store, cursor],
     enabled: open,
@@ -67,6 +70,7 @@ export function Food99Pending({ onDiagnose }: {
                 Atualizar
               </Button>
             </form>
+            <Food99RetryFeedback retry={retry} />
             {pending.isFetching && <p role="status">Carregando pendências…</p>}
             {pending.isError && <p role="alert">Não foi possível consultar as pendências.</p>}
             {pending.data?.failures.length === 0 && <p>Nenhuma pendência registrada.</p>}
@@ -81,9 +85,17 @@ export function Food99Pending({ onDiagnose }: {
                       <p>{failure.event_type} · {failure.order_id ? `Pedido ${failure.order_id}` : "Pedido sem ID"}</p>
                       <p>{failureReasons[failure.reason] ?? "Falha de processamento"} · <time dateTime={timestamp}>{new Date(timestamp).toLocaleString("pt-BR")}</time></p>
                     </div>
-                    {failure.order_id && <Button variant="outline" size="sm" onClick={() => {
+                    <div className="flex flex-wrap gap-2">
+                      {failure.retry_id && <Button variant="outline" size="sm" disabled={retry.isPending}
+                        onClick={() => {
+                          if (failure.retry_id) retry.mutate({ id: failure.retry_id, storeId: failure.tenant_id, orderId: failure.order_id });
+                        }}>
+                        {retry.isPending && retry.variables.id === failure.retry_id ? "Reprocessando…" : "Tentar novamente"}
+                      </Button>}
+                      {failure.order_id && <Button variant="outline" size="sm" onClick={() => {
                       if (failure.order_id) onDiagnose(failure.tenant_id, failure.order_id);
                     }}>Ver diagnóstico</Button>}
+                    </div>
                   </li>
                 );
               })}
