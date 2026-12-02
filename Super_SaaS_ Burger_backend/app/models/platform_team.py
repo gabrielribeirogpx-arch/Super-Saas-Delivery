@@ -12,6 +12,7 @@ class PlatformTeamMember(Base):
     role = Column(String(16), nullable=False)
     stores = Column(JSON, nullable=False)
     state = Column(String(16), nullable=False)
+    password_hash = Column(String(255))
     token_digest = Column(String(64), unique=True)
     token_expires_at = Column(DateTime(timezone=True))
     sent_at = Column(DateTime(timezone=True))

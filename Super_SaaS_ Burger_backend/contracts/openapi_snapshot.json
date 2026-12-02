@@ -2367,6 +2367,12 @@
       },
       "Exchange": {
         "properties": {
+          "password": {
+            "format": "password",
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          },
           "token": {
             "pattern": "^[A-Za-z0-9_-]{43}$",
             "title": "Token",
@@ -2374,7 +2380,8 @@
           }
         },
         "required": [
-          "token"
+          "token",
+          "password"
         ],
         "title": "Exchange",
         "type": "object"
@@ -5585,6 +5592,27 @@
           "effective_until"
         ],
         "title": "PlanFeatureAccessRead",
+        "type": "object"
+      },
+      "PlatformPasswordLogin": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "PlatformPasswordLogin",
         "type": "object"
       },
       "PrintSettingsIn": {
