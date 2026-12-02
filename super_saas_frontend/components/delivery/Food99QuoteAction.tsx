@@ -45,15 +45,15 @@ export function Food99QuoteAction({ orderId, marketplace = false, dispatch }: {
 
   return (
     <section className="space-y-3 text-sm">
-      <div className={dispatch ? "grid gap-2 min-[480px]:grid-cols-2" : undefined}>
+      <div className={dispatch ? "grid grid-cols-[repeat(auto-fit,minmax(min(100%,12.5rem),1fr))] gap-2" : undefined}>
         {dispatch}
         <Button type="button" variant="outline"
-          className="h-auto min-h-10 w-full gap-2 whitespace-normal rounded-xl border-yellow-200 bg-yellow-50/60 px-2 py-2 font-semibold leading-tight text-slate-900 shadow-sm hover:border-yellow-300 hover:bg-yellow-100"
+          className="h-auto min-h-10 w-full gap-2 whitespace-nowrap rounded-xl border-yellow-200 bg-yellow-50/60 px-2 py-2 font-semibold leading-tight text-slate-900 shadow-sm hover:border-yellow-300 hover:bg-yellow-100"
           aria-expanded={open} onClick={() => setOpen((value) => !value)}>
           <span className="grid h-6 w-8 shrink-0 place-items-center rounded-md bg-white ring-1 ring-yellow-100">
             <img src="/brand/99.png" alt="" width={20} height={20} />
           </span>
-          Cotar entrega pela 99Entrega
+          Cotar entrega pela 99
         </Button>
       </div>
       {open && <div className="space-y-3 rounded-xl border border-yellow-100 bg-gradient-to-br from-yellow-50/60 to-white p-3 shadow-sm">
