@@ -2380,19 +2380,6 @@
         "title": "Food99Cancellation",
         "type": "object"
       },
-      "Food99DriverAssignment": {
-        "properties": {
-          "driver_id": {
-            "title": "Driver Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "driver_id"
-        ],
-        "title": "Food99DriverAssignment",
-        "type": "object"
-      },
       "Food99QuoteRequest": {
         "properties": {
           "dropoff_address": {
@@ -9350,56 +9337,6 @@
           }
         },
         "summary": "List Food99 Delivery Orders",
-        "tags": [
-          "kds"
-        ]
-      }
-    },
-    "/api/delivery/99food/orders/{order_id}/driver": {
-      "patch": {
-        "operationId": "assign_food99_driver_api_delivery_99food_orders__order_id__driver_patch",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "order_id",
-            "required": true,
-            "schema": {
-              "title": "Order Id",
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/Food99DriverAssignment"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "summary": "Assign Food99 Driver",
         "tags": [
           "kds"
         ]

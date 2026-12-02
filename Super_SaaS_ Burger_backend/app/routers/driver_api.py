@@ -25,7 +25,7 @@ from app.models.order import Order
 from app.services.geocoding_service import geocode_address
 from app.routers.kds import transition_food99_order
 from app.services.food99_driver_delivery import (
-    DRIVER_ID_OFFSET, act_on_food99_delivery, driver_food99_state, get_driver_food99_delivery,
+    DRIVER_ID_OFFSET, accept_food99_delivery, act_on_food99_delivery, driver_food99_state, get_driver_food99_delivery,
     record_food99_driver_location,
 )
 from app.services.ifood_driver_delivery import (
@@ -706,7 +706,7 @@ def get_driver_state(
     )
 
     ifood_available, ifood_assigned, ifood_completed = driver_ifood_state(db, current_driver)
-    food99_assigned, food99_completed = driver_food99_state(db, current_driver)
+    food99_available, food99_assigned, food99_completed = driver_food99_state(db, current_driver)
     marketplace_assigned = ifood_assigned + food99_assigned
     marketplace_active = next((job for job in marketplace_assigned if job["status"] == "OUT_FOR_DELIVERY"), None)
     if marketplace_active is None and marketplace_assigned:
@@ -726,7 +726,7 @@ def get_driver_state(
             "role": "driver",
         },
         "active_delivery": active,
-        "available_orders": [_serialize_order(order) for order in available_orders] + ifood_available,
+        "available_orders": [_serialize_order(order) for order in available_orders] + ifood_available + food99_available,
         "assigned_orders": [_serialize_order(order) for order in assigned_orders] + marketplace_assigned,
         "completed_today": int(completed_today) + ifood_completed + food99_completed,
     }
@@ -765,8 +765,7 @@ def accept_order(
     current_driver: AdminUser = Depends(get_current_delivery_user),
 ):
     if order_id < -DRIVER_ID_OFFSET:
-        delivery = get_driver_food99_delivery(db, current_driver, order_id)
-        return {"ok": True, "order_id": order_id, "status": delivery["status"]}
+        return accept_food99_delivery(db, current_driver, order_id)
     if order_id < 0:
         return act_on_ifood_delivery(db, current_driver, order_id, "accept")
     tenant_id = int(current_driver.tenant_id)

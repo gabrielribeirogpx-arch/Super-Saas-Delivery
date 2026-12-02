@@ -227,15 +227,15 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
         other = AdminUser(id=71, tenant_id=17, role="DELIVERY", name="Outro", email="other@example.test", password_hash="")
         db.add_all([driver, other])
         db.commit()
-        from types import SimpleNamespace
-        kds.assign_food99_driver(request, order_id, kds.Food99DriverAssignment(driver_id=70), 17, db, SimpleNamespace(role="owner"))
-        assigned, completed = driver_food99_state(db, driver)
-        assert completed == 0 and assigned[0]["status"] == "DRIVER_ASSIGNED"
-        driver_order_id = assigned[0]["id"]
+        available, assigned, completed = driver_food99_state(db, driver)
+        assert completed == 0 and assigned == [] and available[0]["status"] == "READY_FOR_DELIVERY"
+        driver_order_id = available[0]["id"]
         assert driver_order_id < -DRIVER_ID_OFFSET
-        assert driver_food99_state(db, other) == ([], 0)
+        assert driver_api.accept_order(driver_order_id, db, driver)["status"] == "DRIVER_ASSIGNED"
+        assert driver_food99_state(db, driver)[1][0]["status"] == "DRIVER_ASSIGNED"
+        assert driver_food99_state(db, other) == ([], [], 0)
         with pytest.raises(HTTPException) as wrong_driver:
-            driver_api.get_driver_delivery(driver_order_id, db, other)
+            driver_api.accept_order(driver_order_id, db, other)
         assert wrong_driver.value.status_code == 404
         from app.services.food99_driver_delivery import act_on_food99_delivery
         assert act_on_food99_delivery(
@@ -243,7 +243,7 @@ def test_kds_accepts_food99_only_after_provider_confirmation(monkeypatch):
         )["status"] == "OUT_FOR_DELIVERY"
         assert kds.list_food99_delivery_orders(request, 17, db, None)[0]["delivery_address"] == "Rua de teste, 10"
         assert driver_api.complete_order(driver_order_id, db, driver)["status"] == "DELIVERED"
-        assert driver_food99_state(db, driver) == ([], 1)
+        assert driver_food99_state(db, driver) == ([], [], 1)
         assert delivered == [order_id]
         history = kds.list_food99_delivery_orders(request, 17, db, None)
         assert len(history) == 1

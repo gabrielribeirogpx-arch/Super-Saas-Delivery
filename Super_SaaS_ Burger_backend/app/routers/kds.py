@@ -335,44 +335,6 @@ def list_food99_delivery_orders(
     } for card, driver_name in rows]
 
 
-class Food99DriverAssignment(BaseModel):
-    driver_id: int
-
-
-@router.patch("/api/delivery/99food/orders/{order_id}/driver")
-def assign_food99_driver(
-    request: Request,
-    order_id: str,
-    assignment: Food99DriverAssignment,
-    tenant_id: int = Depends(get_request_tenant_id),
-    db: Session = Depends(get_db),
-    user: AdminUser = Depends(require_admin_user),
-):
-    require_admin_tenant_access(request=request, tenant_id=tenant_id, user=user)
-    if user.role.lower() not in {"admin", "owner", "operator", "cashier"}:
-        raise HTTPException(403, "Sem permissão para atribuir entregas")
-    order = _load_food99_order(db, tenant_id, order_id)
-    if order.card.get("delivery_type") != 2 or order.card.get("status") not in {"ready", "out_for_delivery"}:
-        raise HTTPException(409, "A atribuição exige uma entrega própria ativa")
-    driver = db.scalar(select(AdminUser).where(
-        AdminUser.id == assignment.driver_id, AdminUser.tenant_id == tenant_id,
-        func.upper(AdminUser.role) == "DELIVERY", AdminUser.active.is_(True),
-    ))
-    if driver is None:
-        raise HTTPException(404, "Entregador indisponível")
-    job = db.scalar(select(Food99DriverDelivery).where(
-        Food99DriverDelivery.tenant_id == tenant_id, Food99DriverDelivery.order_id == order_id,
-    ))
-    if job is None:
-        db.add(Food99DriverDelivery(tenant_id=tenant_id, order_id=order_id, driver_id=driver.id))
-    else:
-        if job.driver_id != driver.id:
-            job.driver_id = driver.id
-            job.last_location = None
-    db.commit()
-    return {"driver_name": driver.name}
-
-
 @router.post("/api/delivery/99food/orders/{order_id}/{action}")
 def update_food99_delivery_order(
     request: Request,
@@ -493,12 +455,15 @@ def transition_food99_order(db, tenant_id, order_id, *, target, reason_id=None):
     test_order.card = {**test_order.card, **delivery_details(details), "status": status}
     if target in {"cancelled", "delivered"}:
         test_order.card = {**test_order.card, "delivery_address": None, "destination_lat": None, "destination_lng": None}
-    if target == "delivered":
+    if target == "delivered" or (status == "ready" and test_order.card.get("delivery_type") == 2):
         assignment = db.scalar(select(Food99DriverDelivery).where(
             Food99DriverDelivery.tenant_id == tenant_id, Food99DriverDelivery.order_id == order_id,
         ))
-        if assignment is not None:
-            assignment.completed_at = datetime.now(timezone.utc)
+        if target == "delivered":
+            if assignment is not None and assignment.driver_id is not None:
+                assignment.completed_at = datetime.now(timezone.utc)
+        elif assignment is None:
+            db.add(Food99DriverDelivery(tenant_id=tenant_id, order_id=order_id))
     db.commit()
     return {"status": status}
 

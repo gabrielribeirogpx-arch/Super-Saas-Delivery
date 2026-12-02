@@ -1,7 +1,6 @@
 "use client";
 
 import { Food99QuoteAction } from "./Food99QuoteAction";
-import { useState } from "react";
 import { useSession } from "@/hooks/use-session";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Bike, MapPin, Package } from "lucide-react";
@@ -20,47 +19,6 @@ export interface Food99Delivery {
   created_at?: string | null;
   driver_name?: string | null;
   delivery_address: string | null;
-}
-
-function Food99DriverAssignment({ order }: { order: Food99Delivery }) {
-  const { data: session } = useSession();
-  const tenantId = session?.tenant_id;
-  const queryClient = useQueryClient();
-  const [driverId, setDriverId] = useState("");
-  const drivers = useQuery({
-    queryKey: ["admin-delivery-users", tenantId],
-    queryFn: () => api.get<{ id: number; name: string; active: boolean }[]>(`/api/admin/${tenantId}/delivery-users`),
-    enabled: Boolean(tenantId && ["owner", "admin"].includes(session?.role ?? "")),
-  });
-  const assignment = useMutation({
-    mutationFn: (id: number) => api.patch(`${endpoint}/${order.food99_order_id}/driver`, { driver_id: id }),
-    onSuccess: () => {
-      setDriverId("");
-      return queryClient.invalidateQueries({ queryKey: ["food99-deliveries"] });
-    },
-  });
-  const available = drivers.data?.filter((driver) => driver.active) ?? [];
-  return (
-    <div className="space-y-2">
-      {order.driver_name && <p className="text-sm">Entregador da loja: <strong>{order.driver_name}</strong></p>}
-      {available.length > 0 && <form className="flex flex-wrap gap-2" onSubmit={(event) => {
-        event.preventDefault();
-        if (driverId && !assignment.isPending) assignment.mutate(Number(driverId));
-      }}>
-        <select aria-label="Entregador da loja" className="min-w-0 flex-1 rounded-md border border-slate-200 px-2 text-sm"
-          value={driverId} onChange={(event) => setDriverId(event.target.value)} disabled={assignment.isPending}>
-          <option value="">Selecione o entregador da loja</option>
-          {available.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}</option>)}
-        </select>
-        <Button type="submit" variant="outline" disabled={!driverId || assignment.isPending}>
-          {assignment.isPending ? "Atribuindo…" : "Atribuir entregador"}
-        </Button>
-      </form>}
-      {assignment.isError && <p role="alert" className="text-sm text-red-700">
-        {assignment.error instanceof ApiError ? assignment.error.message : "Não foi possível atribuir o entregador."}
-      </p>}
-    </div>
-  );
 }
 
 export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
@@ -143,7 +101,7 @@ export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
             <Package size={16} className="shrink-0" aria-hidden="true" />Aguardando despacho
           </div>
         )}
-        {own && !completed && <Food99DriverAssignment order={order} />}
+        {own && order.driver_name && <p className="text-sm">Entregador da loja: <strong>{order.driver_name}</strong></p>}
         {!completed && <div className="mt-auto border-t border-slate-100 pt-4">
           {partner ? (
             <p className="text-sm text-slate-600">A 99Food gerencia a coleta e a entrega.</p>

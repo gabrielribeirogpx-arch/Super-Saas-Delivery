@@ -80,6 +80,7 @@ def quote(
     order = _load_food99_order(db, user.tenant_id, order_id)
     assigned = db.scalar(select(Food99DriverDelivery.id).where(
         Food99DriverDelivery.tenant_id == user.tenant_id, Food99DriverDelivery.order_id == order_id,
+        Food99DriverDelivery.driver_id.is_not(None),
     ))
     if order.card.get("status") != "ready" or order.card.get("delivery_type") != 2 or assigned is not None:
         raise HTTPException(409, "A cotação exige uma entrega própria pronta e sem entregador atribuído.")
