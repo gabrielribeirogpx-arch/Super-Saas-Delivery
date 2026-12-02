@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AccessDenied } from "@/components/access-denied";
 import { SupportAgentIcon } from "@/components/support-agent-icon";
+import { SupportTicketMeta, type SupportTiming } from "@/components/support-ticket-meta";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supportNotificationsKey } from "@/components/support-header-actions";
@@ -42,8 +43,7 @@ function StatusBadge({ status }: { status: string }) {
   </span>;
 }
 
-type Case = {
-  id: number;
+type Case = SupportTiming & {
   subject: string;
   status: string;
   order_reference: string | null;
@@ -126,8 +126,7 @@ export default function HelpPage() {
                       <MessageCircle className="size-[18px]" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block text-xs font-medium tabular-nums text-slate-600">Chamado #{item.id}</span>
-                      <span className="mt-0.5 block break-words text-sm font-semibold leading-snug text-slate-950">{item.subject}</span>
+                      <span className="block break-words text-sm font-semibold leading-snug text-slate-950">{item.subject}</span>
                       <span className="mt-2 flex flex-wrap items-center gap-2">
                         <StatusBadge status={item.status} />
                         {item.order_reference && <span className="inline-flex min-w-0 items-center gap-1 text-xs text-slate-600">
@@ -135,6 +134,7 @@ export default function HelpPage() {
                           <span className="min-w-0 break-words">Pedido {item.order_reference}</span>
                         </span>}
                       </span>
+                      <span className="mt-3 block border-t border-slate-200/80 pt-2"><SupportTicketMeta ticket={item} compact /></span>
                     </span>
                     <ChevronRight className={`size-4 shrink-0 self-center ${isSelected ? "text-rose-700" : "text-slate-400 group-hover:text-slate-700"}`} aria-hidden="true" />
                   </button>
@@ -246,19 +246,31 @@ function CaseConversation({ caseId, onClose, onToast }: { caseId: number; onClos
 
   return (
     <section ref={panel} tabIndex={-1} className="min-w-0 space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6" aria-label="Conversa do chamado">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0"><p className="text-sm text-slate-600">Chamado #{caseId}</p><h2 className="mt-1 break-words text-xl font-semibold">{data?.subject ?? "Chamado"}</h2></div>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-rose-700">
+            <MessageCircle className="size-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0 space-y-1.5">
+            <h2 className="break-words text-lg font-bold leading-snug text-slate-950 sm:text-xl">{data?.subject ?? "Conversa do chamado"}</h2>
+            {data && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+              <StatusBadge status={data.status} />
+              {data.order_reference && <span className="break-words">Pedido {data.order_reference}</span>}
+            </div>}
+          </div>
+        </div>
         <div className="flex flex-wrap gap-2">
           <IconAction label="Atualizar conversa" disabled={detail.isFetching} onClick={() => void detail.refetch()}><RefreshCw className="size-4" aria-hidden="true" /></IconAction>
           <IconAction label="Voltar à lista" onClick={onClose}><ArrowLeft className="size-4" aria-hidden="true" /></IconAction>
         </div>
       </div>
+      {data && <SupportTicketMeta ticket={data} />}
       {detail.isLoading && <Skeleton label="Carregando conversa" />}
       <ErrorMessage error={detail.error} />
       {data && (
         <>
-          <div className="flex flex-wrap items-center gap-3 text-sm text-slate-600"><StatusBadge status={data.status} />{data.order_reference && <span className="break-all">Pedido {data.order_reference}</span>}</div>
-          <ol className="space-y-3 rounded-xl bg-slate-50 p-3 sm:p-4">
+          <h3 className="border-t border-slate-100 pt-4 text-sm font-semibold text-slate-800">Mensagens</h3>
+          <ol className="space-y-3 rounded-xl border border-slate-100 bg-slate-50 p-3 sm:p-4">
             {[...data.messages].reverse().map((message) => {
               const timestamp = /Z$|[+-]\d{2}:?\d{2}$/.test(message.created_at) ? message.created_at : message.created_at + "Z";
               return (
@@ -276,7 +288,7 @@ function CaseConversation({ caseId, onClose, onToast }: { caseId: number; onClos
           </ol>
           <Pages pages={pages} next={data.next_before} onChange={setPages} />
           {data.status !== "resolved" && (
-            <form className="space-y-2" onSubmit={(event) => {
+            <form className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4" onSubmit={(event) => {
               event.preventDefault();
               if (note.trim() && !reply.isPending) reply.mutate();
             }}>

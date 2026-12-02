@@ -11,6 +11,7 @@ import 'dashboard_view.dart';
 import 'attendance_views.dart';
 import 'delivery_views.dart';
 import 'more_menu.dart';
+import 'support_view.dart';
 import 'marketing_view.dart';
 import 'operations_views.dart';
 import 'catalog_editor.dart';
@@ -338,12 +339,20 @@ class _ManagementScreenState extends State<ManagementScreen> with WidgetsBinding
         for (final section in MarketingSection.values)
           (12 + section.index, section.icon, section.label),
       if (_canViewManagement) ...[
+        (18, Icons.support_agent, 'Central de Ajuda'),
         (5, Icons.people_outline, 'Clientes'),
         (10, Icons.manage_accounts_outlined, 'Usuários'),
         (11, Icons.policy_outlined, 'Auditoria'),
       ],
     ]);
-    if (mounted && section != null) await _selectSection(section);
+    if (!mounted || section == null) return;
+    if (section == 18) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => SupportView(api: widget.api),
+      ));
+      return;
+    }
+    await _selectSection(section);
   }
 
   void _clearManagementData() {
