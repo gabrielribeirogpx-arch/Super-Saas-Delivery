@@ -60,7 +60,7 @@ export function PlatformTeamManagement() {
           <div className="min-w-0 break-words">
             <p className="font-semibold">{member.name} · {states[member.state]}</p>
             <p className="text-slate-600">{member.email}</p>
-            <p className="text-slate-600">{roles[member.role]} · Lojas {member.stores.join(", ")}</p>
+            <p className="text-slate-600">{roles[member.role]} · {member.stores.length ? `Lojas ${member.stores.join(", ")}` : "Sem lojas autorizadas"}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             {member.state !== "revoked" && <Button size="sm" variant="outline" onClick={() => setForm({ mode: "edit", member })}>Editar acesso</Button>}
@@ -105,8 +105,8 @@ function MemberForm({ mode, member, onClose, onSaved }: {
   const [email, setEmail] = useState(member?.email ?? "");
   const [role, setRole] = useState<Role>(member?.role ?? "support");
   const [stores, setStores] = useState(member?.stores.join(", ") ?? "");
-  const ids = stores.split(",").map((value) => Number(value.trim()));
-  const valid = ids.length <= 100 && ids.every((id) => Number.isInteger(id) && id > 0 && id <= 2147483647) && /^[\d,\s]+$/.test(stores);
+  const ids = stores.trim() ? stores.split(",").map((value) => Number(value.trim())) : [];
+  const valid = ids.length <= 100 && ids.every((id) => Number.isInteger(id) && id > 0 && id <= 2147483647) && (!stores.trim() || /^[\d,\s]+$/.test(stores));
   const save = useMutation({
     mutationFn: () => mode === "edit" && member
       ? api.put(`${base}/members/${member.id}`, { role, stores: ids }, headers)
@@ -125,9 +125,9 @@ function MemberForm({ mode, member, onClose, onSaved }: {
         <option value="support">{roles.support}</option><option value="viewer">{roles.viewer}</option>
       </select>
     </label>
-    <label className="text-sm font-medium">IDs das lojas autorizadas
-      <Input placeholder="Ex.: 21, 29" value={stores} onChange={(event) => setStores(event.target.value)} maxLength={1200} required />
-      <span className="text-xs font-normal text-slate-600">Separe os IDs por vírgula. Você encontra os IDs em Lojas e clientes.</span>
+    <label className="text-sm font-medium">IDs das lojas autorizadas (opcional)
+      <Input placeholder="Ex.: 21, 29" value={stores} onChange={(event) => setStores(event.target.value)} maxLength={1200} />
+      <span className="text-xs font-normal text-slate-600">O operador pode entrar sem lojas. Informe IDs separados por vírgula para liberar a consulta aos chamados.</span>
     </label>
     <div className="flex flex-wrap gap-2">
       <Button type="submit" disabled={!valid || save.isPending}>{mode === "invite" ? "Enviar convite" : "Salvar permissões"}</Button>

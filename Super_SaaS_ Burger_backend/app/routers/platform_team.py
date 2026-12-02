@@ -78,10 +78,11 @@ def public_member(member: Member):
 
 class Access(BaseModel):
     role: Literal["support", "viewer"]
-    stores: list[Annotated[int, Field(gt=0)]] = Field(min_length=1, max_length=100)
+    stores: list[Annotated[int, Field(gt=0)]] = Field(max_length=100)
 
 
 class Invite(Access):
+    stores: list[Annotated[int, Field(gt=0)]] = Field(default_factory=list, max_length=100)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120)]
     email: EmailStr
 
@@ -258,7 +259,7 @@ def exchange(payload: Exchange, action: Action, response: Response, db: Session 
 
 @router.get("/session")
 def whoami(member=Depends(member_session)):
-    return {"name": member.name, "role": member.role}
+    return {"name": member.name, "role": member.role, "has_stores": bool(member.stores)}
 
 
 @router.post("/session/logout", status_code=204)
