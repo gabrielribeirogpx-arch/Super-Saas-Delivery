@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, api } from "@/lib/api";
 
+import { UserRecovery } from "./UserRecovery";
 import { StoreSupport } from "./StoreSupport";
 
 interface Store {
@@ -28,6 +29,7 @@ interface StoreList {
 }
 
 interface StoreDetail {
+  can_request_recovery?: boolean;
   store: Store;
   users: { id: number; name: string; email: string; role: string; active: boolean | null }[];
   next_users_after: number | null;
@@ -222,6 +224,9 @@ export default function OperationsPage() {
                       {detail.data.users.map((user) => (
                         <li className="break-words py-2 text-sm" key={user.id}>
                           <strong>{user.name}</strong> · {user.email} · {user.role} · {user.active ? "Ativo" : "Inativo"}
+                          {detail.data?.can_request_recovery && user.active && (
+                            <UserRecovery storeId={selection.id} userId={user.id} email={user.email} />
+                          )}
                         </li>
                       ))}
                     </ul>

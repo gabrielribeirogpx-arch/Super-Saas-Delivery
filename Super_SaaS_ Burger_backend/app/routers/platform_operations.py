@@ -22,6 +22,7 @@ from app.models.plan import Plan
 from app.models.subscription import Subscription
 from app.models.tenant import Tenant
 from app.services.ifood_orders import pilot_connection_status
+from app.services import password_recovery as recovery
 
 
 def require_platform_operator(response: Response, user: AdminUser = Depends(require_admin_user)):
@@ -77,6 +78,7 @@ def list_stores(
 @router.get("/stores/{store_id}")
 def store_detail(
     store_id: int,
+    operator: AdminUser = Depends(require_platform_operator),
     users_after: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
@@ -111,6 +113,7 @@ def store_detail(
             }
     return {
         "store": store,
+        "can_request_recovery": can_request_recovery(operator.id),
         "users": users[:PAGE_SIZE],
         "next_users_after": users[PAGE_SIZE - 1]["id"] if len(users) > PAGE_SIZE else None,
         "subscription": subscription,
@@ -227,3 +230,53 @@ def create_support_note(
     note_id = record.id
     db.commit()
     return {"id": note_id}
+
+
+def can_request_recovery(operator_id: int) -> bool:
+    permitted = os.getenv("FOMIZERO_PLATFORM_RECOVERY_OPERATOR_IDS", "").split(",")
+    return any(str(operator_id) == entry.strip() for entry in permitted)
+
+
+@router.post("/stores/{store_id}/users/{user_id}/recovery")
+def request_support_recovery(
+    store_id: int,
+    user_id: int,
+    x_platform_support: Literal["1"] = Header(),
+    operator: AdminUser = Depends(require_platform_operator),
+    db: Session = Depends(get_db),
+):
+    if not can_request_recovery(operator.id):
+        raise HTTPException(status_code=403, detail="Sua conta não pode solicitar recuperação de acesso.")
+
+    target = db.execute(
+        select(Tenant, AdminUser)
+        .join(AdminUser, AdminUser.tenant_id == Tenant.id)
+        .where(Tenant.id == store_id, Tenant.is_active.is_(True), AdminUser.id == user_id, AdminUser.active.is_(True))
+    ).one_or_none()
+    if target is None:
+        raise HTTPException(status_code=404, detail="Usuário ativo não encontrado nesta loja.")
+
+    tenant, user = target
+    operator_id, operator_name = operator.id, operator.name
+    audience = "driver" if user.role.lower() in {"driver", "delivery"} else "admin"
+    try:
+        recovery.ready()
+        delivery = recovery.send_recovery_for_user(db, tenant, user, audience)
+    except HTTPException as exc:
+        if exc.status_code != 503:
+            raise
+        delivery = "unavailable"
+    messages = {
+        "accepted": "provedor aceitou o e-mail",
+        "cooldown": "solicitação recente; aguarde um minuto",
+        "unavailable": "serviço indisponível",
+    }
+    outcome = messages.get(delivery, "falha no envio")
+    db.add(PlatformSupportNote(
+        tenant_id=store_id,
+        operator_id=operator_id,
+        operator_name=operator_name,
+        note=f"Recuperação de acesso para o usuário #{user_id}: {outcome}.",
+    ))
+    db.commit()
+    return {"delivery": delivery}
