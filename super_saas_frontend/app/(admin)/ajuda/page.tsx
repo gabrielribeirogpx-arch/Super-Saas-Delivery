@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
@@ -7,6 +8,7 @@ import { AccessDenied } from "@/components/access-denied";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { supportNotificationsKey } from "@/components/support-header-actions";
 import { useSession } from "@/hooks/use-session";
 import { ApiError, api } from "@/lib/api";
 
@@ -50,6 +52,13 @@ export default function HelpPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [creating, setCreating] = useState(false);
   const { data: session } = useSession();
+  const linkedCase = useSearchParams().get("chamado");
+  useEffect(() => {
+    if (linkedCase && /^[1-9]\d{0,9}$/.test(linkedCase) && Number(linkedCase) <= 2147483647) {
+      setCreating(false);
+      setSelected(Number(linkedCase));
+    }
+  }, [linkedCase]);
   const before = pages.at(-1);
   const list = useQuery({
     ...options,
@@ -70,7 +79,7 @@ export default function HelpPage() {
             setPages([]);
             setSelected(id);
           }} /> : <Button onClick={() => { setCreating(true); setSelected(null); }}>Abrir chamado</Button>}
-          {selected !== null && <CaseConversation caseId={selected} key={selected} onClose={() => setSelected(null)} />}
+          {selected !== null && <CaseConversation caseId={selected} key={selected} onClose={() => { setSelected(null); if (linkedCase) window.history.replaceState(null, "", "/ajuda"); }} />}
           <h2 className="font-semibold">Chamados da loja</h2>
           {list.isLoading && <p role="status">Carregando chamados…</p>}
           <ErrorMessage error={list.error} />
@@ -157,6 +166,16 @@ function CaseConversation({ caseId, onClose }: { caseId: number; onClose: () => 
     },
   });
   const data = detail.data;
+  const lastSeen = useRef(0);
+  useEffect(() => {
+    const latest = data?.messages.find((message) => message.visibility === "support")?.id ?? 0;
+    if (latest <= lastSeen.current) return;
+    lastSeen.current = latest;
+    void api.post(`${base}/${caseId}/read/${latest}`, undefined, headers).then(
+      () => client.invalidateQueries({ queryKey: supportNotificationsKey }),
+      () => { if (lastSeen.current === latest) lastSeen.current = 0; },
+    );
+  }, [caseId, client, data]);
 
   return (
     <section ref={panel} tabIndex={-1} className="space-y-4 rounded-xl border p-4" aria-label="Conversa do chamado">

@@ -10,7 +10,7 @@ from app.routers import platform_support_cases as cases
 
 def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'merchant-support.db'}")
-    for model in (cases.Tenant, cases.AdminUser, cases.Case, cases.Event):
+    for model in (cases.Tenant, cases.AdminUser, cases.Case, cases.Event, merchant.MerchantSupportRead):
         model.__table__.create(engine)
     with Session(engine) as db, db.begin():
         db.add_all([cases.Tenant(id=21, slug="tempero"), cases.Tenant(id=29, slug="other")])
@@ -25,7 +25,8 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
     app.dependency_overrides[cases.get_db] = session
     app.dependency_overrides[platform.require_admin_user] = lambda: cases.AdminUser(id=22, name="Atendente")
     store = 21
-    app.dependency_overrides[merchant.store_user] = lambda: cases.AdminUser(id=31, tenant_id=store, name="Lojista")
+    merchant_id = 31
+    app.dependency_overrides[merchant.store_user] = lambda: cases.AdminUser(id=merchant_id, tenant_id=store, name="Lojista")
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
     monkeypatch.setenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "22")
     client = TestClient(app)
@@ -61,3 +62,22 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
     assert "Atendente" not in response.text
     assert client.post(f"{public_detail}/replies", json={"note": "Pedido 123"}, headers=headers).status_code == 201
     assert client.get(public_detail).json()["status"] == "in_progress"
+
+    notification_path = "/api/admin/support/notifications"
+    reply_event = next(message for message in response.json()["messages"] if message["visibility"] == "support")
+    read_path = f"{public_detail}/read/{reply_event['id']}"
+    assert [item["case_id"] for item in client.get(notification_path).json()["notifications"]] == [case_id]
+    store = 29
+    assert client.get(notification_path).json()["notifications"] == []
+    assert client.post(read_path, headers=headers).status_code == 404
+    store = 21
+    assert client.post(read_path).status_code == 422
+    assert client.post(read_path, headers=headers).status_code == 204
+    assert client.get(notification_path).json()["notifications"] == []
+    merchant_id = 32
+    assert len(client.get(notification_path).json()["notifications"]) == 1
+    merchant_id = 31
+    assert client.post(f"{internal_detail}/public-replies", json={"note": "Nova resposta"}, headers=headers).status_code == 201
+    assert len(client.get(notification_path).json()["notifications"]) == 1
+    assert client.post(read_path, headers=headers).status_code == 204
+    assert len(client.get(notification_path).json()["notifications"]) == 1
