@@ -18,6 +18,7 @@ from app.models.tenant import Tenant
 from app.routers import platform_support_cases as cases
 from app.routers.platform_operations import require_platform_operator
 from app.services import transactional_emails as mail
+from app.services.platform_team_email import platform_team_message
 
 router = APIRouter(prefix="/api/platform/team", tags=["platform-team"])
 COOKIE = "fomizero_platform_team"
@@ -128,13 +129,8 @@ def send_link(member, token, *, invite):
     url = urlsplit(origin)
     if url.scheme != "https" or not url.hostname or url.username or url.path or url.query or url.fragment:
         raise HTTPException(503, "Configure o endereço HTTPS da Central de Operações.")
-    title = "Convite para a Central de Operações" if invite else "Seu acesso à Central de Operações"
-    message = mail.layout(
-        name=member.name, store="Fomizero", title=title,
-        intro="Use o botão para acessar sua conta de operador.",
-        button="Acessar Central de Operações", url=f"{origin}/operacoes/acesso#{token}",
-        notice="O link funciona uma vez. Se você não esperava esta mensagem, ignore-a.",
-        details="Validade de 3 dias." if invite else "Validade de 15 minutos.", subject=title,
+    message = platform_team_message(
+        name=member.name, role=member.role, url=f"{origin}/operacoes/acesso#{token}", invite=invite,
     )
     if mail.send_email(member.email, message) != "accepted":
         raise HTTPException(503, "O e-mail não pôde ser enviado. Tente novamente.")
