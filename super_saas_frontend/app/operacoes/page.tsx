@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiError, api } from "@/lib/api";
 
 import { UserRecovery } from "./UserRecovery";
+import { IntegrationHealth } from "./IntegrationHealth";
 import { StoreSupport } from "./StoreSupport";
 
 interface Store {
@@ -242,6 +243,7 @@ export default function OperationsPage() {
                 />
               </CardContent>
             </Card>
+            {detail.isSuccess && <IntegrationHealth key={selection.id} storeId={selection.id} />}
             {detail.isSuccess && <StoreSupport key={selection.id} storeId={selection.id} />}
           </div>
         </dialog>
