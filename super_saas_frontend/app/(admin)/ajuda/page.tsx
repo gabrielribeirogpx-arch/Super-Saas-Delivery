@@ -100,7 +100,7 @@ export default function HelpPage() {
             <p className="mt-1 hidden text-sm text-slate-600 sm:block">Abra um chamado e acompanhe as respostas da equipe Fomizero.</p>
           </div>
         </div>
-        <Button className="shrink-0 gap-1.5 max-sm:border max-sm:border-slate-200 max-sm:bg-white max-sm:px-2 max-sm:text-xs max-sm:text-slate-700 max-sm:shadow-none max-sm:hover:bg-slate-50 sm:gap-2" onClick={() => setCreating(true)}>
+        <Button className="shrink-0 gap-1.5 max-sm:px-2.5 max-sm:text-xs sm:gap-2" onClick={() => setCreating(true)}>
           <Plus className="size-4 sm:size-5" aria-hidden="true" /> Abrir chamado
         </Button>
       </header>
@@ -125,8 +125,8 @@ export default function HelpPage() {
               return (
                 <li key={item.id}>
                   <button type="button" aria-pressed={isSelected} onClick={() => setSelected(item.id)}
-                    className={`group flex w-full items-start gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 ${isSelected ? "border-rose-200 bg-rose-50/60 ring-1 ring-inset ring-rose-100" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"}`}>
-                    <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${isSelected ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600"}`}>
+                    className={`group grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-2.5 rounded-xl border p-3 text-left transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-700 ${isSelected ? "border-rose-200 bg-rose-50/50 ring-1 ring-inset ring-rose-100" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"}`}>
+                    <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${isSelected ? "bg-rose-100 text-rose-700" : "bg-rose-50 text-rose-700"}`}>
                       <MessageCircle className="size-[18px]" aria-hidden="true" />
                     </span>
                     <span className="min-w-0 flex-1">
@@ -138,9 +138,13 @@ export default function HelpPage() {
                           <span className="min-w-0 break-words">Pedido {item.order_reference}</span>
                         </span>}
                       </span>
-                      <span className="mt-3 block border-t border-slate-200/80 pt-2"><SupportTicketMeta ticket={item} compact /></span>
                     </span>
-                    <ChevronRight className={`size-4 shrink-0 self-center ${isSelected ? "text-rose-700" : "text-slate-400 group-hover:text-slate-700"}`} aria-hidden="true" />
+                    <span className={`grid size-6 place-items-center self-center rounded-md ${isSelected ? "bg-rose-100 text-rose-700" : "bg-slate-100 text-slate-600 group-hover:text-slate-900"}`} aria-hidden="true">
+                      <ChevronRight className="size-3.5" />
+                    </span>
+                    <span className={`col-span-full block rounded-lg px-2.5 py-2 ${isSelected ? "bg-white/80" : "bg-slate-50"}`}>
+                      <SupportTicketMeta ticket={item} compact />
+                    </span>
                   </button>
                 </li>
               );
