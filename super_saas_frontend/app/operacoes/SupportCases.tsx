@@ -83,6 +83,7 @@ export function NewSupportCase({ storeId }: { storeId: number }) {
       setNote("");
       setOpen(false);
       void client.invalidateQueries({ queryKey: queueKey });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "overview"] });
     },
   });
   return (
@@ -300,6 +301,7 @@ function UpdateSupportCase({ detail, onSaved }: { detail: CaseDetail; onSaved: (
     onSuccess: () => {
       onSaved();
       void client.invalidateQueries({ queryKey: queueKey });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "overview"] });
     },
   });
   const missingAssignee = assignee && !operators.data?.some((operator) => String(operator.id) === assignee);

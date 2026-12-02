@@ -23,6 +23,7 @@ export function useFood99Retry() {
     onSuccess: (_result, { storeId }) => {
       void client.invalidateQueries({ queryKey: ["platform-operations", "integration-health", storeId] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "food99-pending"] });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "overview"] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "support-cases", "detail"] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "support-notes", storeId] });
       void client.invalidateQueries({ queryKey: ["platform-operations", "order-diagnostic", storeId] });

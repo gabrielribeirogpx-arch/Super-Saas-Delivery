@@ -58,9 +58,20 @@ STORE_FIELDS = (Tenant.id, Tenant.business_name, Tenant.slug, Tenant.custom_doma
 def list_stores(
     q: str = Query("", max_length=120),
     after: int = Query(0, ge=0),
+    active: bool | None = None,
+    plan: str | None = Query(None, max_length=50),
     db: Session = Depends(get_db),
 ):
-    query = select(*STORE_FIELDS).where(Tenant.id > after)
+    query = select(
+        *STORE_FIELDS, Tenant.created_at, Subscription.status.label("subscription_status"),
+        Plan.name.label("plan_name"),
+    ).outerjoin(Subscription, Subscription.tenant_id == Tenant.id).outerjoin(
+        Plan, Plan.id == Subscription.plan_id,
+    ).where(Tenant.id > after)
+    if active is not None:
+        query = query.where(Tenant.is_active.is_(active))
+    if plan:
+        query = query.where(Plan.code == plan)
     term = q.strip()
     if term:
         owner_matches = (
@@ -554,6 +565,21 @@ def retry_food99_failure(
     db.commit()
     return {"outcome": outcome}
 
+def food99_pending_conditions(slug: str, app_id: str, shop_id: str):
+    failure = Food99CallbackFailure
+    acknowledged = select(Food99Callback.body_digest).where(
+        Food99Callback.body_digest == failure.body_digest,
+    ).exists()
+    imported = select(Food99TestOrder.order_id).where(
+        Food99TestOrder.tenant_id == failure.tenant_id,
+        Food99TestOrder.order_id == failure.order_id,
+    ).exists()
+    return (
+        Tenant.slug == slug, failure.app_id == app_id, failure.app_shop_id == shop_id,
+        ~acknowledged, or_(failure.event_type != "orderNew", ~imported),
+    )
+
+
 @router.get("/food99-pending")
 def list_food99_pending(
     store_id: int | None = Query(None, ge=1, le=2147483647),
@@ -571,13 +597,6 @@ def list_food99_pending(
         return {"failures": [], "next_cursor": None}
 
     failure = Food99CallbackFailure
-    acknowledged = select(Food99Callback.body_digest).where(
-        Food99Callback.body_digest == failure.body_digest,
-    ).exists()
-    imported = select(Food99TestOrder.order_id).where(
-        Food99TestOrder.tenant_id == failure.tenant_id,
-        Food99TestOrder.order_id == failure.order_id,
-    ).exists()
     query = select(
         failure.body_digest, failure.tenant_id, Tenant.business_name.label("store_name"),
         Tenant.is_active.label("store_active"), PlatformSupportCase.id.label("case_id"),
@@ -588,8 +607,7 @@ def list_food99_pending(
             PlatformSupportCase.tenant_id == failure.tenant_id,
         ),
     ).where(
-        Tenant.slug == slug, failure.app_id == app_id, failure.app_shop_id == shop_id,
-        ~acknowledged, or_(failure.event_type != "orderNew", ~imported),
+        *food99_pending_conditions(slug, app_id, shop_id),
     )
     if store_id is not None:
         query = query.where(failure.tenant_id == store_id)
