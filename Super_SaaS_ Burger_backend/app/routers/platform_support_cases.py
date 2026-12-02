@@ -4,12 +4,16 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
 
 from app.core.database import get_db
 from app.models.admin_user import AdminUser
 from app.models.platform_support_case import PlatformSupportCase, PlatformSupportCaseEvent
+from app.models.food99_callback import Food99Callback
+from app.models.food99_callback_failure import Food99CallbackFailure
+from app.models.food99_test_order import Food99TestOrder
 from app.models.tenant import Tenant
 from app.routers.platform_operations import PAGE_SIZE, require_platform_operator, require_support_writer
 
@@ -75,7 +79,7 @@ def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Sessio
         query = query.where(Event.id < before)
     rows = db.execute(query.order_by(Event.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
     return {
-        "id": case.id, "subject": case.subject, "status": case.status, "version": case.version,
+        "id": case.id, "subject": case.subject, "order_reference": case.order_reference, "status": case.status, "version": case.version,
         "assignee_id": case.assignee_id, "events": rows[:PAGE_SIZE],
         "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None,
     }
@@ -136,4 +140,54 @@ def update_case(case_id: int, payload: CaseUpdate, operator=Depends(case_writer)
     except StaleDataError:
         db.rollback()
         raise HTTPException(409, "O chamado foi alterado. Recarregue antes de salvar.") from None
+    return {"id": case_id}
+
+@router.post("/stores/{store_id}/food99-failures/{digest}/support-case")
+def escalate_food99_failure(store_id: int, digest: str, operator=Depends(case_writer), db: Session = Depends(get_db)):
+    failure = db.scalar(select(Food99CallbackFailure).join(Tenant, Tenant.id == Food99CallbackFailure.tenant_id).where(
+        Food99CallbackFailure.body_digest == digest,
+        Food99CallbackFailure.tenant_id == store_id,
+        Tenant.slug == os.getenv("FOOD99_TEST_TENANT_SLUG"),
+        Food99CallbackFailure.app_id == os.getenv("FOOD99_TEST_APP_ID"),
+        Food99CallbackFailure.app_shop_id == os.getenv("FOOD99_TEST_APP_SHOP_ID"),
+    ).with_for_update(of=Food99CallbackFailure))
+    if failure is None:
+        raise HTTPException(404, "Pendência não encontrada nesta loja.")
+
+    linked_case = select(Case.id).where(Case.tenant_id == store_id, Case.food99_failure_digest == digest)
+    case_id = db.scalar(linked_case)
+    if case_id is not None:
+        return {"id": case_id}
+    if db.get(Food99Callback, digest) is not None or (
+        failure.event_type == "orderNew" and failure.order_id
+        and db.get(Food99TestOrder, (store_id, failure.order_id)) is not None
+    ):
+        raise HTTPException(409, "Esta pendência já foi processada.")
+
+    reasons = {
+        "configuration_incomplete": "Configuração da loja de teste incompleta",
+        "invalid_order_id": "ID do pedido ausente ou inválido",
+        "order_lookup_failed": "Falha ao consultar ou importar o pedido",
+        "processing_failed": "Falha interna no processamento",
+    }
+    timestamp = failure.failed_at.isoformat()
+    case = Case(
+        tenant_id=store_id, food99_failure_digest=digest, order_reference=failure.order_id,
+        subject="Pendência da 99Food em teste", status="open", assignee_id=operator.id,
+    )
+    try:
+        db.add(case)
+        db.flush()
+        case_id = case.id
+        record_case_event(
+            db, case, operator,
+            f"Evento {failure.event_type} registrado em {timestamp}. "
+            f"Motivo: {reasons.get(failure.reason, 'Falha de processamento')}.",
+        )
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        case_id = db.scalar(linked_case)
+        if case_id is None:
+            raise
     return {"id": case_id}

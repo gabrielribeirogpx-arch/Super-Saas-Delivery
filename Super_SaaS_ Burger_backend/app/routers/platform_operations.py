@@ -24,6 +24,7 @@ from app.models.ifood_connection import IFoodConnection
 from app.models.ifood_event import IFoodEvent
 from app.models.ifood_order import IFoodOrder
 from app.models.order import Order
+from app.models.platform_support_case import PlatformSupportCase
 from app.models.platform_support_note import PlatformSupportNote
 from app.models.plan import Plan
 from app.models.subscription import Subscription, SubscriptionStatus
@@ -229,9 +230,13 @@ def list_support_notes(
     return {"notes": rows[:PAGE_SIZE], "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None}
 
 
-def require_support_writer(user: AdminUser):
+def can_write_support(user: AdminUser) -> bool:
     writers = os.getenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "").split(",")
-    if not any(str(user.id) == writer.strip() for writer in writers):
+    return any(str(user.id) == writer.strip() for writer in writers)
+
+
+def require_support_writer(user: AdminUser):
+    if not can_write_support(user):
         raise HTTPException(status_code=403, detail="Sua conta pode consultar o histórico. A permissão de registro ainda precisa ser liberada.")
 
 
@@ -575,9 +580,14 @@ def list_food99_pending(
     ).exists()
     query = select(
         failure.body_digest, failure.tenant_id, Tenant.business_name.label("store_name"),
-        Tenant.is_active.label("store_active"),
+        Tenant.is_active.label("store_active"), PlatformSupportCase.id.label("case_id"),
         failure.event_type, failure.order_id, failure.reason, failure.failed_at,
-    ).join(Tenant, Tenant.id == failure.tenant_id).where(
+    ).join(Tenant, Tenant.id == failure.tenant_id).outerjoin(
+        PlatformSupportCase, and_(
+            PlatformSupportCase.food99_failure_digest == failure.body_digest,
+            PlatformSupportCase.tenant_id == failure.tenant_id,
+        ),
+    ).where(
         Tenant.slug == slug, failure.app_id == app_id, failure.app_shop_id == shop_id,
         ~acknowledged, or_(failure.event_type != "orderNew", ~imported),
     )
@@ -597,6 +607,7 @@ def list_food99_pending(
         and bool(os.getenv("FOOD99_TEST_APP_SECRET"))
         and bool(os.getenv("FOOD99_TEST_SHOP_ID"))
     )
+    can_open_case = can_write_support(operator)
     failures = []
     for row in page:
         item = dict(row)
@@ -604,6 +615,8 @@ def list_food99_pending(
         active = item.pop("store_active")
         if retry_available and active and eligible_food99_failure(item):
             item["retry_id"] = digest
+        if can_open_case and item["case_id"] is None:
+            item["escalation_id"] = digest
         failures.append(item)
     return {
         "failures": failures,
