@@ -1,9 +1,10 @@
 import os
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, Field, StringConstraints
-from sqlalchemy import select
+from sqlalchemy import and_, case as sql_case, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.exc import StaleDataError
@@ -16,7 +17,7 @@ from app.models.food99_callback import Food99Callback
 from app.models.food99_callback_failure import Food99CallbackFailure
 from app.models.food99_test_order import Food99TestOrder
 from app.models.tenant import Tenant
-from app.routers.platform_operations import PAGE_SIZE, require_platform_operator, require_support_writer
+from app.routers.platform_operations import PAGE_SIZE, can_write_support, require_platform_operator, require_support_writer
 
 router = APIRouter(prefix="/api/platform/operations", dependencies=[Depends(require_platform_operator)])
 Case = PlatformSupportCase
@@ -46,26 +47,63 @@ def case_writer(
     return user
 
 
+def support_waiting_since():
+    last_reply = select(func.max(Event.id)).where(
+        Event.case_id == Case.id, Event.visibility == "support",
+    ).correlate(Case).scalar_subquery()
+    first_pending = select(Event.created_at).where(
+        Event.case_id == Case.id, Event.visibility == "merchant",
+        Event.id > func.coalesce(last_reply, 0),
+    ).order_by(Event.id).limit(1).correlate(Case).scalar_subquery()
+    return sql_case(
+        (and_(Case.merchant_visible.is_(True), Case.status.in_(("open", "in_progress"))), first_pending),
+        (and_(Case.merchant_visible.is_(False), Case.status == "open"), Case.created_at),
+    )
+
+
 @router.get("/support-cases")
 def list_cases(
     store_id: int | None = Query(None, ge=1),
     status: Status | None = None,
     before: int | None = Query(None, ge=1),
+    before_at: datetime | None = None,
+    attention: bool = False,
+    operator: AdminUser = Depends(require_platform_operator),
     db: Session = Depends(get_db),
 ):
+    if (before_at is not None) != (attention and before is not None):
+        raise HTTPException(422, "Cursor incompleto")
+    waiting_since = support_waiting_since() if attention else None
     query = select(
-        Case.id, Case.subject, Case.status, Case.order_reference, Case.tenant_id, Case.created_at, *timing_columns(),
+        Case.id, Case.subject, Case.status, Case.order_reference, Case.tenant_id, Case.created_at, Case.assignee_id, *timing_columns(),
         Tenant.business_name.label("store_name"), AdminUser.name.label("assignee_name"),
     ).join(Tenant, Tenant.id == Case.tenant_id).outerjoin(AdminUser, AdminUser.id == Case.assignee_id)
     if store_id is not None:
         query = query.where(Case.tenant_id == store_id)
     if status is not None:
         query = query.where(Case.status == status)
-    if before is not None:
-        query = query.where(Case.id < before)
-    rows = db.execute(query.order_by(Case.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
-    return {"cases": rows[:PAGE_SIZE], "next_before": rows[PAGE_SIZE - 1]["id"] if len(rows) > PAGE_SIZE else None}
+    if waiting_since is not None:
+        query = query.add_columns(waiting_since.label("waiting_since")).where(waiting_since.is_not(None))
+        sqlite = db.get_bind().dialect.name == "sqlite"
+        sort_time = func.julianday(waiting_since) if sqlite else waiting_since
+        if before_at is not None:
+            cursor_time = before_at.astimezone(timezone.utc) if before_at.tzinfo else before_at.replace(tzinfo=timezone.utc)
+            comparable = func.julianday(cursor_time.isoformat()) if sqlite else cursor_time
+            query = query.where(or_(sort_time > comparable, and_(sort_time == comparable, Case.id > before)))
+        query = query.order_by(sort_time, Case.id)
+    else:
+        if before is not None:
+            query = query.where(Case.id < before)
+        query = query.order_by(Case.id.desc())
 
+    rows = db.execute(query.limit(PAGE_SIZE + 1)).mappings().all()
+    last = rows[PAGE_SIZE - 1] if len(rows) > PAGE_SIZE else None
+    return {
+        "cases": rows[:PAGE_SIZE],
+        "next_before": last["id"] if last else None,
+        "next_before_at": last["waiting_since"] if last and attention else None,
+        "can_claim": can_write_support(operator),
+    }
 
 @router.get("/support-cases/{case_id}")
 def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Session = Depends(get_db)):
@@ -154,6 +192,29 @@ def create_case(store_id: int, payload: CaseCreate, operator=Depends(case_writer
     case_id = case.id
     record_case_event(db, case, operator, payload.note)
     db.commit()
+    return {"id": case_id}
+
+
+@router.post("/support-cases/{case_id}/claim")
+def claim_case(case_id: int, operator=Depends(case_writer), db: Session = Depends(get_db)):
+    case = db.get(Case, case_id)
+    if case is None:
+        raise HTTPException(404, "Chamado não encontrado")
+    if case.status == "resolved":
+        raise HTTPException(409, "Este chamado já foi resolvido.")
+    if case.assignee_id == operator.id:
+        return {"id": case.id}
+    if case.assignee_id is not None:
+        raise HTTPException(409, "Este chamado já tem um responsável.")
+    case.assignee_id = operator.id
+    if case.status == "open":
+        case.status = "in_progress"
+    record_case_event(db, case, operator, "Chamado assumido pelo atendimento.")
+    try:
+        db.commit()
+    except StaleDataError:
+        db.rollback()
+        raise HTTPException(409, "O chamado foi alterado. Atualize a fila.") from None
     return {"id": case_id}
 
 
