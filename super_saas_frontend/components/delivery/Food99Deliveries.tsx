@@ -1,5 +1,6 @@
 "use client";
 
+import { Food99QuoteAction } from "./Food99QuoteAction";
 import { useState } from "react";
 import { useSession } from "@/hooks/use-session";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -63,6 +64,14 @@ function Food99DriverAssignment({ order }: { order: Food99Delivery }) {
 }
 
 export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
+  const { data: session } = useSession();
+  const quoteAccess = useQuery({
+    queryKey: ["99food-entrega-availability", session?.tenant_id],
+    queryFn: () => api.get<{ enabled: boolean }>("/api/admin/99food/entrega/availability"),
+    enabled: order.delivery_type === 2 && order.status === "ready" && !order.driver_name
+      && Boolean(session?.tenant_id && ["owner", "admin"].includes(session?.role ?? "")),
+    staleTime: 60000,
+  });
   const queryClient = useQueryClient();
   const own = order.delivery_type === 2;
   const partner = order.delivery_type === 1;
@@ -142,6 +151,9 @@ export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
             </div>
           )}
         </div>}
+        {own && order.status === "ready" && !order.driver_name && quoteAccess.data?.enabled && (
+          <Food99QuoteAction orderId={order.food99_order_id} marketplace />
+        )}
         {mutation.isError && (
           <p role="alert" className="text-sm text-red-700">
             {mutation.error instanceof ApiError ? mutation.error.message : "Não foi possível atualizar a entrega."}

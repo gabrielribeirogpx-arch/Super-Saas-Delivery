@@ -74,3 +74,38 @@ def test_99entrega_quotes_only_eligible_orders_for_configured_tenant(tmp_path, m
         assert client.get(f"{path}/availability").json() == {"enabled": False}
         assert client.post(f"{path}/orders/11/quote", json={}).status_code == 409
     assert calls == ["/oauth/v1/token", "/entrega/v1/order/estimate"]
+
+
+def test_marketplace_quote_requires_online_payment_and_uses_store_entrega_api(monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    import pytest
+    from fastapi import HTTPException, Response
+    from app.routers import admin_food99_entrega as integration
+
+    order_id = "5764704118019001066"
+    address = {"street": "Rua Teste", "neighborhood": "Centro", "city": "São Paulo", "state": "SP", "cep": "01310100"}
+    details = {"delivery_type": 2, "pay_type": 2, "shop": address, "receive_address": address}
+    monkeypatch.setattr(integration, "_credentials", lambda *_: ("app", "test", "loja", "123"))
+    monkeypatch.setattr(integration, "_load_food99_order", lambda *_: SimpleNamespace(card={"status": "ready", "delivery_type": 2}))
+    monkeypatch.setattr(integration, "fetch_order", lambda *_: details)
+    provider = Mock(return_value={"id": "estimate-test", "fee": 600, "currency": "R$",
+                                  "expires_time": int(time.time()) + 300, "delivery_duration": 33})
+    monkeypatch.setattr(integration, "request_entrega", provider)
+    db = Mock()
+    db.scalar.return_value = None
+    user = AdminUser(tenant_id=21, role="owner")
+    with pytest.raises(HTTPException) as unpaid:
+        integration.quote(order_id, integration.Food99QuoteRequest(), Response(), user, db)
+    assert unpaid.value.status_code == 409
+    provider.assert_not_called()
+
+    details["pay_type"] = 1
+    result = integration.quote(order_id, integration.Food99QuoteRequest(), Response(), user, db)
+    assert result["price_cents"] == 600 and result["duration_minutes"] == 33
+    assert provider.call_args.args[-1] == "/v3/entrega/order/estimation"
+    assert provider.call_args.kwargs["pickup_info"]["structured_address"]["cep"] == "01310-100"
+
+    assert integration.activate(user, db) == {"enabled": True}
+    assert provider.call_args.args[-1] == "/v3/entrega/authorization/register"

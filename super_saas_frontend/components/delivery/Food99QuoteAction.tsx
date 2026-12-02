@@ -9,6 +9,7 @@ interface Quote {
   price_cents: number;
   expires_at: string;
   distance_meters: number | null;
+  duration_minutes?: number | null;
 }
 
 export function useFood99QuoteAvailability(tenantId: number | null, allowed: boolean) {
@@ -20,11 +21,22 @@ export function useFood99QuoteAvailability(tenantId: number | null, allowed: boo
   });
 }
 
-export function Food99QuoteAction({ orderId }: { orderId: number }) {
+const addressFields = [
+  ["street", "Logradouro"], ["number", "Número"], ["neighborhood", "Bairro"],
+  ["city", "Cidade"], ["state", "UF"], ["cep", "CEP"], ["complement", "Complemento"],
+] as const;
+
+export function Food99QuoteAction({ orderId, marketplace = false }: { orderId: number | string; marketplace?: boolean }) {
+  const endpoint = marketplace ? "/api/admin/99food/entrega" : "/api/admin/99entrega";
+  const activation = useMutation({
+    mutationFn: () => api.post("/api/admin/99food/entrega/activate"),
+  });
   const [open, setOpen] = useState(false);
+  const [editAddresses, setEditAddresses] = useState(false);
+  const [addresses, setAddresses] = useState<Record<string, Record<string, string>>>({});
   const [vehicle, setVehicle] = useState("entrega_moto");
   const quote = useMutation({
-    mutationFn: () => api.post<Quote>(`/api/admin/99entrega/orders/${orderId}/quote`, { vehicle_type: vehicle }),
+    mutationFn: () => api.post<Quote>(`${endpoint}/orders/${orderId}/quote`, { vehicle_type: vehicle, ...(marketplace && editAddresses ? addresses : {}) }),
   });
 
   return (
@@ -34,6 +46,16 @@ export function Food99QuoteAction({ orderId }: { orderId: number }) {
         Cotar pela 99Entrega
       </Button>
       {open && <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+        {marketplace && !activation.isSuccess && (
+          <Button type="button" size="sm" variant="outline" disabled={activation.isPending || quote.isPending}
+            onClick={() => activation.mutate()}>
+            {activation.isPending ? "Ativando…" : "Ativar Entrega na 99Food"}
+          </Button>
+        )}
+        {activation.isSuccess && <p role="status">Entrega ativada para a loja.</p>}
+        {activation.isError && <p role="alert" className="text-red-700">
+          {activation.error instanceof ApiError ? activation.error.message : "Não foi possível ativar a Entrega."}
+        </p>}
         <label className="flex items-center justify-between gap-2">
           Veículo
           <select value={vehicle} disabled={quote.isPending} className="rounded-md border border-slate-200 p-2"
@@ -42,12 +64,35 @@ export function Food99QuoteAction({ orderId }: { orderId: number }) {
             <option value="entrega_car">Carro</option>
           </select>
         </label>
-        <Button type="button" size="sm" disabled={quote.isPending} onClick={() => quote.mutate()}>
+        {marketplace && quote.error instanceof ApiError && quote.error.status === 422 && !editAddresses && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditAddresses(true)}>Preencher endereços</Button>
+        )}
+        {marketplace && editAddresses && ([
+          ["pickup_address", "Endereço de coleta"], ["dropoff_address", "Endereço de entrega"],
+        ] as const).map(([key, label]) => (
+          <fieldset key={key} className="grid grid-cols-2 gap-2" disabled={quote.isPending}>
+            <legend className="font-medium">{label}</legend>
+            {addressFields.map(([field, fieldLabel]) => (
+              <label key={field} className="block min-w-0">
+                {fieldLabel}
+                <input value={addresses[key]?.[field] ?? ""} maxLength={120}
+                  className="block w-full rounded-md border border-slate-200 p-1"
+                  onChange={(event) => setAddresses((current) => ({
+                    ...current,
+                    [key]: { ...current[key], [field]: event.target.value },
+                  }))}
+                />
+              </label>
+            ))}
+          </fieldset>
+        ))}
+        <Button type="button" size="sm" disabled={quote.isPending || activation.isPending} onClick={() => quote.mutate()}>
           {quote.isPending ? "Consultando…" : quote.data ? "Atualizar cotação" : "Consultar preço"}
         </Button>
         {quote.data && <p role="status">
           <strong>{new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(quote.data.price_cents / 100)}</strong>
           {typeof quote.data.distance_meters === "number" && ` · ${(quote.data.distance_meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`}
+          {typeof quote.data.duration_minutes === "number" && ` · ${quote.data.duration_minutes} min`}
           {` · válida até ${new Date(quote.data.expires_at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`}
         </p>}
         {quote.isError && <p role="alert" className="text-red-700">

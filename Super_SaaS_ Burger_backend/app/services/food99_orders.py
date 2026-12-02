@@ -31,7 +31,10 @@ class Food99Error(Exception):
 
 def _signed_request(client, method, path, secret, *, object_data=True, **params):
     params["timestamp"] = int(time.time())
-    canonical = "&".join(f"{key}={value}" for key, value in sorted(params.items()))
+    canonical = "&".join(
+        f"{key}={'Array' if isinstance(value, (dict, list)) else value}"
+        for key, value in sorted(params.items())
+    )
     params["sign"] = hashlib.md5((canonical + secret).encode()).hexdigest()
     try:
         if method == "POST":
@@ -87,6 +90,18 @@ def _shop_token(client, secret, auth_params, expired_token=None):
         return token
     finally:
         _token_lock.release()
+
+
+def request_entrega(client, token_client, app_id, secret, app_shop_id, operation, **params):
+    auth_params = dict(app_id=app_id, app_secret=secret, app_shop_id=app_shop_id)
+    token = _shop_token(token_client, secret, auth_params)
+    try:
+        return _signed_request(client, "POST", operation, secret, auth_token=token, **params)
+    except Food99Error as exc:
+        if exc.errno not in {10100, 10102}:
+            raise
+        token = _shop_token(token_client, secret, auth_params, expired_token=token)
+        return _signed_request(client, "POST", operation, secret, auth_token=token, **params)
 
 
 def fetch_order(client, app_id, secret, app_shop_id, shop_id, order_id):
