@@ -66,7 +66,7 @@ export default function SubscriptionPage() {
   if (session.isLoading) return <LoadingExperience label="Preparando sua assinatura" />;
   if (!allowed) return <AccessDenied backHref="/dashboard" />;
   const current = data.data;
-  return <div className="mx-auto max-w-5xl space-y-6">
+  return <div className="min-w-0 space-y-6">
     <div><h1 className="text-2xl font-semibold">Minha assinatura</h1><p className="mt-1 text-sm text-slate-600">Plano do seu restaurante no Fomizero.</p></div>
     {session.data?.role === "owner" && session.data.email_verification_required && !session.data.email_verified &&
       <section className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm" aria-label="Confirmação de e-mail">

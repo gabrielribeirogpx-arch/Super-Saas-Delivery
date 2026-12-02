@@ -24,7 +24,7 @@ export default function CouponsPage() {
   const coupons = data ?? [];
   const isValid = form.code.trim().length > 0 && Number(form.discount_value) > 0;
 
-  return <div className="mx-auto max-w-[1500px] space-y-6 pb-10">
+  return <div className="min-w-0 space-y-6 pb-10">
     <header>
       <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-[0.18em] text-brand-600"><Sparkles className="h-4 w-4" />Marketing</div>
       <h1 className="text-3xl font-black tracking-tight text-slate-950 sm:text-4xl">Cupons</h1>

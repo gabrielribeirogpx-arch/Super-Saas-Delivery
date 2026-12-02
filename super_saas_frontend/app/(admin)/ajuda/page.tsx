@@ -88,7 +88,7 @@ export default function HelpPage() {
 
   const cases = list.data?.cases ?? [];
   return (
-    <div className="mx-auto max-w-6xl space-y-6 pb-6">
+    <div className="min-w-0 space-y-6 pb-6">
       <header className="flex flex-wrap items-center justify-between gap-5 rounded-3xl bg-gradient-to-br from-[#801821] via-[#a21e2b] to-[#6b1723] px-6 py-7 text-white shadow-sm sm:px-8">
         <div className="flex items-start gap-4">
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl border border-white/25 bg-white/10"><Headset className="size-6" aria-hidden="true" /></span>
@@ -99,7 +99,7 @@ export default function HelpPage() {
           <Plus className="size-5" aria-hidden="true" /> Abrir chamado
         </Button>
       </header>
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(18rem,0.82fr)_minmax(0,1.35fr)]">
+      <div className="grid items-start gap-5 lg:grid-cols-[clamp(18rem,32%,29rem)_minmax(0,1fr)]">
         <section aria-label="Chamados da loja" className={`min-w-0 rounded-2xl border border-slate-200 bg-white shadow-sm ${selected !== null ? "hidden lg:block" : ""}`}>
           <header className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
             <h2 className="flex items-center gap-2 font-semibold"><Inbox className="size-5 text-red-700" aria-hidden="true" /> Chamados da loja</h2>

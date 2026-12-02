@@ -430,7 +430,7 @@ export default function AdminDeliveryPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[100rem] space-y-4 pb-8 text-slate-950">
+    <div className="min-w-0 space-y-4 pb-8 text-slate-950">
       <header className="space-y-3">
         <p className="flex items-center gap-2 text-sm text-slate-600">Operação <ChevronRight size={14} aria-hidden="true" /> <span className="font-medium text-slate-950">Entregas</span></p>
         <div className="flex flex-wrap items-center justify-between gap-3">
