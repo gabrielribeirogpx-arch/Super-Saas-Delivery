@@ -1,5 +1,6 @@
 """Operations and support for explicitly authorized platform operators."""
 
+import json
 import os
 from datetime import datetime, timezone
 from typing import Literal
@@ -12,7 +13,10 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.deps import require_admin_user
+from app.models.admin_audit_log import AdminAuditLog
 from app.models.admin_user import AdminUser
+from app.models.billing_event import BillingEvent
+from app.models.billing_manual_review import BillingManualReview
 from app.models.food99_callback import Food99Callback
 from app.models.food99_test_order import Food99TestOrder
 from app.models.ifood_connection import IFoodConnection
@@ -21,8 +25,9 @@ from app.models.ifood_order import IFoodOrder
 from app.models.order import Order
 from app.models.platform_support_note import PlatformSupportNote
 from app.models.plan import Plan
-from app.models.subscription import Subscription
+from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.tenant import Tenant
+from app.services.entitlements import EntitlementService
 from app.services.ifood_orders import pilot_connection_status, utc
 from app.services import password_recovery as recovery
 
@@ -353,3 +358,85 @@ def integration_health(store_id: int, db: Session = Depends(get_db)):
             "last_event": food99_event,
         },
     }
+
+
+@router.get("/stores/{store_id}/billing-support")
+def billing_support(
+    store_id: int,
+    events_before: int | None = Query(None, ge=1, le=2147483647),
+    history_before: int | None = Query(None, ge=1, le=2147483647),
+    db: Session = Depends(get_db),
+):
+    tenant = db.get(Tenant, store_id)
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="Loja não encontrada")
+
+    subscription = db.execute(select(
+        Subscription.status, Subscription.provider, Plan.name.label("plan_name"),
+        Subscription.current_period_start, Subscription.current_period_end,
+        Subscription.trial_end, Subscription.grace_until,
+    ).join(Plan, Plan.id == Subscription.plan_id).where(Subscription.tenant_id == store_id)).mappings().one_or_none()
+
+    managed = bool(subscription and subscription["provider"] in {"hotmart", "stripe"})
+    access_reason = "not_managed"
+    if not tenant.is_active:
+        access_reason = "store_inactive"
+    elif managed:
+        # Use the same feature evaluation as the operational access summary.
+        access_reason = EntitlementService(db).evaluate(store_id, "orders_monthly").reason
+
+    event_query = select(
+        BillingEvent.id, BillingEvent.provider, BillingEvent.environment, BillingEvent.event_type,
+        BillingEvent.received_at, BillingEvent.processed_at, BillingEvent.processing_status,
+        BillingEvent.verification_status, BillingEvent.error_code, BillingEvent.verification_error_code,
+        BillingManualReview.decision,
+    ).outerjoin(
+        BillingManualReview, BillingManualReview.billing_event_id == BillingEvent.id,
+    ).where(BillingEvent.tenant_id == store_id)
+    if events_before is not None:
+        event_query = event_query.where(BillingEvent.id < events_before)
+    events = db.execute(event_query.order_by(BillingEvent.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
+
+    history_query = select(
+        AdminAuditLog.id, AdminAuditLog.action, AdminAuditLog.created_at,
+        AdminAuditLog.actor_type, AdminAuditLog.meta_json,
+    ).where(
+        AdminAuditLog.tenant_id == store_id,
+        AdminAuditLog.entity_type == "subscription",
+        AdminAuditLog.action.startswith("subscription.", autoescape=True),
+    )
+    if history_before is not None:
+        history_query = history_query.where(AdminAuditLog.id < history_before)
+    history = db.execute(history_query.order_by(AdminAuditLog.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()
+
+    return {
+        "subscription": subscription,
+        "access_reason": access_reason,
+        "events": events[:PAGE_SIZE],
+        "history": [billing_support_transition(row) for row in history[:PAGE_SIZE]],
+        "next_events_before": events[PAGE_SIZE - 1]["id"] if len(events) > PAGE_SIZE else None,
+        "next_history_before": history[PAGE_SIZE - 1]["id"] if len(history) > PAGE_SIZE else None,
+    }
+
+
+def billing_support_transition(row):
+    try:
+        meta = json.loads(row["meta_json"] or "{}")
+    except (ValueError, RecursionError):
+        meta = {}
+    if not isinstance(meta, dict):
+        meta = {}
+
+    result = {key: row[key] for key in ("id", "action", "created_at", "actor_type")}
+    for field in ("before", "after"):
+        snapshot = meta.get(field)
+        status = snapshot.get("status") if isinstance(snapshot, dict) else None
+        result[f"{field}_status"] = status if isinstance(status, str) and status in SubscriptionStatus._value2member_map_ else None
+    correlation = meta.get("correlation_id")
+    if (
+        meta.get("origin") in ("hotmart", "kiwify_manual_review", "kiwify_secondary_verification")
+        and isinstance(correlation, str) and correlation.isascii() and correlation.isdecimal()
+        and len(correlation) <= 10 and 0 < int(correlation) <= 2147483647
+    ):
+        result["billing_event_id"] = int(correlation)
+    return result

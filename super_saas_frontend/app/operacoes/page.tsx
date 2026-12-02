@@ -13,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ApiError, api } from "@/lib/api";
 
 import { UserRecovery } from "./UserRecovery";
+import { BillingSupport } from "./BillingSupport";
 import { IntegrationHealth } from "./IntegrationHealth";
 import { NewSupportCase, SupportQueue } from "./SupportCases";
 import { StoreSupport } from "./StoreSupport";
@@ -245,6 +246,7 @@ export default function OperationsPage() {
                 />
               </CardContent>
             </Card>
+            {detail.isSuccess && <BillingSupport key={selection.id} storeId={selection.id} />}
             {detail.isSuccess && <NewSupportCase key={selection.id} storeId={selection.id} />}
             {detail.isSuccess && <IntegrationHealth key={selection.id} storeId={selection.id} />}
             {detail.isSuccess && <StoreSupport key={selection.id} storeId={selection.id} />}
