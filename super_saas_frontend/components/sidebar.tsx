@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   MessageCircle,
+  LifeBuoy,
   Sparkles,
   Store,
   Truck,
@@ -32,7 +33,7 @@ import { WhatsAppIcon } from "@/components/icons/WhatsAppIcon";
 import { useSession } from "@/hooks/use-session";
 import { authApi } from "@/lib/auth";
 import { cn } from "@/lib/utils";
-import { isDeliveryRole } from "@/lib/authorization";
+import { canAccessMerchantSupport, isDeliveryRole } from "@/lib/authorization";
 import { canReviewBilling } from "@/lib/billingReviews";
 
 import { usePlanAccess } from "@/hooks/use-plan-access";
@@ -85,6 +86,7 @@ export const sidebarItems: SidebarItem[] = [
   },
   { label: "Clientes", href: "/customers", icon: Users },
   { label: "Usuários", href: "/users", icon: Users },
+  { label: "Ajuda", href: "/ajuda", icon: LifeBuoy },
   { label: "Auditoria", href: "/audit", icon: ShieldCheck },
   { label: "Assinaturas", icon: Wallet, children: [{ label: "Minha assinatura", href: "/subscriptions" }] },
 ];
@@ -158,6 +160,7 @@ export function Sidebar() {
       <nav className="sidebar-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
         {sidebarItems
           .filter((item) => !isDeliveryRole(session?.role) || item.label === "Entregas")
+          .filter((item) => item.label !== "Ajuda" || canAccessMerchantSupport(session?.role))
           .filter((item) => item.label !== "Assinaturas" || canReviewBilling(session?.role))
           .map((item) => {
           const Icon = item.icon;

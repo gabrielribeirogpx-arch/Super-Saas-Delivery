@@ -32,6 +32,7 @@ type CaseDetail = {
   id: number;
   subject: string;
   order_reference: string | null;
+  merchant_visible?: boolean;
   status: Status;
   version: number;
   assignee_id: number | null;
@@ -48,6 +49,7 @@ type CaseDetail = {
     status: Status;
     created_at: string;
     operator_name: string;
+    visibility?: "internal" | "merchant" | "support";
     assignee_name: string | null;
   }[];
 };
@@ -250,10 +252,16 @@ export function SupportCase({ caseId, onClose }: { caseId: number; onClose: () =
               setPages([]);
             }} />
           ) : <Button variant="outline" size="sm" onClick={() => setEditing(true)}>Registrar andamento</Button>}
+          {detail.data.merchant_visible && <PublicReply caseId={caseId} onSent={() => setPages([])} />}
           <ol className="divide-y">
             {detail.data.events.map((event) => (
               <li key={event.id} className="py-2 text-sm">
                 <p><strong>{event.operator_name}</strong> · {statuses[event.status]} · {event.assignee_name ?? "Sem responsável"}</p>
+                {detail.data?.merchant_visible && (
+                  <p className="text-xs text-slate-600">
+                    {event.visibility === "merchant" ? "Mensagem do restaurante" : event.visibility === "support" ? "Resposta ao restaurante" : "Nota interna"}
+                  </p>
+                )}
                 <time className="text-slate-600" dateTime={event.created_at}>
                   {supportDate(event.created_at)}
                 </time>
@@ -322,6 +330,44 @@ function UpdateSupportCase({ detail, onSaved }: { detail: CaseDetail; onSaved: (
       </div>
       <ErrorText error={operators.error} />
       <ErrorText error={update.error} />
+    </form>
+  );
+}
+
+function PublicReply({ caseId, onSent }: { caseId: number; onSent: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const client = useQueryClient();
+  const reply = useMutation({
+    mutationFn: () => api.post(`${base}/support-cases/${caseId}/public-replies`, { note }, headers),
+    onSuccess: () => {
+      setNote("");
+      setOpen(false);
+      onSent();
+      void client.invalidateQueries({ queryKey: [...queueKey, "detail", caseId] });
+    },
+  });
+
+  if (!open) return (
+    <div className="space-y-2">
+      <Button variant="outline" size="sm" onClick={() => { reply.reset(); setOpen(true); }}>Responder ao restaurante</Button>
+      {reply.isSuccess && <p role="status" className="text-sm">Resposta publicada.</p>}
+    </div>
+  );
+
+  return (
+    <form className="space-y-2 rounded-md border p-3" onSubmit={(event) => {
+      event.preventDefault();
+      if (note.trim() && !reply.isPending) reply.mutate();
+    }}>
+      <label className="block text-sm">Resposta visível ao restaurante
+        <textarea className={textAreaStyle} value={note} maxLength={2000} required onChange={(event) => setNote(event.target.value)} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={!note.trim() || reply.isPending}>Publicar resposta</Button>
+        <Button type="button" variant="outline" disabled={reply.isPending} onClick={() => setOpen(false)}>Cancelar</Button>
+      </div>
+      <ErrorText error={reply.error} />
     </form>
   );
 }
