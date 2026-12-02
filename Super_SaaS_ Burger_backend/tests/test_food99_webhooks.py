@@ -294,10 +294,12 @@ def test_processing_failure_is_deduplicated_without_acknowledging_callback(monke
     from app.models.food99_callback_failure import Food99CallbackFailure
     from app.models.food99_test_order import Food99TestOrder
     from app.models.tenant import Tenant
-    from app.routers import food99_webhooks
+    from app.models.admin_user import AdminUser
+    from app.models.platform_support_note import PlatformSupportNote
+    from app.routers import food99_webhooks, platform_operations
 
     engine = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-    for model in (Tenant, Food99Callback, Food99TestOrder, Food99CallbackFailure):
+    for model in (Tenant, Food99Callback, Food99TestOrder, Food99CallbackFailure, PlatformSupportNote):
         model.__table__.create(engine)
     with Session(engine) as db, db.begin():
         db.add(Tenant(id=17, slug="tempero"))
@@ -321,6 +323,10 @@ def test_processing_failure_is_deduplicated_without_acknowledging_callback(monke
     monkeypatch.setattr(food99_webhooks, "fetch_order", unavailable)
     app = FastAPI()
     app.include_router(router)
+    app.include_router(platform_operations.router)
+    app.dependency_overrides[platform_operations.require_admin_user] = lambda: AdminUser(id=22, name="Suporte")
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
+    monkeypatch.delenv("FOMIZERO_PLATFORM_FOOD99_RETRY_OPERATOR_IDS", raising=False)
     app.dependency_overrides[get_db] = database
     body = json.dumps({
         "app_id": 123, "app_shop_id": "tempero-teste", "type": "orderNew",
@@ -339,9 +345,27 @@ def test_processing_failure_is_deduplicated_without_acknowledging_callback(monke
                 17, "5764704118019001066", "order_lookup_failed",
             )
 
+        digest = hashlib.sha256(body).hexdigest()
+        retry_path = f"/api/platform/operations/stores/17/food99-failures/{digest}/retry"
+        support_headers = {"X-Platform-Support": "1"}
+        assert client.post(retry_path, headers=support_headers).status_code == 403
+        monkeypatch.setenv("FOMIZERO_PLATFORM_FOOD99_RETRY_OPERATOR_IDS", "22")
+        assert client.post(retry_path).status_code == 422
+        assert client.post(retry_path.replace("/17/", "/18/"), headers=support_headers).status_code == 404
+        assert client.post(retry_path, headers=support_headers).json() == {"outcome": "failed"}
+        with Session(engine) as db:
+            assert db.query(Food99Callback).count() == 0
+
         monkeypatch.setattr(food99_webhooks, "fetch_order", lambda *args: {})
         monkeypatch.setattr(food99_webhooks, "kitchen_card", lambda *args: {"status": "pending"})
+        assert client.post(retry_path, headers=support_headers).json() == {"outcome": "recovered"}
+        assert client.post(retry_path, headers=support_headers).json() == {"outcome": "already_processed"}
         assert client.post(path, content=body, headers=headers).status_code == 200
         with Session(engine) as db:
             assert db.query(Food99Callback).count() == 1
+            assert db.query(Food99TestOrder).count() == 1
             assert db.query(Food99CallbackFailure).count() == 1
+            notes = db.query(PlatformSupportNote).order_by(PlatformSupportNote.id).all()
+            assert len(notes) == 3
+            assert all(note.operator_id == 22 and note.tenant_id == 17 for note in notes)
+            assert "pedido recuperado" in notes[1].note

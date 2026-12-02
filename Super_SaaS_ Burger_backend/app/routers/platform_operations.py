@@ -28,6 +28,8 @@ from app.models.platform_support_note import PlatformSupportNote
 from app.models.plan import Plan
 from app.models.subscription import Subscription, SubscriptionStatus
 from app.models.tenant import Tenant
+from app.routers.food99_webhooks import process_test_callback
+from app.services.food99_orders import Food99Error
 from app.services.entitlements import EntitlementService
 from app.services.ifood_orders import pilot_connection_status, utc
 from app.services import password_recovery as recovery
@@ -295,7 +297,11 @@ def request_support_recovery(
 
 
 @router.get("/stores/{store_id}/integration-health")
-def integration_health(store_id: int, db: Session = Depends(get_db)):
+def integration_health(
+    store_id: int,
+    operator: AdminUser = Depends(require_platform_operator),
+    db: Session = Depends(get_db),
+):
     slug = db.scalar(select(Tenant.slug).where(Tenant.id == store_id))
     if slug is None:
         raise HTTPException(status_code=404, detail="Loja não encontrada")
@@ -349,11 +355,18 @@ def integration_health(store_id: int, db: Session = Depends(get_db)):
 
             failure = Food99CallbackFailure
             food99_failure = db.execute(
-                select(failure.event_type, failure.order_id, failure.reason, failure.failed_at)
+                select(failure.body_digest, failure.event_type, failure.order_id, failure.reason, failure.failed_at)
                 .where(failure.tenant_id == store_id, failure.app_id == app_id, failure.app_shop_id == app_shop_id)
                 .order_by(failure.failed_at.desc(), failure.body_digest.desc())
                 .limit(1)
             ).mappings().first()
+
+    if food99_failure is not None:
+        food99_failure = dict(food99_failure)
+        digest = food99_failure.pop("body_digest")
+        if food99_status == "configured" and can_retry_food99(operator.id) and eligible_food99_failure(food99_failure):
+            if db.get(Food99Callback, digest) is None and db.get(Food99TestOrder, (store_id, food99_failure["order_id"])) is None:
+                food99_failure["retry_id"] = digest
 
     return {
         "ifood": {
@@ -451,3 +464,75 @@ def billing_support_transition(row):
     ):
         result["billing_event_id"] = int(correlation)
     return result
+
+
+def can_retry_food99(operator_id: int) -> bool:
+    return str(operator_id) in {
+        entry.strip() for entry in os.getenv("FOMIZERO_PLATFORM_FOOD99_RETRY_OPERATOR_IDS", "").split(",")
+    }
+
+
+def eligible_food99_failure(failure) -> bool:
+    return (
+        failure["event_type"] == "orderNew"
+        and failure["reason"] == "order_lookup_failed"
+        and bool(failure["order_id"])
+    )
+
+
+@router.post("/stores/{store_id}/food99-failures/{digest}/retry")
+def retry_food99_failure(
+    store_id: int,
+    digest: str,
+    x_platform_support: Literal["1"] = Header(),
+    operator: AdminUser = Depends(require_platform_operator),
+    db: Session = Depends(get_db),
+):
+    if not can_retry_food99(operator.id):
+        raise HTTPException(403, "Sua conta não pode reprocessar eventos da 99Food.")
+
+    tenant = db.get(Tenant, store_id)
+    if tenant is None or not tenant.is_active or tenant.slug != os.getenv("FOOD99_TEST_TENANT_SLUG"):
+        raise HTTPException(404, "Loja de teste da 99Food não encontrada.")
+    failure = db.execute(select(Food99CallbackFailure).where(
+        Food99CallbackFailure.body_digest == digest,
+        Food99CallbackFailure.tenant_id == store_id,
+        Food99CallbackFailure.app_id == os.getenv("FOOD99_TEST_APP_ID"),
+        Food99CallbackFailure.app_shop_id == os.getenv("FOOD99_TEST_APP_SHOP_ID"),
+    ).with_for_update()).scalar_one_or_none()
+    if failure is None:
+        raise HTTPException(404, "Falha não encontrada nesta loja.")
+    order_id = failure.order_id
+    if not eligible_food99_failure({
+        "event_type": failure.event_type, "reason": failure.reason, "order_id": order_id,
+    }):
+        raise HTTPException(409, "Esta falha não pode ser reprocessada.")
+
+    secret = os.getenv("FOOD99_TEST_APP_SECRET")
+    if not secret or not os.getenv("FOOD99_TEST_SHOP_ID"):
+        raise HTTPException(409, "Configuração da 99Food incompleta.")
+    operator_id, operator_name = operator.id, operator.name
+    receipt = Food99Callback(
+        body_digest=failure.body_digest, app_id=failure.app_id, app_shop_id=failure.app_shop_id,
+        event_type=failure.event_type, event_timestamp=failure.event_timestamp,
+    )
+    try:
+        outcome = process_test_callback(db, receipt, {"order_id": order_id}, secret)
+    except Food99Error:
+        db.rollback()
+        outcome = "failed"
+
+    labels = {
+        "recovered": "pedido recuperado",
+        "already_processed": "pedido ou evento já processado",
+        "order_closed": "pedido encerrado na 99Food",
+        "failed": "a consulta ou importação ainda falhou",
+    }
+    db.add(PlatformSupportNote(
+        tenant_id=store_id,
+        operator_id=operator_id,
+        operator_name=operator_name,
+        note=f"Reprocessamento 99Food do pedido {order_id}: {labels[outcome]}.",
+    ))
+    db.commit()
+    return {"outcome": outcome}

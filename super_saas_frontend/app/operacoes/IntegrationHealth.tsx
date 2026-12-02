@@ -1,11 +1,11 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 
 type EventSummary = { code: string; received_at: string };
 type Health = {
@@ -21,6 +21,7 @@ type IntegrationData = {
       order_id: string | null;
       reason: string;
       failed_at: string;
+      retry_id?: string;
     } | null;
   };
 };
@@ -41,6 +42,13 @@ const failureReasons: Record<string, string> = {
   processing_failed: "Falha interna no processamento",
 };
 
+const retryResults = {
+  recovered: "Pedido recuperado.",
+  already_processed: "Pedido ou evento já processado.",
+  order_closed: "Pedido já encerrado na 99Food.",
+  failed: "A consulta ou importação ainda falhou.",
+};
+
 function EventDetails({ event, empty }: { event: EventSummary | null; empty: string }) {
   if (!event) return <span>{empty}</span>;
 
@@ -58,6 +66,19 @@ function EventDetails({ event, empty }: { event: EventSummary | null; empty: str
 
 export function IntegrationHealth({ storeId }: { storeId: number }) {
   const [open, setOpen] = useState(false);
+  const client = useQueryClient();
+  const retry = useMutation({
+    mutationFn: (id: string) => api.post<{ outcome: keyof typeof retryResults }>(
+      `/api/platform/operations/stores/${storeId}/food99-failures/${id}/retry`,
+      undefined,
+      { "X-Platform-Support": "1" },
+    ),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ["platform-operations", "integration-health", storeId] });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "support-notes", storeId] });
+      void client.invalidateQueries({ queryKey: ["platform-operations", "order-diagnostic", storeId] });
+    },
+  });
   const health = useQuery({
     queryKey: ["platform-operations", "integration-health", storeId],
     queryFn: () => api.get<IntegrationData>(`/api/platform/operations/stores/${storeId}/integration-health`),
@@ -112,10 +133,24 @@ export function IntegrationHealth({ storeId }: { storeId: number }) {
                         <div>
                           <p>{failureReasons[data.food99.last_failure.reason] ?? "Falha de processamento"}</p>
                           {data.food99.last_failure.order_id && <p>Pedido {data.food99.last_failure.order_id}</p>}
+                          {data.food99.last_failure.retry_id && (
+                            <Button size="sm" variant="outline" className="mt-2" disabled={retry.isPending}
+                              onClick={() => {
+                                const id = data.food99.last_failure?.retry_id;
+                                if (id) retry.mutate(id);
+                              }}>
+                              {retry.isPending ? "Reprocessando…" : "Tentar novamente"}
+                            </Button>
+                          )}
                         </div>
                       )}
                     </>
                   )}
+                  {retry.data && <p role="status">{retryResults[retry.data.outcome]}</p>}
+                  {retry.isError && <p role="alert" className="text-red-700">
+                    {retry.error instanceof ApiError && [403, 404, 409].includes(retry.error.status)
+                      ? retry.error.message : "Não foi possível confirmar o reprocessamento."}
+                  </p>}
                 </section>
               </div>
             )}

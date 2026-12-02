@@ -36,15 +36,17 @@ def _error(status_code: int, message: str) -> JSONResponse:
     return JSONResponse(status_code=status_code, content={"errno": 1, "errmsg": message})
 
 
-def _record(db: Session, receipt: Food99Callback) -> None:
+def _record(db: Session, receipt: Food99Callback) -> bool:
     digest = receipt.body_digest
     db.add(receipt)
     try:
         db.commit()
+        return True
     except IntegrityError:
         db.rollback()
         if db.get(Food99Callback, digest) is None:
             raise
+        return False
 
 
 def _order_id(data):
@@ -59,9 +61,11 @@ def _order_id(data):
     return str(value) if type(value) is int and 0 < value <= MAX_INT64 else None
 
 
-def _process(db, receipt, data, secret):
+def process_test_callback(db, receipt, data, secret):
     if db.get(Food99Callback, receipt.body_digest) is not None:
-        return
+        return "already_processed"
+
+    result = "already_processed"
 
     shop = os.getenv("FOOD99_TEST_APP_SHOP_ID")
     shop_id = os.getenv("FOOD99_TEST_SHOP_ID")
@@ -112,14 +116,18 @@ def _process(db, receipt, data, secret):
                 )
             else:
                 statement = statement.on_conflict_do_nothing()
-            db.execute(statement)
+            inserted = db.execute(statement)
+            if receipt.event_type == "orderNew" and inserted.rowcount == 1:
+                result = "recovered" if card is not None else "order_closed"
 
-    _record(db, receipt)
+    if not _record(db, receipt):
+        return "already_processed"
+    return result
 
 
 def _process_with_diagnostics(db, receipt, data, secret):
     try:
-        _process(db, receipt, data, secret)
+        process_test_callback(db, receipt, data, secret)
     except Exception as exc:
         db.rollback()
         try:
