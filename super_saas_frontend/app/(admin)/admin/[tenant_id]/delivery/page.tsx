@@ -1,5 +1,6 @@
 "use client";
 
+import { DeliveryCardHeader } from "@/components/delivery/DeliveryCardHeader";
 import { Food99DeliveryCard, useFood99Deliveries } from "@/components/delivery/Food99Deliveries";
 import { PartnerDeliveryCard, useIFoodPartnerDeliveries, type PartnerDelivery } from "@/components/ifood-partner-deliveries";
 import Link from "next/link";
@@ -14,7 +15,7 @@ import { IFoodOnDemandAction, ifoodShipmentQuery } from "@/components/delivery/I
 import { DeliveryEtaBadge } from "@/components/delivery/DeliveryEtaBadge";
 import { Button } from "@/components/ui/button";
 import { LoadingExperience } from "@/components/ui/loading-experience";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { ApiError, api } from "@/lib/api";
 import { authApi } from "@/lib/auth";
 
@@ -325,20 +326,18 @@ export default function AdminDeliveryPage() {
       <Card key={order.id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
         <div className={`h-0.5 w-full ${order.ifood_on_demand ? "bg-red-500" : isOutForDelivery ? "bg-violet-500" : "bg-amber-500"}`} aria-hidden="true" />
         <CardHeader className="space-y-0 p-5 pb-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <CardTitle className="text-base font-bold tracking-tight text-slate-950">Pedido #{order.daily_order_number ?? order.id}</CardTitle>
-              <p className={`mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${order.ifood_on_demand ? "bg-red-50 text-red-800" : "bg-slate-100 text-slate-700"}`}>
-                {order.ifood_on_demand ? "Entrega parceira iFood" : "Entrega própria"}
-              </p>
-            </div>
-            <span className={`inline-flex max-w-[55%] shrink-0 items-center rounded-full px-2.5 py-1 text-right text-xs font-bold leading-tight ${shipmentStage === "completed" ? "bg-emerald-50 text-emerald-800"
-                : (shipmentStage === "problem" || shipmentStage === "cancelled") ? "bg-red-50 text-red-800"
-                : isOutForDelivery || shipmentStage === "route" ? "bg-violet-50 text-violet-800"
-                : "bg-amber-50 text-amber-800"}`}>
-              {badgeLabel}
-            </span>
-          </div>
+          <DeliveryCardHeader
+            number={order.daily_order_number ?? order.id}
+            mode={order.ifood_on_demand ? "Entrega da plataforma" : "Entrega própria"}
+            status={badgeLabel}
+            tone={shipmentStage === "completed" ? "bg-emerald-50 text-emerald-800"
+              : shipmentStage === "problem" || shipmentStage === "cancelled" ? "bg-red-50 text-red-800"
+              : isOutForDelivery || shipmentStage === "route" ? "bg-violet-50 text-violet-800"
+              : "bg-amber-50 text-amber-800"}
+            brand={order.ifood_on_demand && <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-red-600">
+              <img src="/brand/ifood.svg" width={23} height={13} className="brightness-0 invert" alt="iFood" />
+            </span>}
+          />
           {order.ifood_on_demand && <p className="mt-2 text-xs text-slate-600">Status do pedido: {statusLabel}</p>}
           {!order.ifood_on_demand && waitTimeBadge && <span className={`mt-3 inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${waitTimeBadge.className}`}>
             <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
