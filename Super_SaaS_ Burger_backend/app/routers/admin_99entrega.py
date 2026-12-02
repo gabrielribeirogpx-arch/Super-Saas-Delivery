@@ -29,7 +29,7 @@ class QuoteRequest(BaseModel):
     vehicle_type: Literal["entrega_moto", "entrega_car"] = "entrega_moto"
 
 
-def _structured_address(raw):
+def structured_address(raw, *, postal_key="CEP"):
     address = {key: str(raw.get(key) or "").strip() for key in (
         "street", "number", "complement", "neighborhood", "city", "state",
     )}
@@ -42,7 +42,7 @@ def _structured_address(raw):
         raise ValueError("Endereço incompleto")
     return {
         **{key: value for key, value in address.items() if value},
-        "CEP": f"{cep[:5]}-{cep[5:]}",
+        postal_key: f"{cep[:5]}-{cep[5:]}",
         "country": "BRASIL",
     }
 
@@ -54,7 +54,7 @@ def _connection(tenant_id):
         connection = Connection.model_validate(raw)
         if not connection.client_id.strip() or not connection.client_secret.strip():
             return None
-        return connection, _structured_address(connection.pickup)
+        return connection, structured_address(connection.pickup)
     except (ValueError, ValidationError):
         return None
 
@@ -96,7 +96,7 @@ def quote(
         "street", "number", "complement", "neighborhood", "city", "state", "cep", "zip",
     )}
     try:
-        dropoff = _structured_address(destination)
+        dropoff = structured_address(destination)
     except ValueError:
         raise HTTPException(422, "Confira o CEP, logradouro, bairro, cidade e UF do pedido.") from None
 
