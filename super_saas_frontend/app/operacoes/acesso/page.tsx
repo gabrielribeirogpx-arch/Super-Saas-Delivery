@@ -23,7 +23,7 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
   const [token, setToken] = useState("");
   const session = useQuery({
     queryKey: ["team-session"], retry: false,
-    queryFn: () => api.get<{ name: string; role: string }>(path("")),
+    queryFn: () => api.get<{ name: string; role: string; has_stores?: boolean }>(path("")),
   });
   const request = useMutation({ mutationFn: () => api.post(path("/link"), { email }, headers) });
   const exchange = useMutation({
@@ -53,7 +53,12 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
       {signedIn && <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>Sair</Button>}
     </header>
     {signedIn && logout.isError && <p role="alert" className="text-sm text-red-700">Não foi possível sair. Tente novamente.</p>}
-    {signedIn && <ScopedSupportContext.Provider value><SupportQueue active /></ScopedSupportContext.Provider>}
+    {signedIn && (session.data.has_stores === false
+      ? <section className="rounded-xl border bg-white p-4">
+          <h2 className="font-semibold text-slate-950">Você já está na Central</h2>
+          <p className="mt-1 text-sm text-slate-600">Os chamados ficam disponíveis quando o dono da plataforma autorizar uma loja para sua conta.</p>
+        </section>
+      : <ScopedSupportContext.Provider value><SupportQueue active /></ScopedSupportContext.Provider>)}
     {!signedIn && <section className="space-y-4 rounded-xl border bg-white p-4">
       {token ? <Button onClick={() => exchange.mutate()} disabled={exchange.isPending}>Confirmar acesso</Button> :
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); request.mutate(); }}>

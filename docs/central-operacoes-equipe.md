@@ -4,7 +4,7 @@
 - Configure `FOMIZERO_PLATFORM_WEB_ORIGIN` com a origem HTTPS da interface, por exemplo `https://tempero.fomizero.com.br`, e configure `RESEND_API_KEY` no backend. Use o mesmo endereço para abrir os links de acesso dos convidados. A interface precisa encaminhar `/api/platform/team/*` ao backend, como já faz o proxy do Next.js para rotas da API.
 - Aplique a revisão Alembic `20261202_10_platform_team` antes de usar a funcionalidade.
 
-Na página **Central de Operações → Equipe e permissões**, use **Convidar operador** e indique nome, e-mail, perfil e IDs das lojas. O convite vale três dias. Após ativar a conta, o operador pode solicitar um novo link na rota `/operacoes/acesso`. O link de acesso vale 15 minutos. Convites e links de acesso são de uso único. Cada conta usa uma sessão por vez, com duração de oito horas.
+Na página **Central de Operações → Equipe e permissões**, use **Convidar operador** e indique nome, e-mail e perfil. Os IDs das lojas são opcionais. O operador pode entrar só com o e-mail e consultar chamados após a autorização de uma loja. O convite vale três dias. Após ativar a conta, o operador pode solicitar um novo link na rota `/operacoes/acesso`. O link de acesso vale 15 minutos. Convites e links de acesso são de uso único. Cada conta usa uma sessão por vez, com duração de oito horas.
 
 **Atendimento** consulta, assume, responde e atualiza chamados das lojas autorizadas. **Consulta** acompanha os chamados dessas lojas em modo de leitura. A área dos convidados é dedicada à fila de suporte. Os perfis convidados não têm acesso a finanças, dados globais, recuperação de acesso de clientes e ações de integração.
 

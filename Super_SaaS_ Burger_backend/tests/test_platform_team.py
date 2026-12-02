@@ -50,9 +50,10 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     assert owner.post(root + "/members", headers=head, json=payload).status_code == 403
     admin_id = 22
     assert owner.post(root + "/members", headers=head, json={**payload, "stores": [999]}).status_code == 422
-    invite = owner.post(root + "/members", headers=head, json=payload)
+    invite = owner.post(root + "/members", headers=head, json={key: value for key, value in payload.items() if key != "stores"})
     assert invite.status_code == 201, invite.text
     member = invite.json()
+    assert member["stores"] == []
     token = re.search(r"/operacoes/acesso#([\w-]+)", messages[0][1])[1]
     assert token not in invite.text
     with Session(engine) as db:
@@ -71,6 +72,13 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     next_token = re.search(r"/operacoes/acesso#([\w-]+)", messages[-1][1])[1]
     assert next_token != token
     assert operator.post(root + "/session/exchange", headers=head, json={"token": next_token}).status_code == 200
+    assert operator.get(root + "/session").json()["has_stores"] is False
+    assert operator.get(root + "/support-cases").json()["cases"] == []
+    assert operator.get(root + "/support-cases?store_id=21").json()["cases"] == []
+    assert operator.get(root + "/support-cases/1").status_code == 404
+    assert operator.post(root + "/support-cases/1/claim", headers=head).status_code == 404
+    assert owner.put(f"{root}/members/{member['id']}", headers=head, json={"role": "support", "stores": [21]}).status_code == 200
+    assert operator.get(root + "/session").json()["has_stores"] is True
     assert [item["id"] for item in operator.get(root + "/support-cases").json()["cases"]] == [1]
     assert operator.get(root + "/support-cases?store_id=29").json()["cases"] == []
     assert operator.get(root + "/support-cases/2").status_code == 404
