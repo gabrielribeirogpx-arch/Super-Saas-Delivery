@@ -88,3 +88,38 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
     assert len(client.get(notification_path).json()["notifications"]) == 1
     assert client.post(read_path, headers=headers).status_code == 204
     assert len(client.get(notification_path).json()["notifications"]) == 1
+
+    queue = f"{internal}/support-cases?attention=true"
+    private = f"{internal}/support-cases/{private_case}"
+    version = client.get(private).json()["version"]
+    assert client.patch(private, json={**update, "status": "resolved", "version": version}, headers=headers).status_code == 200
+    assert client.get(queue).json()["cases"] == []
+    pending_id = client.post(public, json=body, headers=headers).json()["id"]
+    later_id = client.post(public, json=body, headers=headers).json()["id"]
+    monkeypatch.setattr(cases, "PAGE_SIZE", 1)
+    first_page = client.get(queue).json()
+    assert first_page["cases"][0]["id"] == pending_id
+    next_page = client.get(queue, params={
+        "attention": "true", "before": first_page["next_before"], "before_at": first_page["next_before_at"],
+    }).json()
+    assert next_page["cases"][0]["id"] == later_id
+    claim = f"{internal}/support-cases/{pending_id}/claim"
+    monkeypatch.setenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "")
+    assert client.get(queue).json()["can_claim"] is False
+    assert client.post(claim, headers=headers).status_code == 403
+    monkeypatch.setenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "22,23")
+    assert client.post(claim, headers=headers).status_code == 200
+    assert client.post(claim, headers=headers).status_code == 200
+    item = client.get(queue).json()["cases"][0]
+    assert (item["id"], item["assignee_id"], item["status"]) == (pending_id, 22, "in_progress")
+    assert item["first_response_at"] is None
+    assert client.get(f"{internal}/support-cases/{pending_id}").json()["events"][0]["note"] == "Chamado assumido pelo atendimento."
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22,23")
+    app.dependency_overrides[platform.require_admin_user] = lambda: cases.AdminUser(id=23, name="Outro atendente")
+    assert client.post(claim, headers=headers).status_code == 409
+    assert client.post(f"{internal}/support-cases/{pending_id}/public-replies", json={"note": "Em análise"}, headers=headers).status_code == 201
+    assert client.get(queue).json()["cases"][0]["id"] == later_id
+    assert client.post(f"{public}/{pending_id}/replies", json={"note": "Mais informações"}, headers=headers).status_code == 201
+    assert client.get(queue, params={"store_id":29, "attention":"true"}).json()["cases"] == []
+    monkeypatch.setattr(cases, "PAGE_SIZE", 25)
+    assert {item["id"] for item in client.get(queue).json()["cases"]} == {pending_id, later_id}

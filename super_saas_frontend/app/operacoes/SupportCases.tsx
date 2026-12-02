@@ -31,6 +31,8 @@ type CaseSummary = SupportTiming & {
   store_name: string;
   order_reference: string | null;
   assignee_name: string | null;
+  assignee_id?: number | null;
+  waiting_since?: string | null;
 };
 type CaseDetail = SupportTiming & {
   subject: string;
@@ -144,30 +146,46 @@ export function NewSupportCase({ storeId }: { storeId: number }) {
 }
 
 export function SupportQueue({ active }: { active: boolean }) {
+  const client = useQueryClient();
+  const [attention, setAttention] = useState(false);
   const [status, setStatus] = useState<Status | "">("");
   const [storeInput, setStoreInput] = useState("");
   const [store, setStore] = useState("");
-  const [pages, setPages] = useState<number[]>([]);
+  const [pages, setPages] = useState<{ id: number; at?: string | null }[]>([]);
   const [selected, setSelected] = useState<CaseSummary | null>(null);
   const list = useQuery({
-    queryKey: [...queueKey, status, store, pages.at(-1)],
+    queryKey: [...queueKey, attention, status, store, pages.at(-1)],
     enabled: active,
     queryFn: () => {
       const query = new URLSearchParams();
       if (status) query.set("status", status);
       if (store) query.set("store_id", store);
       const before = pages.at(-1);
-      if (before) query.set("before", String(before));
-      return api.get<{ cases: CaseSummary[]; next_before: number | null }>(`${base}/support-cases?${query}`);
+      if (attention) query.set("attention", "true");
+      if (before) query.set("before", String(before.id));
+      if (before?.at) query.set("before_at", before.at);
+      return api.get<{ cases: CaseSummary[]; next_before: number | null; next_before_at?: string | null; can_claim?: boolean }>(`${base}/support-cases?${query}`);
     },
     retry: false,
     refetchOnWindowFocus: false,
+  });
+  const claim = useMutation({
+    mutationFn: (id: number) => api.post(`${base}/support-cases/${id}/claim`, undefined, headers),
+    onSettled: () => void client.invalidateQueries({ queryKey: queueKey }),
   });
   const next = list.data?.next_before;
   return (
     <Card className="rounded-2xl shadow-sm">
       <CardHeader className="p-4 pb-0 sm:p-5 sm:pb-0"><OperationsHeading icon={Headset} title="Fila de chamados" /></CardHeader>
       <CardContent className="space-y-4 p-4 sm:p-5">
+        <div aria-label="Visualização da fila" className="flex flex-wrap gap-2">
+          {([["Todos", false], ["Precisa de atenção", true]] as const).map(([label, value]) => (
+            <Button key={label} type="button" variant={attention === value ? "default" : "outline"}
+              aria-pressed={attention === value} onClick={() => { setAttention(value); setPages([]); setStatus(""); }}>
+              {label}
+            </Button>
+          ))}
+        </div>
         <form className="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-xl border border-slate-200/80 bg-slate-50/80 p-3" onSubmit={(event) => {
           event.preventDefault();
           setStore(storeInput.trim());
@@ -195,13 +213,15 @@ export function SupportQueue({ active }: { active: boolean }) {
         </form>
         {list.isLoading && <OperationsSkeleton label="Carregando chamados" />}
         <ErrorText error={list.error} />
+        <ErrorText error={claim.error} />
+        {claim.isSuccess && <p role="status" className="text-sm text-emerald-800">Chamado assumido.</p>}
         {list.data?.cases.length === 0 && <OperationsEmpty>Nenhum chamado encontrado.</OperationsEmpty>}
         {active && selected && <SupportCase key={selected.id} caseId={selected.id} summary={selected} onClose={() => setSelected(null)} />}
         {!!list.data?.cases.length && <ul className="grid gap-2.5">
           {list.data.cases.map((item) => (
-            <li key={item.id}>
+            <li key={item.id} className="rounded-xl border border-slate-200 bg-white">
               <button type="button" aria-haspopup="dialog" onClick={() => setSelected(item)}
-                className="group flex w-full flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-red-200 hover:bg-rose-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 sm:p-4">
+                className="group flex w-full flex-wrap items-center gap-3 rounded-xl p-3 text-left transition-colors hover:border-red-200 hover:bg-rose-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 sm:p-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600 group-hover:bg-red-50 group-hover:text-red-700" aria-hidden="true"><MessageSquare className="size-[18px]" /></span>
                 <span className="min-w-0 flex-1 basis-36">
                   <span className="block break-words text-sm font-semibold leading-snug text-slate-950"><span className="mr-2 text-xs font-medium text-slate-500">#{item.id}</span>{item.subject}</span>
@@ -211,18 +231,27 @@ export function SupportQueue({ active }: { active: boolean }) {
                     {item.order_reference && <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><Receipt className="size-3.5 shrink-0" aria-hidden="true" />Pedido {item.order_reference}</span>}
                   </span>
                   <span className="mt-2 block"><SupportTicketMeta ticket={item} compact /></span>
+                  {item.waiting_since && <span className="mt-1 block text-xs font-medium text-amber-800">Na fila desde {supportDate(item.waiting_since)}</span>}
                 </span>
                 <span className="ml-auto flex shrink-0 items-center gap-3">
                   <StatusBadge status={item.status} />
                   <span className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 group-hover:text-red-700" aria-hidden="true"><ArrowRight className="size-4" /></span>
                 </span>
               </button>
+              {list.data?.can_claim && item.assignee_id === null && item.status !== "resolved" && (
+                <div className="border-t border-slate-100 px-3 py-2 sm:px-4">
+                  <Button size="sm" variant="outline" disabled={claim.isPending}
+                    aria-label={`Assumir chamado #${item.id}`} onClick={() => claim.mutate(item.id)}>
+                    <UserRound className="mr-2 size-4" aria-hidden="true" />Assumir
+                  </Button>
+                </div>
+              )}
             </li>
           ))}
         </ul>}
         <div className="flex gap-2">
-          {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>Mais recentes</Button>}
-          {next && <Button variant="outline" onClick={() => setPages([...pages, next])}>Mais antigos</Button>}
+          {pages.length > 0 && <Button variant="outline" onClick={() => setPages(pages.slice(0, -1))}>{attention ? "Página anterior" : "Mais recentes"}</Button>}
+          {next && <Button variant="outline" onClick={() => setPages([...pages, { id: next, at: list.data?.next_before_at }])}>{attention ? "Próxima página" : "Mais antigos"}</Button>}
         </div>
       </CardContent>
     </Card>
