@@ -7,6 +7,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api } from "@/lib/api";
+import { PlatformTeamManagement } from "./PlatformTeamManagement";
 import { OperationsEmpty, OperationsSkeleton } from "./OperationsUI";
 import { operationTime, Panel, RevenuePanel, type CommercialFilter } from "./Overview";
 
@@ -122,7 +123,7 @@ export function TeamWorkspace() {
     queryFn: () => api.get<{ operators: { id: number; name: string; active: boolean; permissions: string[] }[] }>(`${base}/team`),
   });
   const permissions: Record<string, string> = { support: "Editar chamados", recovery: "Recuperar acesso", food99_retry: "Reprocessar 99Food" };
-  return <Panel icon={Users} title="Equipe e permissões">
+  return <div className="space-y-4"><PlatformTeamManagement /><Panel icon={Users} title="Operadores configurados">
     {query.isLoading && <OperationsSkeleton label="Carregando operadores" />}
     {query.isError && <p role="alert">Não foi possível carregar os operadores.</p>}
     {query.data?.operators.length === 0 && <OperationsEmpty>Nenhum operador cadastrado.</OperationsEmpty>}
@@ -130,5 +131,5 @@ export function TeamWorkspace() {
       <span><strong>{operator.name}</strong> · {operator.active ? "Ativo" : "Inativo"}</span>
       <span className="text-slate-600">{operator.permissions.map((item) => permissions[item]).join(" · ") || "Permissões de consulta"}</span>
     </li>)}</ul>
-  </Panel>;
+  </Panel></div>;
 }

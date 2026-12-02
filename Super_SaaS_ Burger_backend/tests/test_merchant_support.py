@@ -10,7 +10,7 @@ from app.routers import platform_support_cases as cases
 
 def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch):
     engine = create_engine(f"sqlite:///{tmp_path / 'merchant-support.db'}")
-    for model in (cases.Tenant, cases.AdminUser, cases.Case, cases.Event, merchant.MerchantSupportRead):
+    for model in (cases.PlatformTeamMember, cases.Tenant, cases.AdminUser, cases.Case, cases.Event, merchant.MerchantSupportRead):
         model.__table__.create(engine)
     with Session(engine) as db, db.begin():
         db.add_all([cases.Tenant(id=21, slug="tempero"), cases.Tenant(id=29, slug="other")])

@@ -189,11 +189,12 @@ export default function OperationsPage() {
       <main className="mx-auto max-w-6xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">Central de Operações</h1>
         <Button asChild><Link href="/login?redirect=%2Foperacoes">Entrar no Fomizero</Link></Button>
+        <Button asChild variant="outline"><Link href="/operacoes/acesso">Acesso de operador convidado</Link></Button>
       </main>
     );
   }
 
-  if (isForbiddenError(overview.error) || isForbiddenError(stores.error) || isForbiddenError(detail.error)) return <AccessDenied />;
+  if (isForbiddenError(overview.error) || isForbiddenError(stores.error) || isForbiddenError(detail.error)) return <><AccessDenied /><div className="text-center"><Link className="text-sm underline" href="/operacoes/acesso">Acesso de operador convidado</Link></div></>;
 
   if (overview.isError) return <main className="mx-auto max-w-xl space-y-4 p-6">
     <h1 className="text-2xl font-bold">Central de Operações</h1>

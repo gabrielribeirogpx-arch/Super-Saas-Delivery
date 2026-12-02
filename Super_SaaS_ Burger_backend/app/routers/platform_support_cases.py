@@ -1,4 +1,5 @@
 import os
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
@@ -12,6 +13,7 @@ from sqlalchemy.orm.exc import StaleDataError
 from app.core.database import get_db
 from app.services.support_timing import case_timing, timing_columns
 from app.models.admin_user import AdminUser
+from app.models.platform_team import PlatformTeamMember
 from app.models.platform_support_case import PlatformSupportCase, PlatformSupportCaseEvent
 from app.models.food99_callback import Food99Callback
 from app.models.food99_callback_failure import Food99CallbackFailure
@@ -26,6 +28,12 @@ Status = Literal["open", "in_progress", "waiting_customer", "waiting_partner", "
 Note = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 
 
+@dataclass(frozen=True)
+class SupportActor:
+    id: int
+    name: str
+
+
 class CaseCreate(BaseModel):
     subject: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=160)]
     note: Note
@@ -34,7 +42,7 @@ class CaseCreate(BaseModel):
 
 class CaseUpdate(BaseModel):
     status: Status
-    assignee_id: int | None = Field(ge=1)
+    assignee_id: int | None
     version: int = Field(ge=1)
     note: Note
 
@@ -71,13 +79,21 @@ def list_cases(
     operator: AdminUser = Depends(require_platform_operator),
     db: Session = Depends(get_db),
 ):
+    return query_cases(db, store_id, status, before, before_at, attention, can_write_support(operator))
+
+
+def query_cases(db, store_id, status, before, before_at, attention, can_claim, store_scope=None):
     if (before_at is not None) != (attention and before is not None):
         raise HTTPException(422, "Cursor incompleto")
     waiting_since = support_waiting_since() if attention else None
     query = select(
         Case.id, Case.subject, Case.status, Case.order_reference, Case.tenant_id, Case.created_at, Case.assignee_id, *timing_columns(),
-        Tenant.business_name.label("store_name"), AdminUser.name.label("assignee_name"),
-    ).join(Tenant, Tenant.id == Case.tenant_id).outerjoin(AdminUser, AdminUser.id == Case.assignee_id)
+        Tenant.business_name.label("store_name"), func.coalesce(AdminUser.name, PlatformTeamMember.name).label("assignee_name"),
+    ).join(Tenant, Tenant.id == Case.tenant_id).outerjoin(AdminUser, AdminUser.id == Case.assignee_id).outerjoin(
+        PlatformTeamMember, -PlatformTeamMember.id == Case.assignee_id,
+    )
+    if store_scope is not None:
+        query = query.where(Case.tenant_id.in_(store_scope))
     if store_id is not None:
         query = query.where(Case.tenant_id == store_id)
     if status is not None:
@@ -102,7 +118,7 @@ def list_cases(
         "cases": rows[:PAGE_SIZE],
         "next_before": last["id"] if last else None,
         "next_before_at": last["waiting_since"] if last and attention else None,
-        "can_claim": can_write_support(operator),
+        "can_claim": can_claim,
     }
 
 @router.get("/support-cases/{case_id}")
@@ -111,9 +127,9 @@ def case_detail(case_id: int, before: int | None = Query(None, ge=1), db: Sessio
     if case is None:
         raise HTTPException(404, "Chamado não encontrado")
     query = select(Event.id, Event.note, Event.status, Event.created_at, Event.operator_name, Event.visibility,
-                   Event.assignee_id, AdminUser.name.label("assignee_name")).outerjoin(
+                   Event.assignee_id, func.coalesce(AdminUser.name, PlatformTeamMember.name).label("assignee_name")).outerjoin(
                        AdminUser, AdminUser.id == Event.assignee_id,
-                   ).where(Event.case_id == case_id)
+                   ).outerjoin(PlatformTeamMember, -PlatformTeamMember.id == Event.assignee_id).where(Event.case_id == case_id)
     if before is not None:
         query = query.where(Event.id < before)
     rows = db.execute(query.order_by(Event.id.desc()).limit(PAGE_SIZE + 1)).mappings().all()

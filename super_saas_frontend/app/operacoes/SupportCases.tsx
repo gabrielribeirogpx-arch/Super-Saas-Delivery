@@ -2,7 +2,7 @@
 
 import { ArrowRight, CheckCircle2, ClipboardList, Headset, LockKeyhole, MessageSquare, Plus, Receipt, RefreshCw, Send, SlidersHorizontal, Store, UserRound, X } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 
 import { SupportAgentIcon } from "@/components/support-agent-icon";
 import { SupportTicketMeta, type SupportTiming } from "@/components/support-ticket-meta";
@@ -14,6 +14,12 @@ import { ApiError, api } from "@/lib/api";
 import { OperationsEmpty, OperationsHeading, OperationsSkeleton } from "./OperationsUI";
 
 const base = "/api/platform/operations";
+export const ScopedSupportContext = createContext(false);
+
+function useSupportBase() {
+  const scoped = useContext(ScopedSupportContext);
+  return scoped && typeof window !== "undefined" ? window.location.origin + "/api/platform/team" : base;
+}
 const queueKey = ["platform-operations", "support-cases"];
 const headers = { "X-Platform-Support": "1" };
 const statuses = {
@@ -38,6 +44,7 @@ type CaseDetail = SupportTiming & {
   subject: string;
   order_reference: string | null;
   merchant_visible?: boolean;
+  can_write?: boolean;
   status: Status;
   version: number;
   assignee_id: number | null;
@@ -146,6 +153,7 @@ export function NewSupportCase({ storeId }: { storeId: number }) {
 }
 
 export function SupportQueue({ active }: { active: boolean }) {
+  const base = useSupportBase();
   const client = useQueryClient();
   const [attention, setAttention] = useState(false);
   const [status, setStatus] = useState<Status | "">("");
@@ -272,6 +280,7 @@ function supportDate(value: string) {
 }
 
 export function SupportCase({ caseId, summary, onClose }: { caseId: number; summary?: CaseSummary; onClose: () => void }) {
+  const base = useSupportBase();
   const [pages, setPages] = useState<number[]>([]);
   const [editor, setEditor] = useState<"internal" | "public" | null>(null);
   const [feedback, setFeedback] = useState("");
@@ -345,7 +354,7 @@ export function SupportCase({ caseId, summary, onClose }: { caseId: number; summ
           )}
           {ticket && <>
             {feedback && <p role="status" className="flex items-center gap-2 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800"><CheckCircle2 className="size-4" aria-hidden="true" />{feedback}</p>}
-            {!editor && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            {!editor && ticket.can_write !== false && <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
               <Button variant="outline" onClick={() => { setFeedback(""); setEditor("internal"); }}><LockKeyhole className="mr-2 size-4" aria-hidden="true" />Registrar andamento</Button>
               {ticket.merchant_visible && <Button onClick={() => { setFeedback(""); setEditor("public"); }}><Send className="mr-2 size-4" aria-hidden="true" />Responder ao restaurante</Button>}
             </div>}
@@ -389,6 +398,8 @@ export function SupportCase({ caseId, summary, onClose }: { caseId: number; summ
 }
 
 function UpdateSupportCase({ detail, onSaved, onCancel }: { detail: CaseDetail; onSaved: () => void; onCancel: () => void }) {
+  const base = useSupportBase();
+  const scoped = useContext(ScopedSupportContext);
   const [status, setStatus] = useState(detail.status);
   const [assignee, setAssignee] = useState(detail.assignee_id ? String(detail.assignee_id) : "");
   const [note, setNote] = useState("");
@@ -396,6 +407,7 @@ function UpdateSupportCase({ detail, onSaved, onCancel }: { detail: CaseDetail; 
   const client = useQueryClient();
   const operators = useQuery({
     queryKey: ["platform-operations", "support-assignees"],
+    enabled: !scoped,
     queryFn: () => api.get<{ id: number; name: string }[]>(`${base}/support-assignees`),
     retry: false,
   });
@@ -426,7 +438,7 @@ function UpdateSupportCase({ detail, onSaved, onCancel }: { detail: CaseDetail; 
           </select>
         </label>
         <label className={fieldStyle}>Responsável
-          <select className={`block ${selectStyle}`} value={assignee} onChange={(event) => setAssignee(event.target.value)}>
+          <select className={`block ${selectStyle}`} value={assignee} disabled={scoped} onChange={(event) => setAssignee(event.target.value)}>
             <option value="">Sem responsável</option>
             {missingAssignee && <option value={assignee}>Operador #{assignee}</option>}
             {operators.data?.map((operator) => <option key={operator.id} value={operator.id}>{operator.name}</option>)}
@@ -457,6 +469,7 @@ function UpdateSupportCase({ detail, onSaved, onCancel }: { detail: CaseDetail; 
 }
 
 function PublicReply({ caseId, onSent, onCancel }: { caseId: number; onSent: () => void; onCancel: () => void }) {
+  const base = useSupportBase();
   const [note, setNote] = useState("");
   const client = useQueryClient();
   const reply = useMutation({
