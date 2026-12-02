@@ -101,8 +101,22 @@ export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
     },
   });
 
+  const canQuote = own && order.status === "ready" && !order.driver_name && quoteAccess.data?.enabled;
+  const dispatchButton = (
+    <Button type="button" variant={enRoute ? "outline" : "default"}
+      className={`h-auto min-h-10 w-full gap-2 whitespace-normal px-2 py-2 font-semibold leading-tight ${enRoute ? "border-slate-200 text-slate-700 hover:bg-slate-50" : "bg-red-600 text-white hover:bg-red-700"}`}
+      disabled={mutation.isPending} onClick={() => mutation.mutate()}>
+      {action === "dispatch" && <Bike size={16} aria-hidden="true" />}
+      {mutation.isPending ? "Atualizando…" : {
+        dispatch: "Iniciar entrega",
+        delivered: "Marcar entregue",
+      }[action]}
+      {action === "dispatch" && !mutation.isPending && <ArrowRight size={15} aria-hidden="true" />}
+    </Button>
+  );
+
   return (
-    <Card className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
+    <Card className="flex min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
       <div className={enRoute ? "h-0.5 bg-violet-500" : "h-0.5 bg-amber-500"} aria-hidden="true" />
       <CardHeader className="space-y-0 p-5 pb-4">
         <DeliveryCardHeader
@@ -134,16 +148,7 @@ export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
           {partner ? (
             <p className="text-sm text-slate-600">A 99Food gerencia a coleta e a entrega.</p>
           ) : own ? (
-            <Button type="button" variant={enRoute ? "outline" : "default"}
-              className={`h-auto min-h-10 w-full gap-2 whitespace-normal px-2 py-2 font-semibold leading-tight ${enRoute ? "border-slate-200 text-slate-700 hover:bg-slate-50" : "bg-red-600 text-white hover:bg-red-700"}`}
-              disabled={mutation.isPending} onClick={() => mutation.mutate()}>
-              {action === "dispatch" && <Bike size={16} aria-hidden="true" />}
-              {mutation.isPending ? "Atualizando…" : {
-                dispatch: "Iniciar entrega",
-                delivered: "Marcar entregue",
-              }[action]}
-              {action === "dispatch" && !mutation.isPending && <ArrowRight size={15} aria-hidden="true" />}
-            </Button>
+            canQuote ? <Food99QuoteAction orderId={order.food99_order_id} marketplace dispatch={dispatchButton} /> : dispatchButton
           ) : modality.isError && (
             <div className="space-y-2">
               <p role="alert" className="text-sm text-red-700">Não foi possível identificar quem entrega.</p>
@@ -151,9 +156,6 @@ export function Food99DeliveryCard({ order }: { order: Food99Delivery }) {
             </div>
           )}
         </div>}
-        {own && order.status === "ready" && !order.driver_name && quoteAccess.data?.enabled && (
-          <Food99QuoteAction orderId={order.food99_order_id} marketplace />
-        )}
         {mutation.isError && (
           <p role="alert" className="text-sm text-red-700">
             {mutation.error instanceof ApiError ? mutation.error.message : "Não foi possível atualizar a entrega."}
@@ -187,7 +189,7 @@ export function Food99Deliveries({ tenantId }: { tenantId?: number }) {
   return sections.filter((section) => section.orders.length).map((section) => (
     <section key={section.title} className="space-y-3">
       <h2 className="text-base font-semibold">{section.title}</h2>
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         {section.orders.map((order) => <Food99DeliveryCard key={order.food99_order_id} order={order} />)}
       </div>
     </section>

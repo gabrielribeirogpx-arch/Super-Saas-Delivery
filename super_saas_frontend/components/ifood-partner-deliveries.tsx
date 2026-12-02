@@ -81,7 +81,7 @@ export function PartnerDeliveryCard({ tenantId, delivery }: { tenantId: number; 
     : delivery.state === "DISPATCHED" ? "bg-violet-50 text-violet-800"
     : delivery.state === "CANCELLED" ? "bg-red-50 text-red-800" : "bg-amber-50 text-amber-900";
   return (
-    <Card className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
+    <Card className="flex min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
       <div className="h-0.5 bg-red-500" aria-hidden="true" />
       <CardHeader className="space-y-0 p-5 pb-4">
         <DeliveryCardHeader number={delivery.display_id} mode="Entrega da plataforma"
