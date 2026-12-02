@@ -46,7 +46,8 @@ export function SupportHeaderActions({ user }: { user: Pick<AdminUser, "id" | "t
     };
   }, [open]);
 
-  const count = feed.data?.notifications.length ?? 0;
+  const notifications = feed.data?.notifications ?? [];
+  const count = notifications.length;
   const badge = feed.data?.has_more ? "20+" : count.toString();
 
   return (
@@ -79,7 +80,7 @@ export function SupportHeaderActions({ user }: { user: Pick<AdminUser, "id" | "t
             {!feed.isError && feed.data && count === 0 && <p className="flex items-center gap-2 py-4 text-slate-600"><BellOff className="size-4 shrink-0" aria-hidden="true" /> Nenhuma resposta nova do suporte.</p>}
             {count > 0 && (
               <ul className="mt-2 max-h-[50dvh] divide-y overflow-y-auto">
-                {feed.data?.notifications.map((notification) => (
+                {notifications.map((notification) => (
                   <li key={notification.case_id}>
                     <Link href={`/ajuda?chamado=${notification.case_id}`} onClick={() => setOpen(false)}
                       className="relative block break-words rounded-lg px-2 py-3 pr-7 hover:bg-slate-50">
