@@ -325,7 +325,7 @@ export default function AdminDeliveryPage() {
     </Button>;
 
     return (
-      <Card key={order.id} className="flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
+      <Card key={order.id} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border-slate-200/80 shadow-sm transition-shadow hover:shadow-md">
         <div className={`h-0.5 w-full ${order.ifood_on_demand ? "bg-red-500" : isOutForDelivery ? "bg-violet-500" : "bg-amber-500"}`} aria-hidden="true" />
         <CardHeader className="space-y-0 p-5 pb-4">
           <DeliveryCardHeader
@@ -520,7 +520,7 @@ export default function AdminDeliveryPage() {
           {(search || provider !== "all" || stage) && <Button variant="ghost" onClick={() => { setSearch(""); setProvider("all"); setStage(""); }}>Limpar filtros</Button>}
         </div>
       ) : (
-        <div className="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid min-w-0 items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((row) => row.order ? renderOrder(row.order, tenantId)
             : row.food99Delivery ? <Food99DeliveryCard key={`99food-${row.food99Delivery.food99_order_id}`} order={row.food99Delivery} />
             : row.delivery && <PartnerDeliveryCard key={row.delivery.order_id} tenantId={tenantId} delivery={row.delivery} />)}

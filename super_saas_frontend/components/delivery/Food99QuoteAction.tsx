@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
+import { Truck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 
@@ -26,7 +27,11 @@ const addressFields = [
   ["city", "Cidade"], ["state", "UF"], ["cep", "CEP"], ["complement", "Complemento"],
 ] as const;
 
-export function Food99QuoteAction({ orderId, marketplace = false }: { orderId: number | string; marketplace?: boolean }) {
+export function Food99QuoteAction({ orderId, marketplace = false, dispatch }: {
+  orderId: number | string;
+  marketplace?: boolean;
+  dispatch?: ReactNode;
+}) {
   const endpoint = marketplace ? "/api/admin/99food/entrega" : "/api/admin/99entrega";
   const activation = useMutation({
     mutationFn: () => api.post("/api/admin/99food/entrega/activate"),
@@ -40,12 +45,17 @@ export function Food99QuoteAction({ orderId, marketplace = false }: { orderId: n
   });
 
   return (
-    <div className="space-y-2">
-      <Button type="button" variant="outline" className="min-h-10 w-full gap-2 border-yellow-300"
-        aria-expanded={open} onClick={() => setOpen((value) => !value)}>
-        Cotar pela 99Entrega
-      </Button>
-      {open && <div className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
+    <section className="space-y-3 text-sm">
+      <div className={dispatch ? "grid gap-2 min-[480px]:grid-cols-2" : undefined}>
+        {dispatch}
+        <Button type="button" variant="outline"
+          className="h-auto min-h-10 w-full gap-2 whitespace-normal rounded-xl border-yellow-200 bg-yellow-50/60 px-2 py-2 font-semibold leading-tight text-slate-900 shadow-sm hover:border-yellow-300 hover:bg-yellow-100"
+          aria-expanded={open} onClick={() => setOpen((value) => !value)}>
+          <Truck className="size-4 shrink-0" aria-hidden="true" />
+          Cotar entrega pela 99Entrega
+        </Button>
+      </div>
+      {open && <div className="space-y-3 rounded-xl border border-yellow-100 bg-gradient-to-br from-yellow-50/60 to-white p-3 shadow-sm">
         {marketplace && !activation.isSuccess && (
           <Button type="button" size="sm" variant="outline" disabled={activation.isPending || quote.isPending}
             onClick={() => activation.mutate()}>
@@ -99,6 +109,6 @@ export function Food99QuoteAction({ orderId, marketplace = false }: { orderId: n
           {quote.error instanceof ApiError ? quote.error.message : "Não foi possível consultar a cotação."}
         </p>}
       </div>}
-    </div>
+    </section>
   );
 }
