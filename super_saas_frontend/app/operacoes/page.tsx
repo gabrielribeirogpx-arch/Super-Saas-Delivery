@@ -1,0 +1,201 @@
+"use client";
+
+import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useState } from "react";
+
+import { AccessDenied } from "@/components/access-denied";
+import { isForbiddenError } from "@/components/request-error-state";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ApiError, api } from "@/lib/api";
+
+interface Store {
+  id: number;
+  business_name: string;
+  slug: string;
+  custom_domain: string | null;
+  is_active: boolean;
+}
+
+interface StoreList {
+  stores: Store[];
+  next_after: number | null;
+}
+
+interface StoreDetail {
+  store: Store;
+  users: { id: number; name: string; email: string; role: string; active: boolean | null }[];
+  next_users_after: number | null;
+  subscription: {
+    plan_name: string;
+    status: string;
+    current_period_end: string | null;
+    trial_end: string | null;
+  } | null;
+  ifood: { merchant_name: string } | null;
+}
+
+const subscriptionLabels: Record<string, string> = {
+  inactive: "Inativa",
+  trialing: "Em teste",
+  active: "Ativa",
+  past_due: "Em atraso",
+  canceled: "Cancelada",
+  expired: "Expirada",
+};
+
+const queryOptions = {
+  retry: false,
+  staleTime: 30_000,
+  refetchOnWindowFocus: false,
+};
+
+export default function OperationsPage() {
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [storePages, setStorePages] = useState([0]);
+  const [selection, setSelection] = useState<{ id: number; userPages: number[] } | null>(null);
+  const stores = useQuery({
+    ...queryOptions,
+    queryKey: ["platform-operations", "stores", search, storePages.at(-1)],
+    queryFn: () => api.get<StoreList>(
+      "/api/platform/operations/stores?" + new URLSearchParams({
+        q: search,
+        after: String(storePages.at(-1)),
+      }),
+    ),
+  });
+  const detail = useQuery({
+    ...queryOptions,
+    queryKey: ["platform-operations", "detail", selection?.id, selection?.userPages.at(-1)],
+    enabled: selection !== null,
+    queryFn: () => api.get<StoreDetail>(
+      `/api/platform/operations/stores/${selection?.id}?users_after=${selection?.userPages.at(-1)}`,
+    ),
+  });
+
+  const nextStorePage = stores.data?.next_after;
+  const nextUserPage = detail.data?.next_users_after;
+
+  if (stores.error instanceof ApiError && stores.error.status === 401) {
+    return (
+      <main className="mx-auto max-w-6xl space-y-4 p-6">
+        <h1 className="text-2xl font-bold">Central de Operações</h1>
+        <Button asChild><Link href="/login?redirect=%2Foperacoes">Entrar no Fomizero</Link></Button>
+      </main>
+    );
+  }
+
+  if (isForbiddenError(stores.error) || isForbiddenError(detail.error)) return <AccessDenied />;
+
+  return (
+    <main className="mx-auto max-w-6xl space-y-5 p-4 md:p-6">
+      <h1 className="text-2xl font-bold">Central de Operações</h1>
+      <Card>
+        <CardHeader><CardTitle>Lojas</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <form className="flex flex-wrap gap-2" onSubmit={(event) => {
+            event.preventDefault();
+            setSearch(searchInput.trim());
+            setStorePages([0]);
+            setSelection(null);
+          }}>
+            <Input
+              className="max-w-md"
+              aria-label="Buscar loja"
+              placeholder="Nome, domínio ou e-mail do responsável"
+              maxLength={120}
+              value={searchInput}
+              onChange={(event) => setSearchInput(event.target.value)}
+            />
+            <Button type="submit">Buscar</Button>
+          </form>
+          {stores.isLoading && <p role="status">Carregando lojas…</p>}
+          {stores.isError && <p role="alert">Não foi possível carregar as lojas.</p>}
+          {stores.data?.stores.length === 0 && <p>Nenhuma loja encontrada.</p>}
+          {!!stores.data?.stores.length && (
+            <Table mobileCards>
+              <TableHeader>
+                <TableRow><TableHead>Loja</TableHead><TableHead>Domínio</TableHead><TableHead>Situação</TableHead><TableHead>Ações</TableHead></TableRow>
+              </TableHeader>
+              <TableBody>
+                {stores.data.stores.map((store) => (
+                  <TableRow key={store.id}>
+                    <TableCell mobileLabel="Loja">{store.business_name} · #{store.id}</TableCell>
+                    <TableCell mobileLabel="Domínio">{store.custom_domain || store.slug}</TableCell>
+                    <TableCell mobileLabel="Situação">{store.is_active ? "Ativa" : "Inativa"}</TableCell>
+                    <TableCell mobileLabel="Ações">
+                      <Button variant="outline" size="sm" onClick={() => setSelection({ id: store.id, userPages: [0] })}>
+                        Ver ficha
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          <Pagination
+            previous={storePages.length > 1 ? () => setStorePages(storePages.slice(0, -1)) : undefined}
+            next={nextStorePage ? () => setStorePages([...storePages, nextStorePage]) : undefined}
+          />
+        </CardContent>
+      </Card>
+      {selection && (
+        <Card aria-live="polite">
+          <CardHeader><CardTitle>{detail.data?.store.business_name ?? "Ficha da loja"}</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            {detail.isLoading && <p>Carregando ficha…</p>}
+            {detail.isError && <p role="alert">Não foi possível carregar a ficha da loja.</p>}
+            {detail.data && (
+              <>
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <dt className="font-semibold">Assinatura</dt>
+                    <dd>{detail.data.subscription
+                      ? `${detail.data.subscription.plan_name} · ${subscriptionLabels[detail.data.subscription.status] ?? detail.data.subscription.status}`
+                      : "Sem assinatura registrada"}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-semibold">iFood</dt>
+                    <dd>{detail.data.ifood?.merchant_name ?? "Sem conexão registrada"}</dd>
+                  </div>
+                </dl>
+                <h2 className="font-semibold">Usuários da loja</h2>
+                {detail.data.users.length === 0 && <p>Nenhum usuário nesta página.</p>}
+                <ul className="divide-y">
+                  {detail.data.users.map((user) => (
+                    <li className="break-words py-2 text-sm" key={user.id}>
+                      <strong>{user.name}</strong> · {user.email} · {user.role} · {user.active ? "Ativo" : "Inativo"}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <Pagination
+              previous={selection.userPages.length > 1
+                ? () => setSelection({ ...selection, userPages: selection.userPages.slice(0, -1) })
+                : undefined}
+              next={nextUserPage
+                ? () => setSelection({ ...selection, userPages: [...selection.userPages, nextUserPage] })
+                : undefined}
+            />
+          </CardContent>
+        </Card>
+      )}
+    </main>
+  );
+}
+
+function Pagination({ previous, next }: { previous?: () => void; next?: () => void }) {
+  if (!previous && !next) return null;
+
+  return (
+    <div className="flex gap-2">
+      <Button variant="outline" onClick={previous} disabled={!previous}>Anterior</Button>
+      <Button variant="outline" onClick={next} disabled={!next}>Próxima</Button>
+    </div>
+  );
+}
