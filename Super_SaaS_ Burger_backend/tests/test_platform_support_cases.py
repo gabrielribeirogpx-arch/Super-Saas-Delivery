@@ -25,7 +25,7 @@ def test_open_assign_and_resolve_a_support_case(tmp_path, monkeypatch):
     app = FastAPI()
     app.include_router(cases.router)
     app.dependency_overrides[cases.get_db] = session
-    app.dependency_overrides[operations.require_admin_user] = lambda: cases.AdminUser(id=22, name="Suporte")
+    app.dependency_overrides[operations.authenticate_platform_operator] = lambda: cases.AdminUser(id=22, name="Suporte")
     client = TestClient(app)
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22,23")
     monkeypatch.setenv("FOMIZERO_PLATFORM_SUPPORT_WRITER_IDS", "23")

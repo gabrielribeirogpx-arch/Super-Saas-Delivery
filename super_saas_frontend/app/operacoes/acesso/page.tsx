@@ -13,6 +13,7 @@ import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-re
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
+import { isOperationsHost } from "@/lib/platformDomains";
 
 import { ScopedSupportContext, SupportQueue } from "../SupportCases";
 
@@ -39,6 +40,8 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
   const [token, setToken] = useState("");
   const [challenge, setChallenge] = useState<PasskeyChallenge | null>(null);
   const [needsEnrollment, setNeedsEnrollment] = useState(false);
+  const [onOperationsHost, setOnOperationsHost] = useState(false);
+  const [ownerAccess, setOwnerAccess] = useState(false);
   const session = useQuery({
     queryKey: ["team-session"], retry: false,
     queryFn: () => api.get<{ name: string; role: string; has_stores?: boolean }>(path("")),
@@ -74,6 +77,10 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     mutationFn: () => api.post<AccessResult>(path("/login"), { email, password }, headers),
     onSuccess: continueAccess,
   });
+  const ownerLogin = useMutation({
+    mutationFn: () => api.post("/api/platform/owner-session/login", { email, password }, headers),
+    onSuccess: () => window.location.assign("/operacoes"),
+  });
   const exchange = useMutation({
     mutationFn: () => api.post<AccessResult>(path("/exchange"), { token, password }, headers),
     onSuccess: continueAccess,
@@ -92,12 +99,24 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     onSuccess: () => { cache.removeQueries({ queryKey: ["platform-operations"] }); void session.refetch(); },
   });
   useEffect(() => {
+    setOnOperationsHost(isOperationsHost());
     const value = window.location.hash.slice(1);
     if (/^[A-Za-z0-9_-]{43}$/.test(value)) setToken(value);
     if (value) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
-  const accessError = passkey.error ?? exchange.error ?? login.error ?? request.error;
+  const accessError = ownerAccess ? ownerLogin.error : passkey.error ?? exchange.error ?? login.error ?? request.error;
+  const submitting = request.isPending || login.isPending || ownerLogin.isPending;
+  function switchAccess(owner: boolean) {
+    setOwnerAccess(owner);
+    setPassword("");
+    setShowPassword(false);
+    setRecovering(false);
+    setNeedsEnrollment(false);
+    request.reset();
+    login.reset();
+    ownerLogin.reset();
+  }
   const signedIn = session.isSuccess && !token && !challenge;
   const title = challenge ? (challenge.ceremony === "register" ? "Cadastre sua passkey" : "Confirme sua passkey") : token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
   return <main className={signedIn
@@ -119,9 +138,17 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
       <header className="border-b border-slate-100 bg-gradient-to-b from-white to-rose-50/40 px-5 pb-5 pt-6 text-center sm:px-8 sm:pb-6 sm:pt-8">
         <Image className="mx-auto" src="/brand/fomizero-horizontal.svg" width={130} height={38} alt="Fomizero" priority />
         <h1 id="operator-access-title" className="mt-5 text-lg font-semibold leading-snug text-slate-800 sm:text-xl">{title}</h1>
-        <p className="mt-1 text-sm leading-snug text-slate-600">{challenge ? "Use a biometria, o PIN do dispositivo ou uma chave de segurança." : token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : "Acesso da equipe Fomizero"}</p>
+        <p className="mt-1 text-sm leading-snug text-slate-600">{challenge ? "Use a biometria, o PIN do dispositivo ou uma chave de segurança." : token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : ownerAccess ? "Acesso de super admin" : "Acesso de operador convidado"}</p>
       </header>
       <div className="space-y-4 p-5 sm:p-8">
+        {onOperationsHost && !token && !challenge && !recovering && (
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de acesso">
+            <Button type="button" variant={ownerAccess ? "outline" : "secondary"} aria-pressed={!ownerAccess}
+              disabled={submitting} onClick={() => switchAccess(false)}>Operador convidado</Button>
+            <Button type="button" variant={ownerAccess ? "secondary" : "outline"} aria-pressed={ownerAccess}
+              disabled={submitting} onClick={() => switchAccess(true)}>Super admin</Button>
+          </div>
+        )}
         {challenge ? (
           <div className="grid gap-2">
             <Button type="button" className="h-11 w-full" disabled={passkey.isPending} onClick={() => passkey.mutate(challenge)}>
@@ -152,9 +179,12 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
         ) : (
           <form className="space-y-4" onSubmit={(event) => {
             event.preventDefault();
-            if (recovering) request.mutate(); else login.mutate();
+            if (submitting) return;
+            if (ownerAccess) ownerLogin.mutate();
+            else if (recovering) request.mutate();
+            else login.mutate();
           }}>
-            <label className={fieldClass}>E-mail de operador
+            <label className={fieldClass}>{ownerAccess ? "E-mail de super admin" : "E-mail de operador"}
               <span className="relative">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
                 <Input type="email" className="h-11 pl-9" required autoComplete={recovering ? "email" : "username"} value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -172,18 +202,18 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
               </span>
             </div>}
             <div className="grid gap-2">
-              <Button type="submit" className="h-11 w-full gap-2" disabled={request.isPending || login.isPending}>
-                {recovering ? (request.isPending ? "Enviando…" : "Enviar link de recuperação") : (login.isPending ? "Entrando…" : "Entrar")}
+              <Button type="submit" className="h-11 w-full gap-2" disabled={submitting}>
+                {recovering ? (request.isPending ? "Enviando…" : "Enviar link de recuperação") : (submitting ? "Entrando…" : "Entrar")}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
-              <Button type="button" variant="ghost" className="justify-self-center text-slate-700" disabled={request.isPending || login.isPending} onClick={() => {
+              {!ownerAccess && <Button type="button" variant="ghost" className="justify-self-center text-slate-700" disabled={submitting} onClick={() => {
                 setRecovering(!recovering);
                 setNeedsEnrollment(false);
                 setPassword("");
                 setShowPassword(false);
                 request.reset();
                 login.reset();
-              }}>{recovering ? "Voltar ao login" : "Criar ou recuperar senha"}</Button>
+              }}>{recovering ? "Voltar ao login" : "Criar ou recuperar senha"}</Button>}
             </div>
             {recovering && needsEnrollment && <p role="status" className="text-sm text-slate-700">Solicite um link para confirmar seu e-mail e cadastrar a passkey.</p>}
             {recovering && request.isSuccess && <p role="status" className="text-sm text-slate-700">Se houver uma conta ativa para este e-mail, enviaremos um link para definir a senha.</p>}

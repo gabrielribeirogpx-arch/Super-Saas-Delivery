@@ -1,7 +1,7 @@
 "use client";
 
 import { Activity, ArrowUpRight, Bell, Building2, ChartNoAxesColumn, CreditCard, Headset, LayoutGrid, Plug, Search, Store as StoreIcon, Users, Wallet, X } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -13,6 +13,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ApiError, api } from "@/lib/api";
+import { isOperationsHost } from "@/lib/platformDomains";
 
 import { UserRecovery } from "./UserRecovery";
 import { BillingSupport } from "./BillingSupport";
@@ -165,6 +166,11 @@ export default function OperationsPage() {
     setWorkspace(area);
   }
 
+  const ownerLogout = useMutation({
+    mutationFn: () => api.post("/api/platform/owner-session/logout", undefined, { "X-Platform-Support": "1" }),
+    onSuccess: () => window.location.replace("/acesso"),
+  });
+
   const detail = useQuery({
     ...queryOptions,
     queryKey: ["platform-operations", "detail", selection?.id, selection?.userPages.at(-1)],
@@ -188,8 +194,10 @@ export default function OperationsPage() {
     return (
       <main className="mx-auto max-w-6xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">Central de Operações</h1>
-        <Button asChild><Link href="/login?redirect=%2Foperacoes">Entrar no Fomizero</Link></Button>
-        <Button asChild variant="outline"><Link href="/operacoes/acesso">Acesso de operador convidado</Link></Button>
+        {isOperationsHost() ? <Button asChild><Link href="/acesso">Entrar na Central</Link></Button> : <>
+          <Button asChild><Link href="/login?redirect=%2Foperacoes">Entrar no Fomizero</Link></Button>
+          <Button asChild variant="outline"><Link href="/operacoes/acesso">Acesso de operador convidado</Link></Button>
+        </>}
       </main>
     );
   }
@@ -246,8 +254,10 @@ export default function OperationsPage() {
             </details>
             <span className="grid size-10 shrink-0 place-items-center rounded-full bg-red-600 text-sm font-bold text-white" aria-hidden="true">{initials || "FO"}</span>
             <div><p className="text-sm font-bold">{data.operator.name}</p><p className="text-xs text-slate-600">Operador da plataforma</p></div>
+            {isOperationsHost() && <Button variant="outline" onClick={() => ownerLogout.mutate()} disabled={ownerLogout.isPending}>Sair</Button>}
           </div>}
         </header>
+        {ownerLogout.isError && <p role="alert" className="text-sm text-red-700">Não foi possível sair. Tente novamente.</p>}
         {!data && <OverviewSkeleton />}
         {data && workspace === "overview" && <Overview data={data} navigate={navigate} openStore={openStore} />}
         {data && workspace === "commercial" && <CommercialWorkspace filter={commercialFilter} onFilter={setCommercialFilter} openStore={openStore} browsePlan={browsePlan} />}

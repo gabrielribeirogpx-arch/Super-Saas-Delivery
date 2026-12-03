@@ -5513,6 +5513,27 @@
         "title": "OrderPaymentUpdateStatus",
         "type": "object"
       },
+      "OwnerLogin": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "password": {
+            "format": "password",
+            "title": "Password",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "title": "OwnerLogin",
+        "type": "object"
+      },
       "PasskeyResponse": {
         "properties": {
           "attempt": {

@@ -1,0 +1,91 @@
+import secrets
+
+from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.core import config
+from app.models.admin_audit_log import AdminAuditLog
+from app.models.admin_login_attempt import AdminLoginAttempt
+from app.models.admin_user import AdminUser
+from app.models.platform_team import PlatformTeamMember
+from app.models.tenant import Tenant
+from app.routers import platform_owner_access, platform_team
+from app.services import platform_owner_session
+from app.services.admin_auth import ADMIN_SESSION_COOKIE, create_admin_session
+from app.services.auth_service import AuthService
+from app.services.passwords import hash_password
+
+ORIGIN = platform_owner_session.PLATFORM_ORIGIN
+HEADERS = {"Origin": ORIGIN, "X-Platform-Support": "1"}
+SESSION = "/api/platform/owner-session"
+MEMBERS = "/api/platform/team/members"
+
+
+def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
+    secret = secrets.token_urlsafe(32)
+    monkeypatch.setattr(config, "ADMIN_SESSION_SECRET", secret)
+    monkeypatch.setattr("app.services.admin_auth.ADMIN_SESSION_SECRET", secret)
+    monkeypatch.setattr(platform_owner_access, "_login_budget",
+                        platform_owner_access.InMemoryRateLimiterService())
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22,39")
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_IDS", "39")
+    engine = create_engine(f"sqlite:///{tmp_path / 'platform.sqlite'}")
+    for model in (Tenant, AdminUser, AdminLoginAttempt, AdminAuditLog, PlatformTeamMember):
+        model.__table__.create(engine)
+    password = "fixture-owner-password"
+    stored_password = hash_password(password)
+    with Session(engine) as db, db.begin():
+        db.add(Tenant(id=1, slug="synthetic-store"))
+        for user_id, prefix in ((39, "owner"), (22, "operator"), (40, "store-admin")):
+            db.add(AdminUser(id=user_id, tenant_id=1, email=f"{prefix}@example.com",
+                             name=prefix, role="admin", password_hash=stored_password))
+
+    def session():
+        with Session(engine) as db:
+            yield db
+
+    app = FastAPI()
+    app.include_router(platform_owner_access.router)
+    app.include_router(platform_team.router)
+    app.dependency_overrides[platform_owner_access.get_db] = session
+
+    @app.get("/store-auth")
+    def store_auth(request: Request):
+        with Session(engine) as db:
+            return {"id": AuthService.authenticate_admin_session(request, db).id}
+
+    client = TestClient(app, base_url=ORIGIN)
+
+    def login(email="owner@example.com", headers=HEADERS):
+        return client.post(SESSION + "/login", headers=headers, json={"email": email, "password": password})
+
+    assert login(headers={**HEADERS, "Origin": "https://store.example.com"}).status_code == 403
+    assert login("operator@example.com").status_code == 401
+    assert login("store-admin@example.com").status_code == 401
+    assert client.get(MEMBERS).status_code == 401
+
+    issued = login()
+    assert issued.status_code == 204, issued.text
+    cookie = issued.headers["set-cookie"]
+    assert cookie.startswith(f"{platform_owner_session.COOKIE}=")
+    assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=strict" in cookie
+    assert "Domain=" not in cookie
+    assert client.get(MEMBERS).status_code == 200
+    assert client.get("/store-auth").status_code == 401
+
+    with Session(engine) as db:
+        assert db.scalar(select(AdminAuditLog.user_id).where(AdminAuditLog.action == "platform_owner_login")) == 39
+
+    assert client.post(SESSION + "/logout", headers=HEADERS).status_code == 204
+    assert client.get(MEMBERS).status_code == 401
+    assert login().status_code == 204
+    with Session(engine) as db, db.begin():
+        db.get(AdminUser, 39).credential_version += 1
+    assert client.get(MEMBERS).status_code == 401
+
+    legacy = TestClient(app, base_url=ORIGIN, cookies={
+        ADMIN_SESSION_COOKIE: create_admin_session({"user_id": 39, "tenant_id": 1, "credential_version": 1}),
+    })
+    assert legacy.get(MEMBERS).status_code == 200
