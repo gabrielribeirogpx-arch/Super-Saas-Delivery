@@ -19,6 +19,7 @@ import { UserRecovery } from "./UserRecovery";
 import { BillingSupport } from "./BillingSupport";
 import { Food99Pending } from "./Food99Pending";
 import { IntegrationHealth } from "./IntegrationHealth";
+import { StoreServiceHealth, type ServiceHealth } from "./ServiceHealth";
 import { NewSupportCase, SupportQueue } from "./SupportCases";
 import { OperationsEmpty, OperationsHeading, OperationsSkeleton } from "./OperationsUI";
 import { StoreSupport } from "./StoreSupport";
@@ -43,6 +44,7 @@ interface StoreList {
 }
 
 interface StoreDetail {
+  service_health?: ServiceHealth;
   can_request_recovery?: boolean;
   store: Store;
   users: { id: number; name: string; email: string; role: string; active: boolean | null }[];
@@ -266,7 +268,7 @@ export default function OperationsPage() {
         {data && workspace === "reports" && <RegistrationChart data={data.registrations} />}
         {data && workspace === "monitoring" && <div className="space-y-4">
           <Button variant="outline" disabled={overview.isFetching} onClick={() => void overview.refetch()}>Atualizar verificação</Button>
-          <HealthPanel checkedAt={data.checked_at} />
+          <HealthPanel checkedAt={data.checked_at} flows={data.service_health} probe={data.menu_probe} />
         </div>}
         {data && <div hidden={workspace !== "cases"}><SupportQueue active={workspace === "cases"} /></div>}
         {data && <div hidden={workspace !== "integrations"} className="space-y-4">
@@ -435,6 +437,7 @@ export default function OperationsPage() {
                 />
               </CardContent>
             </Card>
+            {detail.data?.service_health && <StoreServiceHealth flows={detail.data.service_health} />}
             {detail.isSuccess && <section id="store-billing" tabIndex={-1} className="scroll-mt-32"><BillingSupport key={selection.id} storeId={selection.id} /></section>}
             {detail.isSuccess && <section id="store-cases" tabIndex={-1} className="scroll-mt-32"><NewSupportCase key={selection.id} storeId={selection.id} /></section>}
             {detail.isSuccess && <section id="store-integrations" tabIndex={-1} className="scroll-mt-32"><IntegrationHealth key={selection.id} storeId={selection.id} /></section>}

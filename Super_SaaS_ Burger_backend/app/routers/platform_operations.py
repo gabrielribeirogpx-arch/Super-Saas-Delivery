@@ -12,6 +12,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.service_health import service_health
 from app.deps import require_admin_user
 from app.models.admin_audit_log import AdminAuditLog
 from app.models.admin_user import AdminUser
@@ -142,6 +143,7 @@ def store_detail(
             }
     return {
         "store": store,
+        "service_health": service_health.snapshot(store_id),
         "can_request_recovery": can_request_recovery(operator.id),
         "users": users[:PAGE_SIZE],
         "next_users_after": users[PAGE_SIZE - 1]["id"] if len(users) > PAGE_SIZE else None,

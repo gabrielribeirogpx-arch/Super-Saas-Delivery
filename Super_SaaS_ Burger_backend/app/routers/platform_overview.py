@@ -10,6 +10,8 @@ from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.service_health import service_health
+from app.services.menu_health_probe import probe_snapshot
 from app.models.admin_user import AdminUser
 from app.models.admin_audit_log import AdminAuditLog
 from app.models.billing_event import BillingEvent
@@ -119,6 +121,8 @@ def overview(operator: AdminUser = Depends(require_platform_operator), db: Sessi
     denominator = subscriptions["active"] + subscriptions["past_due"]
     return {
         "operator": {"name": operator.name, "role": "Operador da plataforma"},
+        "service_health": service_health.snapshot(),
+        "menu_probe": probe_snapshot(),
         "checked_at": now, "stores": stores, "subscriptions": subscriptions,
         "delinquency_rate": subscriptions["past_due"] / denominator if denominator else None,
         "cancellations": cancellations, "support": support, "open_cases": open_cases,
