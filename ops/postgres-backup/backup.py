@@ -110,6 +110,24 @@ def report_completed(url: str) -> None:
         raise BackupError("Backup enviado, mas a confirmação ao monitor falhou.") from None
 
 
+def storage_client(endpoint: str, region: str):
+    is_r2 = (urlsplit(endpoint).hostname or "").endswith(".r2.cloudflarestorage.com")
+    if is_r2 and region != "auto":
+        raise BackupError("Configure BACKUP_S3_REGION=auto para o Cloudflare R2.")
+    return boto3.client(
+        "s3",
+        region_name=region,
+        endpoint_url=endpoint or None,
+        config=Config(
+            connect_timeout=10,
+            read_timeout=60,
+            retries={"max_attempts": 3},
+            signature_version="s3v4",
+            s3={"addressing_style": "path"} if is_r2 else None,
+        ),
+    )
+
+
 def run() -> str:
     env = database_environment()
     recipient = required("BACKUP_AGE_RECIPIENT").strip()
@@ -133,16 +151,12 @@ def run() -> str:
     stamp = datetime.now(timezone.utc)
     object_key = f"{prefix}/{stamp:%Y/%m/%d}/{stamp:%Y%m%dT%H%M%SZ}-{uuid4().hex[:12]}.dump.age"
     try:
+        client = storage_client(endpoint, required("BACKUP_S3_REGION"))
         with tempfile.TemporaryDirectory(prefix="fomizero-backup-") as directory:
             archive = Path(directory) / "postgres.dump.age"
             encrypted_dump(archive, recipient, env, timeout)
             with archive.open("rb") as data:
                 digest = hashlib.file_digest(data, "sha256").hexdigest()
-            client = boto3.client(
-                "s3", region_name=required("BACKUP_S3_REGION"), endpoint_url=endpoint or None,
-                config=Config(connect_timeout=10, read_timeout=60, retries={"max_attempts": 3},
-                              signature_version="s3v4"),
-            )
             client.upload_file(
                 str(archive), bucket, object_key,
                 ExtraArgs={"ContentType": "application/octet-stream", "Metadata": {"sha256": digest}},

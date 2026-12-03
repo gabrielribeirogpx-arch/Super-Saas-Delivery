@@ -8,6 +8,36 @@ Um dump incompleto ou uma falha de criptografia impede o envio.
 
 ## Implantação
 
+### Destino no Cloudflare R2
+
+Crie um bucket privado dedicado à homologação, por exemplo
+`fomizero-postgres-backups-staging`. Deixe a URL pública `r2.dev` desativada
+e mantenha o bucket sem domínio público. Use um bucket separado com
+credenciais próprias para produção após validar a recuperação em homologação.
+
+No Cloudflare, em **R2 → Manage R2 API Tokens**, crie uma credencial S3
+com **Object Read & Write** restrita ao bucket do executor. Esse perfil
+também concede exclusão. Se houver requisito de retenção imutável,
+configure uma regra de **Bucket Locks** antes de habilitar a agenda.
+Para baixar cópias durante a recuperação, use uma credencial distinta
+com **Object Read only**.
+
+Configure no serviço agendado do Railway:
+
+| Variável | Valor de exemplo para homologação |
+|---|---|
+| `BACKUP_BUCKET` | `fomizero-postgres-backups-staging` |
+| `BACKUP_PREFIX` | `postgres` |
+| `BACKUP_S3_REGION` | `auto` |
+| `BACKUP_S3_ENDPOINT` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Access Key ID e Secret Access Key da credencial S3, nas variáveis privadas do serviço. |
+
+Use o endpoint da API S3 exibido pelo Cloudflare, incluindo a jurisdição
+quando aplicável. Para homologar, execute com dados fictícios, confira o
+SHA-256 do objeto e complete o ensaio de recuperação abaixo.
+
+### Executor no Railway
+
 Use um serviço agendado separado do backend, com raiz em
 `/ops/postgres-backup`, no mesmo projeto e ambiente do banco para resolver
 o endereço privado. A imagem usa o cliente PostgreSQL 17. Atualize esse
@@ -33,8 +63,7 @@ primeira execução antes de habilitar a agenda recorrente.
 Gerar o par de chaves em estação segura com `age-keygen`. Armazenar e
 testar a chave privada antes de iniciar a agenda. Definir retenção,
 versionamento ou política de retenção imutável com o responsável pelo
-bucket. Começar com uma janela de retenção acordada. O executor não precisa
-de permissão de exclusão e a retenção deve ser gerida pelo bucket.
+bucket. Começar com uma janela de retenção acordada e gerida pelo bucket.
 Revisar permissões, tabelas com RLS, sequências e extensões em homologação.
 O dump não inclui arquivos do R2 usados pelo produto, roles globais, WAL
 ou outros bancos do cluster. Documentar esses itens separadamente.
