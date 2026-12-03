@@ -22,6 +22,13 @@ def owner_ids() -> set[str]:
     return (owners & operators) - {""}
 
 
+def dedicated_session_required(user_id: int) -> bool:
+    return (
+        os.getenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION") == "1"
+        and str(user_id) in owner_ids()
+    )
+
+
 def require_platform_origin(request: Request) -> None:
     allowed_origin = (
         STAGING_PLATFORM_ORIGIN

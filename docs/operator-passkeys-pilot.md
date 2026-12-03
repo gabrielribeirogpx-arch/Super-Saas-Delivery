@@ -50,3 +50,11 @@ origem. Inclua o ID de um administrador da base fictícia nas duas listas
 `FOMIZERO_PLATFORM_OWNER_IDS` e `FOMIZERO_PLATFORM_OPERATOR_IDS`.
 Use `/operacoes/acesso` e selecione o acesso de super admin para emitir o
 convite de teste. Cada navegador mantém sua sessão no host em que fez login.
+
+A homologação pode exigir a sessão dedicada do super admin na Central com
+`FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION=1`. Habilite a opção
+depois de confirmar que a conta entra pela aba **Super admin** em
+`/operacoes/acesso`. Confira que a sessão do painel de loja continua
+válida no painel e perde acesso às APIs da Central. Para restaurar o
+comportamento anterior, remova a variável. Essa opção ainda usa o login
+de super admin por senha.

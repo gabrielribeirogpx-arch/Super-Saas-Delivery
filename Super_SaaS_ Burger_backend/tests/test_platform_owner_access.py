@@ -31,6 +31,7 @@ def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
                         platform_owner_access.InMemoryRateLimiterService())
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22,39")
     monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_IDS", "39")
+    monkeypatch.delenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION", raising=False)
     engine = create_engine(f"sqlite:///{tmp_path / 'platform.sqlite'}")
     for model in (Tenant, AdminUser, AdminLoginAttempt, AdminAuditLog, PlatformTeamMember):
         model.__table__.create(engine)
@@ -89,6 +90,12 @@ def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
         ADMIN_SESSION_COOKIE: create_admin_session({"user_id": 39, "tenant_id": 1, "credential_version": 1}),
     })
     assert legacy.get(MEMBERS).status_code == 200
+
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION", "1")
+    assert legacy.get(MEMBERS).status_code == 401
+    assert legacy.get("/store-auth").status_code == 200
+    assert login().status_code == 204
+    assert client.get(MEMBERS).status_code == 200
 
 
 def test_owner_origin_is_explicit_for_staging(monkeypatch):

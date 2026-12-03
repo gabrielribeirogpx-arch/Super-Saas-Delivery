@@ -41,7 +41,10 @@ def authenticate_platform_operator(request: Request, db: Session = Depends(get_d
     token = request.cookies.get(platform_owner_session.COOKIE)
     if token:
         return platform_owner_session.authenticate(request, db, token)
-    return require_admin_user(request, db)
+    user = require_admin_user(request, db)
+    if platform_owner_session.dedicated_session_required(user.id):
+        raise HTTPException(401, "Entre pelo acesso de super admin da Central de Operações.")
+    return user
 
 
 def require_platform_operator(response: Response, user: AdminUser = Depends(authenticate_platform_operator)):
