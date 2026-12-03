@@ -1,12 +1,13 @@
 """Read-only Super Admin aggregates; no provider calls or restaurant sales."""
 
+import json
 import os
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import and_, case, func, or_, select
+from sqlalchemy import and_, case, func, or_, select, tuple_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -14,7 +15,7 @@ from app.core.service_health import service_health
 from app.services.menu_health_probe import probe_snapshot
 from app.models.admin_user import AdminUser
 from app.models.admin_audit_log import AdminAuditLog
-from app.models.billing_event import BillingEvent
+from app.models.billing_event import BillingEvent, BillingEventStatus, BillingVerificationStatus
 from app.models.food99_callback_failure import Food99CallbackFailure
 from app.models.plan import Plan
 from app.models.platform_support_case import PlatformSupportCase
@@ -46,6 +47,78 @@ def commercial_conditions(now):
         or_(Subscription.current_period_end.is_(None), Subscription.current_period_end > now),
     )
     return active, trial
+
+
+SUBSCRIPTION_ACTIVITY_ACTIONS = (
+    "subscription.activated", "subscription.renewed", "subscription.plan_changed", "subscription.canceled",
+)
+
+
+def _recent_subscription_activity(db: Session):
+    audit = AdminAuditLog
+    # Audits also record internal and sandbox transitions. Require a matching
+    # verified production receipt before presenting one as customer activity.
+    rows = db.execute(select(
+        audit.action, audit.created_at, audit.tenant_id, audit.entity_id, audit.meta_json, Tenant.business_name,
+    ).join(Tenant, Tenant.id == audit.tenant_id).where(
+        audit.entity_type == "subscription", audit.entity_id.is_not(None), audit.created_at.is_not(None),
+        audit.action.in_(SUBSCRIPTION_ACTIVITY_ACTIONS),
+    ).order_by(audit.created_at.desc(), audit.id.desc()).limit(100)).all()
+
+    candidates = []
+    numeric_keys = set()
+    stripe_keys = set()
+    for row in rows:
+        try:
+            meta = json.loads(row.meta_json or "{}")
+        except (ValueError, RecursionError):
+            continue
+        if not isinstance(meta, dict):
+            continue
+        origin, correlation = meta.get("origin"), meta.get("correlation_id")
+        if not isinstance(correlation, str) or not correlation or len(correlation) > 255:
+            continue
+        if origin == "stripe":
+            key = ("stripe", correlation, row.tenant_id, row.entity_id)
+            stripe_keys.add(key[1:])
+        elif origin in ("hotmart", "kiwify_manual_review", "kiwify_secondary_verification"):
+            if not (correlation.isascii() and correlation.isdecimal() and len(correlation) <= 10):
+                continue
+            event_id = int(correlation)
+            if not 0 < event_id <= 2147483647:
+                continue
+            provider = "hotmart" if origin == "hotmart" else "kiwify"
+            key = (provider, event_id, row.tenant_id, row.entity_id)
+            numeric_keys.add(key)
+        else:
+            continue
+        candidates.append((row, key))
+
+    if not candidates:
+        return []
+    event = BillingEvent
+    conditions = []
+    if numeric_keys:
+        conditions.append(tuple_(event.provider, event.id, event.tenant_id, event.subscription_id).in_(numeric_keys))
+    if stripe_keys:
+        conditions.append(and_(
+            event.provider == "stripe",
+            tuple_(event.provider_event_id, event.tenant_id, event.subscription_id).in_(stripe_keys),
+        ))
+    receipts = db.execute(select(
+        event.provider, event.id, event.provider_event_id, event.tenant_id, event.subscription_id,
+    ).where(
+        event.environment == "production", event.processing_status == BillingEventStatus.PROCESSED,
+        event.verification_status == BillingVerificationStatus.VERIFIED, or_(*conditions),
+    ))
+    verified = {
+        (row.provider, row.provider_event_id if row.provider == "stripe" else row.id, row.tenant_id, row.subscription_id)
+        for row in receipts
+    }
+    return [
+        {"kind": row.action, "title": row.business_name, "at": row.created_at, "store_id": row.tenant_id}
+        for row, key in candidates if key in verified
+    ][:5]
 
 
 @router.get("/overview")
@@ -109,13 +182,7 @@ def overview(operator: AdminUser = Depends(require_platform_operator), db: Sessi
                                  PlatformSupportCase.created_at, PlatformSupportCase.tenant_id)
                           .order_by(PlatformSupportCase.created_at.desc(), PlatformSupportCase.id.desc()).limit(5)):
         activities.append({"kind": "case", "title": f"Chamado #{row.id}", "at": row.created_at, "store_id": row.tenant_id})
-    for row in db.execute(select(AdminAuditLog.action, AdminAuditLog.created_at, AdminAuditLog.tenant_id, Tenant.business_name)
-                          .join(Tenant, Tenant.id == AdminAuditLog.tenant_id)
-                          .where(AdminAuditLog.entity_type == "subscription", AdminAuditLog.created_at.is_not(None),
-                                 AdminAuditLog.action.in_(("subscription.activated", "subscription.renewed",
-                                                           "subscription.plan_changed", "subscription.canceled")))
-                          .order_by(AdminAuditLog.created_at.desc(), AdminAuditLog.id.desc()).limit(5)):
-        activities.append({"kind": row.action, "title": row.business_name, "at": row.created_at, "store_id": row.tenant_id})
+    activities.extend(_recent_subscription_activity(db))
     activities.sort(key=lambda item: item["at"].replace(tzinfo=timezone.utc)
                     if item["at"].tzinfo is None else item["at"], reverse=True)
     denominator = subscriptions["active"] + subscriptions["past_due"]
