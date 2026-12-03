@@ -89,3 +89,21 @@ def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
         ADMIN_SESSION_COOKIE: create_admin_session({"user_id": 39, "tenant_id": 1, "credential_version": 1}),
     })
     assert legacy.get(MEMBERS).status_code == 200
+
+
+def test_owner_origin_is_explicit_for_staging(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+
+    def request(origin):
+        return Request({"type": "http", "headers": [(b"origin", origin.encode())]})
+
+    staging_origin = platform_owner_session.STAGING_PLATFORM_ORIGIN
+    monkeypatch.delenv("FOMIZERO_PLATFORM_OWNER_ORIGIN", raising=False)
+    with pytest.raises(HTTPException):
+        platform_owner_session.require_platform_origin(request(staging_origin))
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_ORIGIN", staging_origin)
+    platform_owner_session.require_platform_origin(request(staging_origin))
+    for origin in (ORIGIN, "https://loja.staging.fomizero.com.br"):
+        with pytest.raises(HTTPException):
+            platform_owner_session.require_platform_origin(request(origin))

@@ -10,6 +10,7 @@ from app.core import config
 from app.models.admin_user import AdminUser
 
 PLATFORM_ORIGIN = "https://operacoes.fomizero.com.br"
+STAGING_PLATFORM_ORIGIN = "https://operacoes.staging.fomizero.com.br"
 COOKIE = "__Host-fomizero_platform_owner"
 MAX_AGE_SECONDS = 3600
 COOKIE_OPTIONS = {"path": "/", "secure": True, "httponly": True, "samesite": "strict"}
@@ -22,7 +23,12 @@ def owner_ids() -> set[str]:
 
 
 def require_platform_origin(request: Request) -> None:
-    if request.headers.get("origin") != PLATFORM_ORIGIN:
+    allowed_origin = (
+        STAGING_PLATFORM_ORIGIN
+        if os.getenv("FOMIZERO_PLATFORM_OWNER_ORIGIN") == STAGING_PLATFORM_ORIGIN
+        else PLATFORM_ORIGIN
+    )
+    if request.headers.get("origin") != allowed_origin:
         raise HTTPException(403, "Use o endereço oficial da Central de Operações.")
 
 

@@ -196,7 +196,7 @@ export default function OperationsPage() {
     return (
       <main className="mx-auto max-w-6xl space-y-4 p-6">
         <h1 className="text-2xl font-bold">Central de Operações</h1>
-        {isOperationsHost() ? <Button asChild><Link href="/acesso">Entrar na Central</Link></Button> : <>
+        {isOperationsHost() ? <Button asChild><Link href="/operacoes/acesso">Entrar na Central</Link></Button> : <>
           <Button asChild><Link href="/login?redirect=%2Foperacoes">Entrar no Fomizero</Link></Button>
           <Button asChild variant="outline"><Link href="/operacoes/acesso">Acesso de operador convidado</Link></Button>
         </>}

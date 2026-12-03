@@ -41,3 +41,12 @@ no login prévio. Os operadores já inscritos continuam exigindo passkey.
 Para parar o piloto em homologação, preservar o schema, encerrar o acesso
 das contas inscritas e só então reverter o aplicativo. Evitar liberar sessões
 de senha para contas que já passaram a exigir passkey.
+
+## Proprietário da Central em homologação
+
+Configure `FOMIZERO_PLATFORM_OWNER_ORIGIN=https://operacoes.staging.fomizero.com.br`
+no backend de homologação para habilitar o login direto de proprietário nessa
+origem. Inclua o ID de um administrador da base fictícia nas duas listas
+`FOMIZERO_PLATFORM_OWNER_IDS` e `FOMIZERO_PLATFORM_OPERATOR_IDS`.
+Use `/operacoes/acesso` e selecione o acesso de super admin para emitir o
+convite de teste. Cada navegador mantém sua sessão no host em que fez login.
