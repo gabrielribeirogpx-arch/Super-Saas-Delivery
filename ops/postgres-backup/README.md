@@ -1,6 +1,6 @@
 # Backup externo criptografado do PostgreSQL
 
-O executor gera um dump lógico PostgreSQL 17 em rede privada, criptografa
+O executor gera um dump lógico do PostgreSQL em rede privada, criptografa
 com a chave pública `age` e envia a cópia para armazenamento S3 compatível
 fora do Railway. O único arquivo temporário do executor já está criptografado.
 O objeto recebe uma chave por execução e um SHA-256 para conferência.
@@ -40,8 +40,10 @@ SHA-256 do objeto e complete o ensaio de recuperação abaixo.
 
 Use um serviço agendado separado do backend, com raiz em
 `/ops/postgres-backup`, no mesmo projeto e ambiente do banco para resolver
-o endereço privado. A imagem usa o cliente PostgreSQL 17. Atualize esse
-cliente quando a versão principal do banco mudar. Configure um executor por
+o endereço privado. Configure `BACKUP_POSTGRES_MAJOR` na compilação para
+corresponder à versão principal do servidor. Em **Fomizero Staging**, use
+`18`. A imagem usa `17` por padrão. Confira a versão de produção antes
+de configurar seu executor. Configure um executor por
 banco, sem política de reinício permanente. Confirme que a cota de disco
 comporta o arquivo criptografado e que a execução termina antes do ciclo
 seguinte. O horário inicial sugerido é `0 6 * * *` em UTC, equivalente a
@@ -50,6 +52,7 @@ primeira execução antes de habilitar a agenda recorrente.
 
 | Variável | Configuração |
 |---|---|
+| `BACKUP_POSTGRES_MAJOR` | Versão principal do cliente usada no build Docker. Em homologação, `18`. |
 | `PGHOST`, `PGPORT`, `PGDATABASE` | Endereço privado `.railway.internal`, porta interna e banco. |
 | `PGUSER`, `PGPASSWORD` | Papel dedicado ao backup e senha no cofre. Conceder leitura do esquema e dos dados necessários ao dump, incluindo objetos novos. |
 | `PGSSLMODE`, `PGSSLROOTCERT` | Preferir `verify-full` com a CA adequada. O padrão exige TLS por meio de `require`. |

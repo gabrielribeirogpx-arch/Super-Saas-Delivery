@@ -1,4 +1,5 @@
-FROM postgres:17-bookworm
+ARG BACKUP_POSTGRES_MAJOR=17
+FROM postgres:${BACKUP_POSTGRES_MAJOR}-bookworm
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends age ca-certificates python3 python3-boto3 \
