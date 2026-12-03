@@ -53,7 +53,7 @@ def test_support_requires_write_permission_and_scopes_diagnostics_to_store(tmp_p
     app = FastAPI()
     app.include_router(operations.router)
     app.dependency_overrides[operations.get_db] = database
-    app.dependency_overrides[operations.require_admin_user] = lambda: operations.AdminUser(id=22, name="Operador")
+    app.dependency_overrides[operations.authenticate_platform_operator] = lambda: operations.AdminUser(id=22, name="Operador")
     client = TestClient(app)
     base = "/api/platform/operations/stores"
     notes = f"{base}/21/support-notes"

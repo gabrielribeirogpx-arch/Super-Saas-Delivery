@@ -23,7 +23,7 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
     app.include_router(merchant.router)
     app.include_router(cases.router)
     app.dependency_overrides[cases.get_db] = session
-    app.dependency_overrides[platform.require_admin_user] = lambda: cases.AdminUser(id=22, name="Atendente")
+    app.dependency_overrides[platform.authenticate_platform_operator] = lambda: cases.AdminUser(id=22, name="Atendente")
     store = 21
     merchant_id = 31
     app.dependency_overrides[merchant.store_user] = lambda: cases.AdminUser(id=merchant_id, tenant_id=store, name="Lojista")
@@ -115,7 +115,7 @@ def test_merchant_support_only_exposes_store_conversation(tmp_path, monkeypatch)
     assert item["first_response_at"] is None
     assert client.get(f"{internal}/support-cases/{pending_id}").json()["events"][0]["note"] == "Chamado assumido pelo atendimento."
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22,23")
-    app.dependency_overrides[platform.require_admin_user] = lambda: cases.AdminUser(id=23, name="Outro atendente")
+    app.dependency_overrides[platform.authenticate_platform_operator] = lambda: cases.AdminUser(id=23, name="Outro atendente")
     assert client.post(claim, headers=headers).status_code == 409
     assert client.post(f"{internal}/support-cases/{pending_id}/public-replies", json={"note": "Em análise"}, headers=headers).status_code == 201
     assert client.get(queue).json()["cases"][0]["id"] == later_id

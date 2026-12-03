@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import Session
@@ -33,10 +33,17 @@ from app.routers.food99_webhooks import process_test_callback
 from app.services.food99_orders import Food99Error
 from app.services.entitlements import EntitlementService
 from app.services.ifood_orders import pilot_connection_status, utc
-from app.services import password_recovery as recovery
+from app.services import password_recovery as recovery, platform_owner_session
 
 
-def require_platform_operator(response: Response, user: AdminUser = Depends(require_admin_user)):
+def authenticate_platform_operator(request: Request, db: Session = Depends(get_db)) -> AdminUser:
+    token = request.cookies.get(platform_owner_session.COOKIE)
+    if token:
+        return platform_owner_session.authenticate(request, db, token)
+    return require_admin_user(request, db)
+
+
+def require_platform_operator(response: Response, user: AdminUser = Depends(authenticate_platform_operator)):
     operator_ids = os.getenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "").split(",")
     if not any(str(user.id) == operator_id.strip() for operator_id in operator_ids):
         raise HTTPException(status_code=403, detail="Acesso restrito à equipe do Fomizero")

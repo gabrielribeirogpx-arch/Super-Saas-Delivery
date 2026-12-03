@@ -1,4 +1,5 @@
 import { apiClient, buildDriverHeaders } from "@/lib/apiClient";
+import { isOperationsHost } from "@/lib/platformDomains";
 import { getTenantSlugFromCurrentHostname } from "@/lib/tenant";
 
 export class ApiError extends Error {
@@ -58,7 +59,7 @@ function shouldAttachTenantContext(pathname: string) {
 }
 
 function joinApiUrl(path: string) {
-  if (!baseUrl) {
+  if (!baseUrl || (isOperationsHost() && path.startsWith("/api/platform/"))) {
     return path;
   }
 

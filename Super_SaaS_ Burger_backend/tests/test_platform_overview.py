@@ -38,17 +38,17 @@ def test_overview_and_commercial_filters_require_platform_operator(tmp_path, mon
     app.include_router(operations.router)
     app.include_router(routes.router)
     app.dependency_overrides[routes.get_db] = database
-    app.dependency_overrides[operations.require_admin_user] = unauthenticated
+    app.dependency_overrides[operations.authenticate_platform_operator] = unauthenticated
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
     monkeypatch.delenv("FOOD99_TEST_TENANT_SLUG", raising=False)
     with TestClient(app, base_url="http://testserver/api/platform/operations/") as client:
         endpoints = ("overview", "commercial", "billing-events", "team", "stores")
         for path in endpoints:
             assert client.get(path).status_code == 401
-        app.dependency_overrides[operations.require_admin_user] = lambda: routes.AdminUser(id=21, name="Dono de loja")
+        app.dependency_overrides[operations.authenticate_platform_operator] = lambda: routes.AdminUser(id=21, name="Dono de loja")
         for path in endpoints:
             assert client.get(path).status_code == 403
-        app.dependency_overrides[operations.require_admin_user] = lambda: routes.AdminUser(id=22, name="Operador")
+        app.dependency_overrides[operations.authenticate_platform_operator] = lambda: routes.AdminUser(id=22, name="Operador")
         response = client.get("overview")
         assert response.status_code == 200
         assert response.headers["cache-control"] == "private, no-store"

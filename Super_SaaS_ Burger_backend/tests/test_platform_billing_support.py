@@ -52,7 +52,7 @@ def test_billing_support_reports_expired_access_and_limits_evidence_to_store(ses
     app = FastAPI()
     app.include_router(operations.router)
     app.dependency_overrides[operations.get_db] = session
-    app.dependency_overrides[operations.require_admin_user] = lambda: operations.AdminUser(id=22)
+    app.dependency_overrides[operations.authenticate_platform_operator] = lambda: operations.AdminUser(id=22)
     client = TestClient(app)
     path = f"/api/platform/operations/stores/{store_id}/billing-support"
     monkeypatch.delenv("FOMIZERO_PLATFORM_OPERATOR_IDS", raising=False)
