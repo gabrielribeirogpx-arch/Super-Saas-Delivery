@@ -45,7 +45,8 @@ def send_code(db, email, settings):
     subject = "Seu código para criar uma loja no Fomizero"
     text = f"Digite {code} no app Fomizero Gestão. O código vale por 15 minutos."
     message = EmailMessage(subject,
-        f'<img src="cid:fomizero-logo" width="150" alt="Fomizero"><p>{text}</p>', text)
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0">'
+        f'<tr><td align="center"><img src="cid:fomizero-logo" width="150" alt="Fomizero"></td></tr></table><p>{text}</p>', text)
     store_signup_token(db, _digest(email, code), datetime.now(timezone.utc) + timedelta(minutes=15))
     if send_email(email, message) != "accepted":
         db.rollback()

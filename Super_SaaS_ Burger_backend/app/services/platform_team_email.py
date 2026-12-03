@@ -34,9 +34,12 @@ def platform_team_message(*, name: str, role: str, url: str, invite: bool) -> Em
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#ffffff"
  style="max-width:560px;border:1px solid #e3e8ef;border-top:4px solid #dc2626;border-radius:16px">
 <tr><td style="padding:28px 24px 24px">
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+<tr><td align="center" style="text-align:center">
 <img src="cid:{LOGO_CID}" alt="Fomizero" width="150" style="display:block;width:150px;max-width:100%;height:auto;border:0">
 <p style="margin:24px 0 8px;color:#a0182b;font-size:12px;font-weight:bold;letter-spacing:1px">EQUIPE FOMIZERO</p>
 <h1 style="margin:0 0 20px;font-size:28px;line-height:1.2;color:#101828">{escape(title)}</h1>
+</td></tr></table>
 <p style="margin:0 0 6px;font-size:16px;line-height:1.55">{escape(greeting)}</p>
 <p style="margin:0 0 20px;font-size:16px;line-height:1.55;color:#475467">{escape(intro)}</p>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#fff4f5" style="border-radius:10px">
@@ -45,9 +48,12 @@ def platform_team_message(*, name: str, role: str, url: str, invite: bool) -> Em
 <p style="margin:0 0 4px;color:#182132;font-weight:bold;font-size:16px">{role_label}</p>
 <p style="margin:0;color:#475467;line-height:1.5;font-size:14px">{role_description}</p>
 </td></tr></table>
-<table role="presentation" cellspacing="0" cellpadding="0" style="margin:22px 0 14px">
+<table role="presentation" cellspacing="0" cellpadding="0" width="100%">
+<tr><td align="center" style="padding:22px 0 14px">
+<table role="presentation" cellspacing="0" cellpadding="0" align="center">
 <tr><td bgcolor="#b91c1c" style="border-radius:8px">
 <a href="{address}" style="display:inline-block;border:1px solid #b91c1c;border-radius:8px;padding:13px 20px;background:#b91c1c;color:#ffffff;font-size:16px;font-weight:bold;text-decoration:none">{action}</a>
+</td></tr></table>
 </td></tr></table>
 <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#475467">{notice}</p>
 <p style="margin:0;padding-top:16px;border-top:1px solid #e3e8ef;color:#667085;font-size:13px;line-height:1.55">Se o botão não funcionar, copie e cole este endereço no navegador:</p>

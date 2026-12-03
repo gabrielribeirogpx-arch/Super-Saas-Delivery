@@ -60,10 +60,10 @@ def layout(*, name, store, title, intro, button, url, notice, details, subject):
 <table role="presentation" width="560" cellspacing="0" cellpadding="0" style="width:100%;max-width:560px;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px"><tr><td style="padding:32px 24px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding-bottom:28px"><img src="cid:{LOGO_CID}" width="216" height="60" alt="Fomizero" style="display:block;width:216px;max-width:100%;height:auto;border:0"></td></tr></table>
 <p style="margin:0 0 12px;font-size:15px;color:#475569">{escape(greeting)}</p>
-<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;color:#182132">{escape(title)}</h1>
+<h1 style="margin:0 0 16px;font-size:26px;line-height:1.25;color:#182132;text-align:center">{escape(title)}</h1>
 <p style="margin:0 0 20px;font-size:16px;line-height:1.65">{escape(intro)}</p>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin:0 0 24px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:10px"><tr><td style="padding:14px 16px;word-break:break-word"><span style="font-size:12px;color:#64748b">SUA LOJA</span><br><strong style="font-size:16px;line-height:1.6">{escape(store)}</strong></td></tr></table>
-<table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 24px"><tr><td bgcolor="#dc2626" style="border-radius:8px;mso-padding-alt:16px 24px"><a href="{escape(url,quote=True)}" style="display:inline-block;padding:16px 24px;color:#ffffff;background:#dc2626;border-radius:8px;font-size:15px;font-weight:bold;text-decoration:none;text-align:center">{escape(button)}</a></td></tr></table>
+<table role="presentation" cellspacing="0" cellpadding="0" width="100%"><tr><td align="center" style="padding-bottom:24px"><table role="presentation" cellspacing="0" cellpadding="0" align="center"><tr><td bgcolor="#dc2626" style="border-radius:8px;mso-padding-alt:16px 24px"><a href="{escape(url,quote=True)}" style="display:inline-block;padding:16px 24px;color:#ffffff;background:#dc2626;border-radius:8px;font-size:15px;font-weight:bold;text-decoration:none;text-align:center">{escape(button)}</a></td></tr></table></td></tr></table>
 <p style="margin:0 0 16px;font-size:14px;line-height:1.65;color:#475569">{escape(notice)}</p>
 <p style="margin:0 0 24px;font-size:14px;line-height:1.65;color:#475569">{escape(details)}</p>
 <hr style="border:0;border-top:1px solid #e2e8f0;margin:24px 0">
