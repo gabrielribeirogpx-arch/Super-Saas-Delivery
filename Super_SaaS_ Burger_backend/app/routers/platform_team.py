@@ -48,6 +48,11 @@ def owner(operator=Depends(require_platform_operator)):
     return operator
 
 
+def require_enrolled_passkey(member: Member):
+    if member.passkey_id is None and (member.passkey_required or platform_passkeys.configured_origin()):
+        raise HTTPException(401, "Sessão encerrada. Cadastre sua passkey para entrar novamente.")
+
+
 def member_session(request: Request, response: Response, db: Session = Depends(get_db)):
     token = request.cookies.get(COOKIE, "")
     if len(token) != 43:
@@ -57,6 +62,7 @@ def member_session(request: Request, response: Response, db: Session = Depends(g
     ))
     if member is None:
         raise HTTPException(401, "Sessão encerrada. Entre novamente.")
+    require_enrolled_passkey(member)
     response.headers["Cache-Control"] = "private, no-store"
     return member
 
@@ -67,6 +73,7 @@ def writer(request: Request, action: Action, member: Member = Depends(member_ses
             or member.session_digest != digest(request.cookies.get(COOKIE, ""))
             or utc(member.session_expires_at) <= current_time()):
         raise HTTPException(401, "Sessão encerrada.")
+    require_enrolled_passkey(member)
     if member.role != "support":
         raise HTTPException(403, "Seu perfil permite apenas consulta.")
     return member
@@ -320,7 +327,7 @@ def exchange(payload: Exchange, action: Action, request: Request, response: Resp
     if member_id is None:
         raise HTTPException(401, "Link inválido ou expirado.")
     member = db.get(Member, member_id)
-    if member.passkey_required or platform_passkeys.configured_origin():
+    if member.passkey_id is not None or member.passkey_required or platform_passkeys.configured_origin():
         member.passkey_required = True
         return session_challenge(db, response, member, request, register=member.passkey_id is None)
     token = secrets.token_urlsafe(32)

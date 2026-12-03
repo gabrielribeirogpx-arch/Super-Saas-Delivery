@@ -24,6 +24,11 @@ outras lojas não podem confirmar desafios emitidos no piloto.
 5. Confirme que o fluxo de restaurante e o acesso legado dos proprietários
    continuam operacionais enquanto a nova identidade de plataforma é preparada.
 
+6. Antes de ativar a configuração, entre com uma conta fictícia usando apenas
+   senha. Depois da ativação, confirme que a sessão anterior recebe 401 ao
+   consultar ou alterar chamados. Use o link de configuração de senha para
+   concluir o cadastro da passkey e abrir uma nova sessão.
+
 ## Limites e reversão
 
 Esta etapa suporta uma passkey por operador. A recuperação da perda da

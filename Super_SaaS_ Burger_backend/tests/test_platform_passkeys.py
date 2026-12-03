@@ -128,3 +128,31 @@ def test_invited_operator_enrolls_and_must_verify_after_password_reset(tmp_path,
     })
     assert disabled.status_code == 403
     assert "set-cookie" not in disabled.headers
+
+
+def test_enabling_passkeys_rejects_existing_password_only_session(tmp_path, monkeypatch):
+    monkeypatch.delenv("FOMIZERO_PLATFORM_PASSKEY_ORIGIN", raising=False)
+    engine = create_engine(f"sqlite:///{tmp_path / 'legacy.sqlite'}")
+    team.Member.__table__.create(engine)
+    token = "a" * 43
+    with Session(engine) as db, db.begin():
+        db.add(team.Member(
+            name="Operador", email="legacy@example.com", role="support", stores=[], state="active",
+            session_digest=team.digest(token), session_expires_at=team.current_time() + team.timedelta(hours=1),
+        ))
+
+    def session():
+        with Session(engine) as db:
+            yield db
+
+    app = FastAPI()
+    app.include_router(team.router)
+    app.dependency_overrides[team.get_db] = session
+    client = TestClient(app, base_url=ORIGIN)
+    client.cookies.set(team.COOKIE, token)
+    assert client.get(PATH).status_code == 200
+
+    monkeypatch.setenv("FOMIZERO_PLATFORM_PASSKEY_ORIGIN", ORIGIN)
+    assert client.get(PATH).status_code == 401
+    denied = client.post("/api/platform/team/support-cases/1/claim", headers=HEADERS)
+    assert denied.status_code == 401
