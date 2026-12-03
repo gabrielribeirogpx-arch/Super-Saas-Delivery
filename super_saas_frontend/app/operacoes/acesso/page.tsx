@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery } from "@tansta
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Headset, LockKeyhole, Mail } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,7 +62,7 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
 
   const accessError = exchange.error ?? login.error ?? request.error;
   const signedIn = session.isSuccess && !token;
-  const title = token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Entre na Central de Operações";
+  const title = token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
   return <main className={signedIn
     ? "mx-auto max-w-6xl space-y-5 p-4 sm:p-6"
     : "grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,_#ffecef,_#f7f8fb_65%)] px-4 py-8 sm:py-12"}>
@@ -79,15 +79,10 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
         </section>
       : <ScopedSupportContext.Provider value><SupportQueue active /></ScopedSupportContext.Provider>)}
     {!signedIn && <section aria-labelledby="operator-access-title" className="w-full max-w-[29rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_45px_-25px_rgba(15,23,42,.30)]">
-      <header className="border-b border-slate-100 bg-gradient-to-br from-white via-white to-rose-50/80 p-5 sm:p-8">
-        <Image src="/brand/fomizero-horizontal.svg" width={130} height={38} alt="Fomizero" priority />
-        <div className="mt-6 flex items-start gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-100 text-rose-700"><Headset className="size-5" aria-hidden="true" /></span>
-          <div>
-            <h1 id="operator-access-title" className="text-xl font-bold leading-tight tracking-tight text-slate-950 sm:text-2xl">{title}</h1>
-            <p className="mt-1 text-sm leading-snug text-slate-600">{token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : "Acesso da equipe Fomizero"}</p>
-          </div>
-        </div>
+      <header className="border-b border-slate-100 bg-gradient-to-b from-white to-rose-50/40 px-5 pb-5 pt-6 text-center sm:px-8 sm:pb-6 sm:pt-8">
+        <Image className="mx-auto" src="/brand/fomizero-horizontal.svg" width={130} height={38} alt="Fomizero" priority />
+        <h1 id="operator-access-title" className="mt-5 text-lg font-semibold leading-snug text-slate-800 sm:text-xl">{title}</h1>
+        <p className="mt-1 text-sm leading-snug text-slate-600">{token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : "Acesso da equipe Fomizero"}</p>
       </header>
       <div className="space-y-4 p-5 sm:p-8">
         {token ? (
