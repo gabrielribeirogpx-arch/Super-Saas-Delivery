@@ -188,3 +188,23 @@ def test_invalid_audit_shape_fails_before_persistence(sessions, kwargs):
         issued = _issue(db)
         with pytest.raises(ValueError):
             record_tool_audit(db, credential=issued.credential, **kwargs)
+
+
+def test_mcp_stops_reading_at_the_body_limit_without_content_length(monkeypatch):
+    import asyncio
+
+    from starlette.requests import Request
+
+    from app.routers import wazza_mcp
+
+    monkeypatch.setattr(wazza_mcp, "MAX_BODY_BYTES", 5)
+    chunks = iter((b"abc", b"def"))
+
+    async def receive():
+        return {"type": "http.request", "body": next(chunks), "more_body": True}
+
+    request = Request({"type": "http", "headers": []}, receive=receive)
+    response = asyncio.run(wazza_mcp.wazza_mcp(request, db=None))
+
+    assert response.status_code == 413
+    assert json.loads(response.body)["error"]["code"] == -32600

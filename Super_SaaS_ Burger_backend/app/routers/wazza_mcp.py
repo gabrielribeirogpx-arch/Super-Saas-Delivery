@@ -71,12 +71,14 @@ async def wazza_mcp(request: Request, db: Session = Depends(get_db)):
     content_length = request.headers.get("content-length")
     if content_length and content_length.isdigit() and int(content_length) > MAX_BODY_BYTES:
         return _error(None, -32600, "Requisição muito grande.", status_code=413)
-    raw_body = await request.body()
-    if len(raw_body) > MAX_BODY_BYTES:
-        return _error(None, -32600, "Requisição muito grande.", status_code=413)
+    raw_body = bytearray()
+    async for chunk in request.stream():
+        if len(raw_body) + len(chunk) > MAX_BODY_BYTES:
+            return _error(None, -32600, "Requisição muito grande.", status_code=413)
+        raw_body.extend(chunk)
     try:
         payload = json.loads(raw_body)
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, RecursionError):
         return _error(None, -32700, "JSON inválido.", status_code=400)
     if not isinstance(payload, dict) or payload.get("jsonrpc") != "2.0" or "id" not in payload:
         return _error(payload.get("id") if isinstance(payload, dict) else None, -32600, "Requisição JSON-RPC inválida.", status_code=400)
