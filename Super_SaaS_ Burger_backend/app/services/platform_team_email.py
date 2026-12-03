@@ -36,7 +36,7 @@ def platform_team_message(*, name: str, role: str, url: str, invite: bool) -> Em
 <tr><td style="padding:28px 24px 24px">
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
 <tr><td align="center" style="text-align:center">
-<img src="cid:{LOGO_CID}" alt="Fomizero" width="150" style="display:block;width:150px;max-width:100%;height:auto;border:0">
+<img src="cid:{LOGO_CID}" alt="Fomizero" width="150" style="display:inline-block;margin:0 auto;width:150px;max-width:100%;height:auto;border:0">
 <p style="margin:24px 0 8px;color:#a0182b;font-size:12px;font-weight:bold;letter-spacing:1px">EQUIPE FOMIZERO</p>
 <h1 style="margin:0 0 20px;font-size:28px;line-height:1.2;color:#101828">{escape(title)}</h1>
 </td></tr></table>
