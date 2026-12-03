@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { Clock3, Hash } from "lucide-react";
 
+import { cn } from "@/lib/utils";
+
 export type SupportTiming = {
   id: number;
   created_at?: string | null;
@@ -18,7 +20,9 @@ function parseDate(value?: string | null) {
   return value ? Date.parse(/Z$|[+-]\d{2}:?\d{2}$/.test(value) ? value : value + "Z") : NaN;
 }
 
-export function SupportTicketMeta({ ticket, compact = false }: { ticket: SupportTiming; compact?: boolean }) {
+export function SupportTicketMeta({ ticket, compact = false, className }: {
+  ticket: SupportTiming; compact?: boolean; className?: string;
+}) {
   const created = parseDate(ticket.created_at);
   const responded = parseDate(ticket.first_response_at);
   const resolved = parseDate(ticket.first_resolution_at);
@@ -41,7 +45,7 @@ export function SupportTicketMeta({ ticket, compact = false }: { ticket: Support
   const label = waiting ? "Aguardando primeira resposta" : responded <= end ? "Primeira resposta em" : "Encerrado em";
 
   return (
-    <span className={compact ? "grid gap-1.5 text-xs" : "grid gap-2 text-sm sm:grid-cols-2"}>
+    <span className={cn(compact ? "grid gap-1.5 text-xs" : "grid gap-2 text-sm sm:grid-cols-2", className)}>
       <span className={compact ? "flex flex-wrap items-center gap-x-1.5 text-slate-600" : "grid gap-1 rounded-xl border border-slate-200 bg-white p-3"}>
         <span className="inline-flex items-center gap-1.5 text-slate-600"><Hash className="size-3.5 shrink-0" aria-hidden="true" />Protocolo</span>
         <span className="font-semibold tabular-nums text-slate-900">{supportProtocol(ticket.id)}</span>

@@ -237,7 +237,7 @@ export default function OperationsPage() {
       <main className="min-w-0 space-y-4 px-[var(--ops-gutter)] pb-8">
         <header className="relative mx-[calc(-1*var(--ops-gutter))] flex flex-wrap items-center justify-between gap-3 border-b border-rose-100/70 bg-[radial-gradient(ellipse_at_top_right,_#ffe4e8,_white_68%)] px-[var(--ops-gutter)] py-[clamp(0.75rem,1.2vw,1.25rem)]">
           <div>
-            <h1 className="text-[clamp(1.45rem,2.1vw,1.875rem)] font-bold leading-tight tracking-tight">{workspace === "overview" ? "Central de Operações" : workspaces.find(({ id }) => id === workspace)?.label}</h1>
+            <h1 className="text-[clamp(1.35rem,1.9vw,1.7rem)] font-semibold leading-tight tracking-[-0.02em] text-slate-800">{workspace === "overview" ? "Central de Operações" : workspaces.find(({ id }) => id === workspace)?.label}</h1>
             {workspace === "overview" && <p className="mt-1 text-sm text-slate-600">Visão geral e controle completo da plataforma Fomizero.</p>}
           </div>
           {data && <div className="flex items-center gap-3">
