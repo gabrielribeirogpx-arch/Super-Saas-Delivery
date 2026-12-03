@@ -8,7 +8,7 @@ import { QueryClient, QueryClientProvider, useMutation, useQuery } from "@tansta
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, Mail } from "lucide-react";
+import { ArrowLeft, ArrowRight, Eye, EyeOff, LockKeyhole, LogOut, Mail, Store } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -119,22 +119,55 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
   }
   const signedIn = session.isSuccess && !token && !challenge;
   const title = challenge ? (challenge.ceremony === "register" ? "Cadastre sua passkey" : "Confirme sua passkey") : token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
-  return <main className={signedIn
-    ? "mx-auto max-w-6xl space-y-5 p-4 sm:p-6"
-    : "grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,_#ffecef,_#f7f8fb_65%)] px-4 py-8 sm:py-12"}>
-    {signedIn && <header className="flex flex-wrap items-center justify-between gap-3">
-      <div><h1 className="text-xl font-bold text-slate-950">Central de Operações</h1>
-        <p className="text-sm text-slate-600">{signedIn ? `${session.data.name} · ${session.data.role === "support" ? "Atendimento" : "Consulta"}` : "Acesso de operador convidado"}</p></div>
-      {signedIn && <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>Sair</Button>}
-    </header>}
-    {signedIn && logout.isError && <p role="alert" className="text-sm text-red-700">Não foi possível sair. Tente novamente.</p>}
-    {signedIn && (session.data.has_stores === false
-      ? <section className="rounded-xl border bg-white p-4">
-          <h2 className="font-semibold text-slate-950">Você já está na Central</h2>
-          <p className="mt-1 text-sm text-slate-600">Os chamados ficam disponíveis quando o dono da plataforma autorizar uma loja para sua conta.</p>
-        </section>
-      : <ScopedSupportContext.Provider value><SupportQueue active /></ScopedSupportContext.Provider>)}
-    {!signedIn && <section aria-labelledby="operator-access-title" className="w-full max-w-[29rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_45px_-25px_rgba(15,23,42,.30)]">
+  if (signedIn) {
+    const { name, role, has_stores: hasStores } = session.data;
+    return (
+      <main className="min-h-dvh bg-slate-50">
+        <header className="border-b border-slate-200/80 bg-white">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
+            <Image src="/brand/fomizero-horizontal.svg" width={126} height={36} alt="Fomizero" priority />
+            <Button variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
+              <LogOut className="mr-2 size-4" aria-hidden="true" />
+              {logout.isPending ? "Saindo…" : "Sair"}
+            </Button>
+          </div>
+        </header>
+
+        <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-8 sm:py-9">
+          <section aria-labelledby="operator-workspace-title" className="rounded-2xl border border-slate-200 bg-gradient-to-br from-white via-white to-rose-50/70 p-5 shadow-sm sm:p-7">
+            <h1 id="operator-workspace-title" className="text-xl font-semibold tracking-tight text-slate-950 sm:text-2xl">
+              Central de Operações
+            </h1>
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p className="min-w-0 break-words text-sm font-medium text-slate-700">{name}</p>
+              <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-600">
+                {role === "support" ? "Atendimento" : "Consulta"}
+              </span>
+            </div>
+          </section>
+
+          {logout.isError && <p role="alert" className="text-sm text-red-700">Não foi possível sair. Tente novamente.</p>}
+
+          {hasStores === false ? (
+            <section aria-labelledby="operator-no-stores" className="grid min-h-56 place-items-center rounded-2xl border border-slate-200 bg-white px-5 py-8 text-center shadow-sm sm:px-8">
+              <div className="max-w-md">
+                <div className="mx-auto mb-4 grid size-12 place-items-center rounded-2xl border border-rose-100 bg-rose-50 text-red-700">
+                  <Store className="size-5" aria-hidden="true" />
+                </div>
+                <h2 id="operator-no-stores" className="text-lg font-semibold text-slate-950">Nenhuma loja vinculada</h2>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  Os chamados das lojas autorizadas aparecem aqui. Se você precisa de acesso a uma loja, fale com o administrador da Central.
+                </p>
+              </div>
+            </section>
+          ) : <ScopedSupportContext.Provider value><SupportQueue active /></ScopedSupportContext.Provider>}
+        </div>
+      </main>
+    );
+  }
+
+  return <main className="grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,_#ffecef,_#f7f8fb_65%)] px-4 py-8 sm:py-12">
+    <section aria-labelledby="operator-access-title" className="w-full max-w-[29rem] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_16px_45px_-25px_rgba(15,23,42,.30)]">
       <header className="border-b border-slate-100 bg-gradient-to-b from-white to-rose-50/40 px-5 pb-5 pt-6 text-center sm:px-8 sm:pb-6 sm:pt-8">
         <Image className="mx-auto" src="/brand/fomizero-horizontal.svg" width={130} height={38} alt="Fomizero" priority />
         <h1 id="operator-access-title" className="mt-5 text-lg font-semibold leading-snug text-slate-800 sm:text-xl">{title}</h1>
@@ -231,6 +264,6 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
           </Link>
         </div>
       </div>
-    </section>}
+    </section>
   </main>;
 }
