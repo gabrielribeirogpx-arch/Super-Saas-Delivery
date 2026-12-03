@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import { CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, MapPin } from "lucide-react";
 
@@ -324,8 +326,9 @@ function buildFallbackTrackingState(token: string) {
   return createSafeTrackingState(cachedSnapshot.payload, null);
 }
 
-export default function PublicOrderTrackingPage({ params }: { params: { token: string } }) {
-  const [data, setData] = useState<TrackingPayload | null>(() => buildFallbackTrackingState(params.token));
+export default function PublicOrderTrackingPage() {
+  const { token } = useParams<{ token: string }>();
+  const [data, setData] = useState<TrackingPayload | null>(() => buildFallbackTrackingState(token));
   const [tracking, setTracking] = useState<LiveTrackingState>({
     destinationLat: null,
     destinationLng: null,
@@ -384,7 +387,7 @@ export default function PublicOrderTrackingPage({ params }: { params: { token: s
       return;
     }
 
-    const normalizedToken = decodeURIComponent(params.token || "").trim();
+    const normalizedToken = decodeURIComponent(token || "").trim();
     if (!normalizedToken) {
       return;
     }
@@ -397,7 +400,7 @@ export default function PublicOrderTrackingPage({ params }: { params: { token: s
       tenant: resolvedTenant,
       payload: data as unknown as Record<string, unknown>,
     });
-  }, [data, params.token]);
+  }, [data, token]);
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval> | null = null;
@@ -408,7 +411,7 @@ export default function PublicOrderTrackingPage({ params }: { params: { token: s
     let snapshotRequest: AbortController | null = null;
     let reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
 
-    const normalizedToken = decodeURIComponent(params.token || "").trim();
+    const normalizedToken = decodeURIComponent(token || "").trim();
     const hasSnapshotBootstrap = Boolean(getCachedTrackingSnapshot(normalizedToken)?.payload);
     const hasBootstrapState = hasSnapshotBootstrap && Boolean(dataRef.current?.order_number);
 
@@ -663,7 +666,7 @@ export default function PublicOrderTrackingPage({ params }: { params: { token: s
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
       stopRealtime();
     };
-  }, [params.token]);
+  }, [token]);
 
   useEffect(() => {
     if (!data || !shouldStopRealtime(data.status)) {
@@ -699,8 +702,8 @@ export default function PublicOrderTrackingPage({ params }: { params: { token: s
     if (typeof window === "undefined") return;
 
     (window as Window & { ORDER_STATUS?: string; ORDER_TOKEN?: string }).ORDER_STATUS = String(data?.raw_status || "").toUpperCase();
-    (window as Window & { ORDER_STATUS?: string; ORDER_TOKEN?: string }).ORDER_TOKEN = params.token;
-  }, [data?.raw_status, params.token]);
+    (window as Window & { ORDER_STATUS?: string; ORDER_TOKEN?: string }).ORDER_TOKEN = token;
+  }, [data?.raw_status, token]);
 
   if (notFound) {
     return (

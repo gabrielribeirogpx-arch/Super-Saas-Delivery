@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import { useQuery } from "@tanstack/react-query";
 
 import { StorefrontMenuContent } from "@/components/storefront/StorefrontMenuContent";
@@ -7,8 +9,8 @@ import { PublicMenuResponse } from "@/components/storefront/types";
 import { apiFetch } from "@/lib/api";
 import { LoadingExperience } from "@/components/ui/loading-experience";
 
-export default function PublicPreviewPage({ params }: { params: { slug: string } }) {
-  const { slug } = params;
+export default function PublicPreviewPage() {
+  const { slug } = useParams<{ slug: string }>();
 
   const menuQuery = useQuery({
     queryKey: ["public-menu-preview", slug],

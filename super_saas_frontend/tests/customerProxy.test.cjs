@@ -13,7 +13,7 @@ test('customer and PWA proxy preserve API prefix, cookie and tenant; menu keeps 
   };
   vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/api/[...path]/route.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,context);
   for(const [path,expected] of [['customer-auth/me','/api/public/customer-auth/me'],['customer-auth/orders','/api/public/customer-auth/orders'],['pwa/manifest','/api/public/pwa/manifest'],['pwa/icon/180','/api/public/pwa/icon/180'],['menu','/public/menu']]) {
-    await context.exports.GET(new NextRequest('http://localhost/api/public/'+path+'?tenant=alpha',{headers:{cookie:'customer_session=test'}}),{params:{path:['public',...path.split('/')]}});
+    await context.exports.GET(new NextRequest('http://localhost/api/public/'+path+'?tenant=alpha',{headers:{cookie:'customer_session=test'}}),{params:Promise.resolve({path:['public',...path.split('/')]})});
     const call = calls.at(-1);
     assert.equal(call.url,'http://backend:8000'+expected+'?tenant=alpha');
     assert.equal(call.options.headers.get('x-tenant-id'),'alpha');

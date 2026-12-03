@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
-export default function OrdersPage({ params }: { params: { slug: string } }) {
-  redirect(`/account/orders?tenant=${encodeURIComponent(params.slug)}`);
+export default async function OrdersPage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  redirect(`/account/orders?tenant=${encodeURIComponent(slug)}`);
 }
