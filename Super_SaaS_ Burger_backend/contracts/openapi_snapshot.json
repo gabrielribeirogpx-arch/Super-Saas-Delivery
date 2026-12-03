@@ -5513,6 +5513,26 @@
         "title": "OrderPaymentUpdateStatus",
         "type": "object"
       },
+      "PasskeyResponse": {
+        "properties": {
+          "attempt": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Attempt",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "attempt",
+          "credential"
+        ],
+        "title": "PasskeyResponse",
+        "type": "object"
+      },
       "PlanAccessRead": {
         "properties": {
           "active": {

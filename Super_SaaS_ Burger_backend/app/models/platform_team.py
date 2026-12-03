@@ -1,10 +1,14 @@
-from sqlalchemy import JSON, Column, DateTime, Integer, String, func
+from sqlalchemy import JSON, BigInteger, Boolean, Column, DateTime, Index, Integer, LargeBinary, String, false, func
 
 from app.core.database import Base
 
 
 class PlatformTeamMember(Base):
     __tablename__ = "platform_team_members"
+    __table_args__ = (
+        Index("uq_platform_team_passkey_id", "passkey_id", unique=True),
+        Index("uq_platform_team_passkey_attempt", "passkey_attempt", unique=True),
+    )
 
     id = Column(Integer, primary_key=True)
     name = Column(String(120), nullable=False)
@@ -18,6 +22,12 @@ class PlatformTeamMember(Base):
     sent_at = Column(DateTime(timezone=True))
     session_digest = Column(String(64), unique=True)
     session_expires_at = Column(DateTime(timezone=True))
+    passkey_required = Column(Boolean, nullable=False, server_default=false())
+    passkey_id = Column(LargeBinary)
+    passkey_public_key = Column(LargeBinary)
+    passkey_sign_count = Column(BigInteger)
+    passkey_pending = Column(JSON)
+    passkey_attempt = Column(String(43))
 
 
 class PlatformTeamAudit(Base):

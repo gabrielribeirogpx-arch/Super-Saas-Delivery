@@ -18,6 +18,7 @@ from app.models.platform_team import PlatformTeamAudit, PlatformTeamMember as Me
 from app.models.tenant import Tenant
 from app.routers import platform_support_cases as cases
 from app.routers.platform_operations import require_platform_operator
+from app.services import platform_passkeys
 from app.services import transactional_emails as mail
 from app.services.passwords import hash_password, verify_password
 from app.services.platform_team_email import platform_team_message
@@ -103,6 +104,11 @@ class Exchange(BaseModel):
     password: SecretStr
 
 
+class PasskeyResponse(BaseModel):
+    attempt: Token
+    credential: dict
+
+
 @lru_cache(maxsize=1)
 def dummy_password_hash():
     return hash_password(secrets.token_urlsafe(32))
@@ -186,6 +192,7 @@ def invite_member(payload: Invite, action: Action, operator=Depends(owner), db: 
     member.stores = stores
     member.state = "invited"
     member.password_hash = None
+    member.passkey_attempt = member.passkey_pending = None
     token = issue_link(member, invite=True)
     try:
         db.flush()
@@ -219,6 +226,7 @@ def revoke(member_id: int, action: Action, operator=Depends(owner), db: Session 
     if member.state != "revoked":
         member.state = "revoked"
         member.token_digest = member.session_digest = None
+        member.passkey_attempt = member.passkey_pending = None
         release_assignments(db, member, operator, [])
         audit(db, member, operator.id, "revoked")
         db.commit()
@@ -254,10 +262,6 @@ def login_link(payload: Login, action: Action, background: BackgroundTasks, db: 
         background.add_task(send_login_link, db.get_bind(), str(payload.email).lower())
 
 
-def session_values(token, now):
-    return {"session_digest": digest(token), "session_expires_at": now + timedelta(hours=8)}
-
-
 def signed_in(db, response, member_id, token):
     audit(db, db.get(Member, member_id), -member_id, "signed_in")
     db.commit()
@@ -266,28 +270,39 @@ def signed_in(db, response, member_id, token):
     return {"authenticated": True}
 
 
+def session_challenge(db, response, member, request, *, register=False):
+    result = platform_passkeys.begin(member, request.headers.get("origin"), register=register)
+    db.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    return result
+
+
 @router.post("/session/login")
-def login(payload: PlatformPasswordLogin, action: Action, response: Response, db: Session = Depends(get_db)):
+def login(payload: PlatformPasswordLogin, action: Action, request: Request, response: Response, db: Session = Depends(get_db)):
     limit_attempt("password-login")
     password = payload.password.get_secret_value()
     if len(password) < 8 or len(password.encode("utf-8")) > 72:
         raise HTTPException(401, "E-mail ou senha inválidos.")
-    member = db.scalar(select(Member).where(Member.email == str(payload.email).lower(), Member.state == "active"))
+    member = db.scalar(select(Member).where(
+        Member.email == str(payload.email).lower(), Member.state == "active",
+    ).with_for_update())
     saved_hash = member.password_hash if member else None
     valid = verify_password(password, saved_hash or dummy_password_hash())
     if not valid or not saved_hash:
         raise HTTPException(401, "E-mail ou senha inválidos.")
+    if member.passkey_id is not None:
+        return session_challenge(db, response, member, request)
+    if member.passkey_required or platform_passkeys.configured_origin():
+        response.headers["Cache-Control"] = "private, no-store"
+        return {"authenticated": False, "enrollment_required": True}
     token = secrets.token_urlsafe(32)
-    member_id = db.scalar(update(Member).where(
-        Member.id == member.id, Member.state == "active", Member.password_hash == saved_hash,
-    ).values(**session_values(token, current_time())).returning(Member.id))
-    if member_id is None:
-        raise HTTPException(401, "E-mail ou senha inválidos.")
-    return signed_in(db, response, member_id, token)
+    member.session_digest = digest(token)
+    member.session_expires_at = current_time() + timedelta(hours=8)
+    return signed_in(db, response, member.id, token)
 
 
 @router.post("/session/exchange")
-def exchange(payload: Exchange, action: Action, response: Response, db: Session = Depends(get_db)):
+def exchange(payload: Exchange, action: Action, request: Request, response: Response, db: Session = Depends(get_db)):
     limit_attempt("password-setup")
     password = payload.password.get_secret_value()
     if len(password) < 8 or len(password.encode("utf-8")) > 72:
@@ -297,16 +312,46 @@ def exchange(payload: Exchange, action: Action, response: Response, db: Session 
         Member.token_digest == digest(payload.token), Member.token_expires_at > now,
         Member.state.in_(("invited", "active")),
     )
-    if db.scalar(select(Member.id).where(*criteria)) is None:
-        raise HTTPException(401, "Link inválido ou expirado.")
-    session = secrets.token_urlsafe(32)
+    # Claim the one-use link with a conditional write before creating any session.
     member_id = db.scalar(update(Member).where(*criteria).values(
         token_digest=None, token_expires_at=None, state="active", password_hash=hash_password(password),
-        **session_values(session, now),
+        session_digest=None, session_expires_at=None, passkey_attempt=None, passkey_pending=None,
     ).returning(Member.id))
     if member_id is None:
         raise HTTPException(401, "Link inválido ou expirado.")
-    return signed_in(db, response, member_id, session)
+    member = db.get(Member, member_id)
+    if member.passkey_required or platform_passkeys.configured_origin():
+        member.passkey_required = True
+        return session_challenge(db, response, member, request, register=member.passkey_id is None)
+    token = secrets.token_urlsafe(32)
+    member.session_digest = digest(token)
+    member.session_expires_at = now + timedelta(hours=8)
+    return signed_in(db, response, member_id, token)
+
+
+@router.post("/session/passkey")
+def complete_passkey(payload: PasskeyResponse, action: Action, request: Request, response: Response, db: Session = Depends(get_db)):
+    limit_attempt("passkey")
+    member_id = db.scalar(update(Member).where(
+        Member.state == "active", Member.passkey_attempt == payload.attempt,
+    ).values(passkey_attempt=None).returning(Member.id))
+    if member_id is None:
+        raise HTTPException(401, "Passkey inválida ou solicitação expirada. Inicie o acesso novamente.")
+    member = db.get(Member, member_id)
+    had_passkey = member.passkey_id is not None
+    platform_passkeys.verify(member, payload.attempt, payload.credential, request.headers.get("origin"))
+    if not had_passkey:
+        audit(db, member, -member.id, "passkey_registered")
+        try:
+            db.flush()
+        except IntegrityError:
+            db.rollback()
+            raise HTTPException(409, "Não foi possível cadastrar esta passkey.") from None
+    token = secrets.token_urlsafe(32)
+    member.passkey_required = True
+    member.session_digest = digest(token)
+    member.session_expires_at = current_time() + timedelta(hours=8)
+    return signed_in(db, response, member_id, token)
 
 
 @router.get("/session")

@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  startAuthentication, startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
 import { QueryClient, QueryClientProvider, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -16,6 +20,11 @@ const fieldClass = "grid gap-2 text-sm font-semibold text-slate-800";
 const headers = { "X-Platform-Support": "1" };
 const path = (suffix: string) => window.location.origin + "/api/platform/team/session" + suffix;
 
+type PasskeyChallenge =
+  | { authenticated: false; attempt: string; ceremony: "register"; options: PublicKeyCredentialCreationOptionsJSON }
+  | { authenticated: false; attempt: string; ceremony: "authenticate"; options: PublicKeyCredentialRequestOptionsJSON };
+type AccessResult = { authenticated: true } | { authenticated: false; enrollment_required: true } | PasskeyChallenge;
+
 export default function OperatorAccessPage() {
   const [cache] = useState(() => new QueryClient());
   return <QueryClientProvider client={cache}><OperatorAccess cache={cache} /></QueryClientProvider>;
@@ -28,6 +37,8 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
   const [confirmation, setConfirmation] = useState("");
   const [recovering, setRecovering] = useState(false);
   const [token, setToken] = useState("");
+  const [challenge, setChallenge] = useState<PasskeyChallenge | null>(null);
+  const [needsEnrollment, setNeedsEnrollment] = useState(false);
   const session = useQuery({
     queryKey: ["team-session"], retry: false,
     queryFn: () => api.get<{ name: string; role: string; has_stores?: boolean }>(path("")),
@@ -41,13 +52,39 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     cache.removeQueries({ queryKey: ["platform-operations"] });
     await session.refetch();
     setToken("");
+    setChallenge(null);
+    setNeedsEnrollment(false);
+  }
+  async function continueAccess(result: AccessResult) {
+    if (result.authenticated) {
+      await refreshSession();
+      return;
+    }
+    setPassword("");
+    setConfirmation("");
+    setToken("");
+    if ("enrollment_required" in result) {
+      setNeedsEnrollment(true);
+      setRecovering(true);
+    } else {
+      setChallenge(result);
+    }
   }
   const login = useMutation({
-    mutationFn: () => api.post(path("/login"), { email, password }, headers),
-    onSuccess: refreshSession,
+    mutationFn: () => api.post<AccessResult>(path("/login"), { email, password }, headers),
+    onSuccess: continueAccess,
   });
   const exchange = useMutation({
-    mutationFn: () => api.post(path("/exchange"), { token, password }, headers),
+    mutationFn: () => api.post<AccessResult>(path("/exchange"), { token, password }, headers),
+    onSuccess: continueAccess,
+  });
+  const passkey = useMutation({
+    mutationFn: async (step: PasskeyChallenge) => {
+      const credential = step.ceremony === "register"
+        ? await startRegistration({ optionsJSON: step.options })
+        : await startAuthentication({ optionsJSON: step.options });
+      await api.post(path("/passkey"), { attempt: step.attempt, credential }, headers);
+    },
     onSuccess: refreshSession,
   });
   const logout = useMutation({
@@ -60,9 +97,9 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     if (value) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
-  const accessError = exchange.error ?? login.error ?? request.error;
-  const signedIn = session.isSuccess && !token;
-  const title = token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
+  const accessError = passkey.error ?? exchange.error ?? login.error ?? request.error;
+  const signedIn = session.isSuccess && !token && !challenge;
+  const title = challenge ? (challenge.ceremony === "register" ? "Cadastre sua passkey" : "Confirme sua passkey") : token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
   return <main className={signedIn
     ? "mx-auto max-w-6xl space-y-5 p-4 sm:p-6"
     : "grid min-h-dvh place-items-center bg-[radial-gradient(ellipse_at_top,_#ffecef,_#f7f8fb_65%)] px-4 py-8 sm:py-12"}>
@@ -82,10 +119,22 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
       <header className="border-b border-slate-100 bg-gradient-to-b from-white to-rose-50/40 px-5 pb-5 pt-6 text-center sm:px-8 sm:pb-6 sm:pt-8">
         <Image className="mx-auto" src="/brand/fomizero-horizontal.svg" width={130} height={38} alt="Fomizero" priority />
         <h1 id="operator-access-title" className="mt-5 text-lg font-semibold leading-snug text-slate-800 sm:text-xl">{title}</h1>
-        <p className="mt-1 text-sm leading-snug text-slate-600">{token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : "Acesso da equipe Fomizero"}</p>
+        <p className="mt-1 text-sm leading-snug text-slate-600">{challenge ? "Use a biometria, o PIN do dispositivo ou uma chave de segurança." : token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : "Acesso da equipe Fomizero"}</p>
       </header>
       <div className="space-y-4 p-5 sm:p-8">
-        {token ? (
+        {challenge ? (
+          <div className="grid gap-2">
+            <Button type="button" className="h-11 w-full" disabled={passkey.isPending} onClick={() => passkey.mutate(challenge)}>
+              {passkey.isPending ? "Aguardando confirmação…" : challenge.ceremony === "register" ? "Cadastrar passkey" : "Continuar com passkey"}
+            </Button>
+            <Button type="button" variant="ghost" disabled={passkey.isPending} onClick={() => {
+              setRecovering(challenge.ceremony === "register");
+              setChallenge(null);
+              passkey.reset();
+              void session.refetch();
+            }}>Voltar</Button>
+          </div>
+        ) : token ? (
           <form className="space-y-4" onSubmit={(event) => {
             event.preventDefault();
             if (password === confirmation && !exchange.isPending) exchange.mutate();
@@ -129,17 +178,19 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
               </Button>
               <Button type="button" variant="ghost" className="justify-self-center text-slate-700" disabled={request.isPending || login.isPending} onClick={() => {
                 setRecovering(!recovering);
+                setNeedsEnrollment(false);
                 setPassword("");
                 setShowPassword(false);
                 request.reset();
                 login.reset();
               }}>{recovering ? "Voltar ao login" : "Criar ou recuperar senha"}</Button>
             </div>
+            {recovering && needsEnrollment && <p role="status" className="text-sm text-slate-700">Solicite um link para confirmar seu e-mail e cadastrar a passkey.</p>}
             {recovering && request.isSuccess && <p role="status" className="text-sm text-slate-700">Se houver uma conta ativa para este e-mail, enviaremos um link para definir a senha.</p>}
           </form>
         )}
         {accessError && <p role="alert" className="text-sm text-red-700">
-          {accessError instanceof ApiError ? accessError.message : "Não foi possível concluir a ação."}
+          {accessError instanceof ApiError ? accessError.message : challenge ? "Não foi possível confirmar a passkey. Tente novamente ou reinicie o acesso." : "Não foi possível concluir a ação."}
         </p>}
         {exchange.error instanceof ApiError && exchange.error.status === 401 && <Button variant="outline" onClick={() => {
           setToken(""); setPassword(""); setConfirmation(""); setRecovering(true); exchange.reset();

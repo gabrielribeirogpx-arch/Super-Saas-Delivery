@@ -1,0 +1,38 @@
+# Piloto de passkeys na Central de Operações
+
+O piloto se aplica a operadores convidados que usam a tela de acesso da
+Central. A migração adiciona as colunas necessárias e preserva as contas
+existentes. A ativação depende de um domínio HTTPS em homologação.
+
+Configure `FOMIZERO_PLATFORM_WEB_ORIGIN` com o endereço do frontend de
+homologação, usado nos links por e-mail. Configure também
+`FOMIZERO_PLATFORM_PASSKEY_ORIGIN` com a mesma origem HTTPS, sem caminho.
+O fluxo usa o hostname completo como RP ID. Domínios de produção ou de
+outras lojas não podem confirmar desafios emitidos no piloto.
+
+## Validação em homologação
+
+1. Use contas fictícias. Abra um convite, defina a senha e cadastre uma
+   passkey no dispositivo. Confirme o acesso e a trilha de auditoria.
+2. Saia e entre novamente com senha e passkey. Teste um navegador móvel
+   e um desktop. Confira que o acesso não é concedido enquanto a segunda
+   etapa está pendente. Se o desafio expirar, reinicie o fluxo.
+3. Redefina a senha de uma conta cadastrada. A recuperação exige a passkey
+   existente para abrir a nova sessão e invalida a sessão anterior.
+4. Revogue um operador de teste e confirme que a sessão e desafios pendentes
+   deixam de funcionar. Confira a autorização por loja e o perfil.
+5. Confirme que o fluxo de restaurante e o acesso legado dos proprietários
+   continuam operacionais enquanto a nova identidade de plataforma é preparada.
+
+## Limites e reversão
+
+Esta etapa suporta uma passkey por operador. A recuperação da perda da
+última passkey, credenciais de reserva, migração dos proprietários e nova
+confirmação de ações administrativas são etapas seguintes. Use contas
+fictícias durante o piloto. A perda do único fator bloqueia a conta.
+
+Sem a variável do piloto, contas que nunca iniciaram o cadastro continuam
+no login prévio. Os operadores já inscritos continuam exigindo passkey.
+Para parar o piloto em homologação, preservar o schema, encerrar o acesso
+das contas inscritas e só então reverter o aplicativo. Evitar liberar sessões
+de senha para contas que já passaram a exigir passkey.

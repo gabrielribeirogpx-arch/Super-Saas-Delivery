@@ -20,3 +20,5 @@ redis>=5.0
 requests>=2.31
 
 firebase-admin>=6.9,<8
+
+webauthn==2.7.0
