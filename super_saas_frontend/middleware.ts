@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   CANONICAL_PUBLIC_BASE_DOMAIN,
   extractPlatformTenantSlug,
+  isOperationsHostname,
   LEGACY_PUBLIC_BASE_DOMAINS,
   normalizeHostname,
 } from "./lib/platformDomains";
@@ -69,7 +70,7 @@ export function middleware(req: NextRequest) {
     url.protocol = "https:";
     return NextResponse.redirect(url, 308);
   }
-  if (normalizedHost === `operacoes.${CANONICAL_PUBLIC_BASE_DOMAIN}`) {
+  if (isOperationsHostname(normalizedHost)) {
     const url = req.nextUrl.clone();
     if (pathname === "/") {
       url.pathname = "/acesso";
