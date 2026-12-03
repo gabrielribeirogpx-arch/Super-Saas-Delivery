@@ -8,12 +8,15 @@ import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YA
 
 import { Card } from "@/components/ui/card";
 import { OperationsSkeleton } from "./OperationsUI";
+import { flowLabels, HealthBadge, type MenuProbe, type ServiceHealth } from "./ServiceHealth";
 
 export type Workspace = "overview" | "stores" | "commercial" | "finance" | "cases" | "integrations" | "monitoring" | "reports" | "team";
 export type CommercialFilter = "" | "active" | "trialing" | "past_due" | "canceled" | "inactive" | "expired" | "trial_ending";
 export type OverviewData = {
   operator: { name: string; role: string };
   checked_at: string;
+  service_health?: ServiceHealth;
+  menu_probe?: MenuProbe | null;
   stores: { total: number; active: number; inactive: number; new_this_month: number };
   subscriptions: { active: number; trial: number; past_due: number; trial_ending: number };
   delinquency_rate: number | null;
@@ -106,16 +109,28 @@ export function RevenuePanel() {
   </Panel>;
 }
 
-export function HealthPanel({ checkedAt }: { checkedAt?: string }) {
+export function HealthPanel({ checkedAt, flows, probe }: {
+  checkedAt?: string; flows?: ServiceHealth; probe?: MenuProbe | null;
+}) {
   const services = [
     { label: "API administrativa", icon: Activity, checked: !!checkedAt },
     { label: "Banco de dados", icon: Database, checked: !!checkedAt },
-    { label: "PDV e cardápio digital", icon: Monitor, checked: false },
+    ...(!flows ? [{ label: "PDV e cardápio digital", icon: Monitor, checked: false }] : []),
     { label: "iFood e 99Food", icon: Plug, checked: false },
     { label: "Entregas e processos em segundo plano", icon: Clock, checked: false },
   ];
   return <Panel icon={Activity} title="Saúde da plataforma">
     <ul className="divide-y divide-slate-100">
+      {flows && (Object.keys(flowLabels) as (keyof ServiceHealth)[]).map((flow) => (
+        <li key={flow} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+          <span className="flex items-center gap-2"><Monitor className="size-4 text-slate-500" aria-hidden="true" />{flowLabels[flow]}</span>
+          <HealthBadge status={flows[flow].status} />
+        </li>
+      ))}
+      {probe && <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
+        <span className="flex items-center gap-2"><Clock className="size-4 text-slate-500" aria-hidden="true" />Cardápio de teste</span>
+        <HealthBadge status={probe.status} />
+      </li>}
       {services.map(({ label, icon: Icon, checked }) => (
         <li key={label} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
           <span className="flex min-w-0 items-center gap-2"><Icon className="size-4 shrink-0 text-slate-500" aria-hidden="true" />{label}</span>
@@ -164,7 +179,7 @@ export function Overview({ data, navigate, openStore }: {
     <div className="grid gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
       <RegistrationChart data={data.registrations} />
       <RevenuePanel />
-      <HealthPanel checkedAt={data.checked_at} />
+      <HealthPanel checkedAt={data.checked_at} flows={data.service_health} probe={data.menu_probe} />
     </div>
     <div className="grid items-start gap-4 grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))]">
       <Panel icon={Headset} title="Chamados">

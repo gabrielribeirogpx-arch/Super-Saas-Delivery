@@ -23,6 +23,7 @@ from app.routers.stripe_billing import router as stripe_billing_router
 from app.integrations.redis_client import validate_redis_connection
 from app.realtime.subscriber import run_tenant_events_subscriber
 from app.realtime.delivery_subscriber import run_delivery_subscriber
+from app.services.menu_health_probe import menu_probe_slug, run_menu_probe
 from app.services.order_outbox_worker import run_loop as run_order_outbox, embedded_enabled
 from app.middleware.observability import ObservabilityMiddleware
 from app.middleware.admin_session import AdminSessionMiddleware
@@ -128,6 +129,13 @@ async def lifespan(_: FastAPI):
     subscriber_task = asyncio.create_task(run_tenant_events_subscriber(stop_event))
     delivery_subscriber_task = asyncio.create_task(run_delivery_subscriber(stop_event))
     outbox_task = asyncio.create_task(run_order_outbox(SessionLocal, stop_event)) if use_embedded_outbox else None
+    probe_slug = menu_probe_slug()
+    probe_port = os.getenv("PORT", "8000")
+    probe_task = None
+    if probe_slug and probe_port.isascii() and probe_port.isdecimal() and len(probe_port) <= 5:
+        port = int(probe_port)
+        if 1 <= port <= 65535:
+            probe_task = asyncio.create_task(run_menu_probe(probe_slug, port))
     for route_path in _registered_route_paths():
         logger.info("registered_route path=%s", route_path)
     try:
@@ -138,6 +146,12 @@ async def lifespan(_: FastAPI):
         delivery_subscriber_task.cancel()
         if outbox_task:
             outbox_task.cancel()
+        if probe_task:
+            probe_task.cancel()
+            try:
+                await probe_task
+            except asyncio.CancelledError:
+                pass
         try:
             await subscriber_task
         except asyncio.CancelledError:

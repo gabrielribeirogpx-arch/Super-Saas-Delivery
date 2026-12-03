@@ -8,6 +8,8 @@ from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.core.metrics import request_metrics
+from app.core.service_health import service_health
+from app.services.menu_health_probe import PROBE_HEADER, PROBE_TOKEN
 from app.core.request_context import clear_request_context, set_request_context
 
 logger = logging.getLogger(__name__)
@@ -51,6 +53,11 @@ class ObservabilityMiddleware(BaseHTTPMiddleware):
                 duration_ms=duration_ms,
                 tenant_id=tenant_id,
             )
+
+            health_context = getattr(request.state, "service_health", None)
+            if health_context is not None and request.headers.get(PROBE_HEADER) != PROBE_TOKEN:
+                flow, store_id = health_context
+                service_health.observe(flow, store_id, status_code, duration_ms, request_id)
 
             logger.info(
                 "request completed",

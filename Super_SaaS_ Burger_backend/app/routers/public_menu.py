@@ -1107,6 +1107,7 @@ def _get_public_menu_payload(
             tenant.slug,
         )
 
+    request.state.service_health = ("menu", tenant.id)
     return _build_menu_payload(db, tenant, _resolve_base_url(request))
 
 
@@ -1125,6 +1126,7 @@ async def _create_public_order_payload(
         tenant.id,
         tenant.slug,
     )
+    request.state.service_health = ("checkout", tenant.id)
     if payload.store_id is not None and payload.store_id != int(tenant.id):
         raise HTTPException(status_code=403, detail="Loja inválida")
     if payload.channel.strip().lower() == "wazza_mcp":

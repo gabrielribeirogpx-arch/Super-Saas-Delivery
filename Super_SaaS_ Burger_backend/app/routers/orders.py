@@ -235,7 +235,11 @@ def create_order(
     tenant_id: int,
     payload: OrderCreate,
     db: Session = Depends(get_db),
+    request: Request = None,
 ):
+    if request is not None and getattr(request.state, "tenant_id", None) == tenant_id:
+        request.state.service_health = ("pdv", tenant_id)
+
     # salva itens como JSON no banco (Order.itens é Text)
     items_structured = []
     total_cents = 0
