@@ -2,7 +2,9 @@ export const CANONICAL_PUBLIC_BASE_DOMAIN = "fomizero.com.br";
 export const OPERATIONS_HOSTNAME = `operacoes.${CANONICAL_PUBLIC_BASE_DOMAIN}`;
 
 export function isOperationsHost() {
-  return typeof window !== "undefined" && window.location.hostname === OPERATIONS_HOSTNAME;
+  if (typeof window === "undefined") return false;
+  const hostname = window.location.hostname;
+  return hostname === OPERATIONS_HOSTNAME || hostname === "operacoes.staging.fomizero.com.br";
 }
 
 export const LEGACY_PUBLIC_BASE_DOMAINS = ["servicedelivery.com.br"] as const;
