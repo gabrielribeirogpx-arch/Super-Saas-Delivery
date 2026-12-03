@@ -43,6 +43,7 @@ def parse_cloud_webhook(payload: dict[str, Any]) -> list[dict[str, Any]]:
                     continue
                 messages.append(
                     {
+                        "waba_id": entry.get("id"),
                         "message_id": message_id,
                         "from_number": from_number,
                         "text": text.strip(),
