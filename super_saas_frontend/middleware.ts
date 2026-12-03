@@ -69,6 +69,18 @@ export function middleware(req: NextRequest) {
     url.protocol = "https:";
     return NextResponse.redirect(url, 308);
   }
+  if (normalizedHost === `operacoes.${CANONICAL_PUBLIC_BASE_DOMAIN}`) {
+    const url = req.nextUrl.clone();
+    if (pathname === "/") {
+      url.pathname = "/acesso";
+      return NextResponse.redirect(url);
+    }
+    if (pathname === "/acesso") {
+      url.pathname = "/operacoes/acesso";
+      return NextResponse.rewrite(url);
+    }
+  }
+
   if (tenantSlug && pathname === "/") {
     const url = req.nextUrl.clone();
     url.pathname = `/loja/${tenantSlug}`;

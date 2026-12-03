@@ -57,7 +57,7 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
   useEffect(() => {
     const value = window.location.hash.slice(1);
     if (/^[A-Za-z0-9_-]{43}$/.test(value)) setToken(value);
-    if (value) window.history.replaceState(null, "", window.location.pathname);
+    if (value) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
   const accessError = exchange.error ?? login.error ?? request.error;

@@ -1,5 +1,7 @@
 import re
 
+import pytest
+
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -10,7 +12,11 @@ from app.routers import platform_support_cases as cases, platform_team as team
 from app.routers.platform_operations import require_platform_operator
 
 
-def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monkeypatch):
+@pytest.mark.parametrize(("origin", "access_path"), [
+    ("https://central.example.com", "/operacoes/acesso"),
+    ("https://operacoes.fomizero.com.br", "/acesso"),
+])
+def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monkeypatch, origin, access_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'team.db'}")
     for model in (team.Tenant, AdminUser, team.Member, team.PlatformTeamAudit, cases.Case, cases.Event):
         model.__table__.create(engine)
@@ -38,7 +44,7 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
 
     app.dependency_overrides[require_platform_operator] = legacy_operator
     monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_IDS", "22")
-    monkeypatch.setenv("FOMIZERO_PLATFORM_WEB_ORIGIN", "https://central.example.com")
+    monkeypatch.setenv("FOMIZERO_PLATFORM_WEB_ORIGIN", origin)
     messages = []
     monkeypatch.setattr(team.mail, "send_email", lambda address, message: messages.append((address, message)) or "accepted")
     head = {"X-Platform-Support": "1"}
@@ -54,11 +60,11 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     assert invite.status_code == 201, invite.text
     member = invite.json()
     assert member["stores"] == []
-    token = re.search(r"/operacoes/acesso#([\w-]+)", messages[0][1].text)[1]
+    token = re.search(rf"{re.escape(access_path)}#([\w-]+)", messages[0][1].text)[1]
     invitation = messages[0][1]
     assert "Aceitar convite" in invitation.html and "Atendimento" in invitation.text
     assert "3 dias" in invitation.html and "SUA LOJA" not in invitation.html
-    assert f'https://central.example.com/operacoes/acesso#{token}' in invitation.html
+    assert f"{origin}{access_path}#{token}" in invitation.html
     assert token not in invite.text
     with Session(engine) as db:
         assert db.get(team.Member, member["id"]).token_digest == team.digest(token)
@@ -84,7 +90,7 @@ def test_platform_team_invite_scopes_support_and_revokes_sessions(tmp_path, monk
     with Session(engine) as db, db.begin():
         db.get(team.Member, member["id"]).sent_at = team.current_time() - team.timedelta(minutes=3)
     assert operator.post(root + "/session/link", headers=head, json={"email": payload["email"]}).status_code == 204
-    next_token = re.search(r"/operacoes/acesso#([\w-]+)", messages[-1][1].text)[1]
+    next_token = re.search(rf"{re.escape(access_path)}#([\w-]+)", messages[-1][1].text)[1]
     assert next_token != token
     assert "Definir senha" in messages[-1][1].html and "15 minutos" in messages[-1][1].text
     assert operator.post(root + "/session/exchange", headers=head, json={"token": next_token, "password": "nova-senha-2026"}).status_code == 200

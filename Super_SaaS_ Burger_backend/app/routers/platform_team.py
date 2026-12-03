@@ -146,8 +146,9 @@ def send_link(member, token, *, invite):
     url = urlsplit(origin)
     if url.scheme != "https" or not url.hostname or url.username or url.path or url.query or url.fragment:
         raise HTTPException(503, "Configure o endereço HTTPS da Central de Operações.")
+    access_path = "/acesso" if url.hostname == "operacoes.fomizero.com.br" else "/operacoes/acesso"
     message = platform_team_message(
-        name=member.name, role=member.role, url=f"{origin}/operacoes/acesso#{token}", invite=invite,
+        name=member.name, role=member.role, url=f"{origin}{access_path}#{token}", invite=invite,
     )
     if mail.send_email(member.email, message) != "accepted":
         raise HTTPException(503, "O e-mail não pôde ser enviado. Tente novamente.")
