@@ -109,6 +109,18 @@ export function RevenuePanel() {
   </Panel>;
 }
 
+function HealthRow({ label, icon: Icon, children }: {
+  label: string; icon: LucideIcon; children: React.ReactNode;
+}) {
+  return <li className="grid grid-cols-[minmax(0,1fr)_minmax(0,44%)] items-center gap-2 py-2.5 text-sm">
+    <span className="flex min-w-0 items-center gap-2">
+      <Icon className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
+      <span className="min-w-0 break-words leading-snug">{label}</span>
+    </span>
+    <span className="max-w-full justify-self-end text-center leading-tight [&>span]:block [&>span]:break-words">{children}</span>
+  </li>;
+}
+
 export function HealthPanel({ checkedAt, flows, probe }: {
   checkedAt?: string; flows?: ServiceHealth; probe?: MenuProbe | null;
 }) {
@@ -122,20 +134,17 @@ export function HealthPanel({ checkedAt, flows, probe }: {
   return <Panel icon={Activity} title="Saúde da plataforma">
     <ul className="divide-y divide-slate-100">
       {flows && (Object.keys(flowLabels) as (keyof ServiceHealth)[]).map((flow) => (
-        <li key={flow} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-          <span className="flex items-center gap-2"><Monitor className="size-4 text-slate-500" aria-hidden="true" />{flowLabels[flow]}</span>
+        <HealthRow key={flow} label={flowLabels[flow]} icon={Monitor}>
           <HealthBadge status={flows[flow].status} />
-        </li>
+        </HealthRow>
       ))}
-      {probe && <li className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-        <span className="flex items-center gap-2"><Clock className="size-4 text-slate-500" aria-hidden="true" />Cardápio de teste</span>
+      {probe && <HealthRow label="Cardápio de teste" icon={Clock}>
         <HealthBadge status={probe.status} />
-      </li>}
-      {services.map(({ label, icon: Icon, checked }) => (
-        <li key={label} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-sm">
-          <span className="flex min-w-0 items-center gap-2"><Icon className="size-4 shrink-0 text-slate-500" aria-hidden="true" />{label}</span>
-          <span className={`shrink-0 rounded-full px-2 py-1 text-xs font-semibold ${checked ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>{checked ? "Resposta verificada" : "Não monitorado"}</span>
-        </li>
+      </HealthRow>}
+      {services.map(({ label, icon, checked }) => (
+        <HealthRow key={label} label={label} icon={icon}>
+          <span className={`rounded-full px-2 py-1 text-xs font-semibold ${checked ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-600"}`}>{checked ? "Resposta verificada" : "Não monitorado"}</span>
+        </HealthRow>
       ))}
     </ul>
     {checkedAt && <p className="mt-3 text-xs text-slate-600">Resposta da Central em {operationTime(checkedAt)}.</p>}
