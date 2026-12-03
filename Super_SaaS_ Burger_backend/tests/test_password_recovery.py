@@ -173,7 +173,7 @@ def test_platform_recovery_requires_permission_and_audits_outcome(client, sessio
     from app.routers import platform_operations as operations
 
     client.app.include_router(operations.router)
-    client.app.dependency_overrides[operations.require_admin_user] = lambda: AdminUser(id=22, name="Suporte")
+    client.app.dependency_overrides[operations.authenticate_platform_operator] = lambda: AdminUser(id=22, name="Suporte")
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
     monkeypatch.delenv("FOMIZERO_PLATFORM_RECOVERY_OPERATOR_IDS", raising=False)
     with sessions() as db:

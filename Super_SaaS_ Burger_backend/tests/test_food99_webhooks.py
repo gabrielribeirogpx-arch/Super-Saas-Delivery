@@ -324,7 +324,7 @@ def test_processing_failure_is_deduplicated_without_acknowledging_callback(monke
     app = FastAPI()
     app.include_router(router)
     app.include_router(platform_operations.router)
-    app.dependency_overrides[platform_operations.require_admin_user] = lambda: AdminUser(id=22, name="Suporte")
+    app.dependency_overrides[platform_operations.authenticate_platform_operator] = lambda: AdminUser(id=22, name="Suporte")
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22")
     monkeypatch.delenv("FOMIZERO_PLATFORM_FOOD99_RETRY_OPERATOR_IDS", raising=False)
     app.dependency_overrides[get_db] = database
@@ -404,7 +404,7 @@ def test_pending_queue_filters_and_pages_unprocessed_failures(monkeypatch):
     app.include_router(operations.router)
     app.include_router(cases.router)
     app.dependency_overrides[get_db] = database
-    app.dependency_overrides[operations.require_admin_user] = lambda: AdminUser(id=22, name="Suporte")
+    app.dependency_overrides[operations.authenticate_platform_operator] = lambda: AdminUser(id=22, name="Suporte")
     monkeypatch.setenv("FOOD99_TEST_TENANT_SLUG", "tempero")
     monkeypatch.setenv("FOOD99_TEST_APP_ID", "123")
     monkeypatch.setenv("FOOD99_TEST_APP_SHOP_ID", "shop")
