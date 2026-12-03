@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
@@ -129,8 +131,8 @@ interface OrderSuccessData {
   items: CartItem[];
 }
 
-export default function MobileHomePage({ params }: { params: { slug: string } }) {
-  const { slug } = params;
+export default function MobileHomePage() {
+  const { slug } = useParams<{ slug: string }>();
   const [cart, setCart] = useState<CartItem[]>([]);
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");

@@ -1,10 +1,13 @@
 "use client";
+import { useParams } from "next/navigation";
+
 import { useEffect, useState } from "react";
 import { buildStorefrontEventStreamUrl, storefrontFetch } from "@/lib/storefrontApi";
 import { LoadingExperience } from "@/components/ui/loading-experience";
 type Tracking = { order_number?: number; daily_order_number?: number; status?: string; status_label?: string; items?: Array<{ name?: string; quantity?: number; total_cents?: number }>; total_cents?: number; delivery_address?: string | Record<string,string>; driver_location?: { lat: number; lng: number; updated_at?: string }; last_update?: string; updated_at?: string; completed?: boolean };
-export default function OrderTrackingPage({ params }: { params: { trackingToken: string } }) {
-  const token = params.trackingToken;
+export default function OrderTrackingPage() {
+  const { trackingToken } = useParams<{ trackingToken: string }>();
+  const token = trackingToken;
   const [data, setData] = useState<Tracking | null>(null);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {

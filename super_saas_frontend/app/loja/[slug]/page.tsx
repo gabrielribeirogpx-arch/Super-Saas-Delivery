@@ -1,13 +1,15 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import { useQuery } from "@tanstack/react-query";
 import { StorefrontMenuContent } from "@/components/storefront/StorefrontMenuContent";
 import { PublicMenuResponse } from "@/components/storefront/types";
 import { storefrontFetch } from "@/lib/storefrontApi";
 import { LoadingExperience } from "@/components/ui/loading-experience";
 
-export default function PublicStorePage({ params }: { params: { slug: string } }) {
-  const { slug } = params;
+export default function PublicStorePage() {
+  const { slug } = useParams<{ slug: string }>();
   const menuQuery = useQuery({
     queryKey: ["public-menu", slug],
     queryFn: async () => {

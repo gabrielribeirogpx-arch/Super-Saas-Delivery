@@ -15,9 +15,7 @@ function normalizeBackendBaseUrl(url: string) {
 const METHODS_WITHOUT_BODY = new Set(["GET", "HEAD"])
 
 type RouteContext = {
-  params: {
-    path: string[]
-  }
+  params: Promise<{ path: string[] }>
 }
 
 function normalizeTenantCandidate(value?: string | null) {
@@ -80,7 +78,7 @@ function buildBackendPath(path: string) {
 }
 
 async function proxy(req: NextRequest, { params }: RouteContext) {
-  const path = (params.path || []).join("/")
+  const path = (await params).path.join("/")
   const query = req.nextUrl.search
   const backendUrl = `${normalizeBackendBaseUrl(BACKEND_URL)}${buildBackendPath(path)}${query}`
 

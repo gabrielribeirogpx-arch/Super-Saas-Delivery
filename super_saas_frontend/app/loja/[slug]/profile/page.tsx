@@ -1,5 +1,7 @@
 "use client";
 
+import { useParams } from "next/navigation";
+
 import { useEffect, useMemo, useState } from "react";
 import { CustomerBottomNav } from "@/components/storefront/CustomerBottomNav";
 import { CustomerProfileSnapshot, loadCustomerSession, saveCustomerProfileSnapshot } from "@/components/storefront/customerSession";
@@ -12,12 +14,13 @@ type Profile = {
   addresses: Array<{ id: number; street: string; number: string; neighborhood: string; city: string }>;
 };
 
-export default function ProfilePage({ params }: { params: { slug: string } }) {
+export default function ProfilePage() {
+  const { slug } = useParams<{ slug: string }>();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    const session = loadCustomerSession(params.slug) as CustomerProfileSnapshot | null;
+    const session = loadCustomerSession(slug) as CustomerProfileSnapshot | null;
     if (!session?.customerId) return;
     setProfile({
       id: session.customerId,
@@ -26,13 +29,13 @@ export default function ProfilePage({ params }: { params: { slug: string } }) {
       email: session.email ?? null,
       addresses: Array.isArray(session.addresses) ? session.addresses : [],
     });
-  }, [params.slug]);
+  }, [slug]);
 
   const hasProfile = useMemo(() => Boolean(profile), [profile]);
 
   const save = () => {
     if (!profile) return;
-    saveCustomerProfileSnapshot(params.slug, {
+    saveCustomerProfileSnapshot(slug, {
       customerId: profile.id,
       name: profile.name,
       phone: profile.phone,
@@ -64,7 +67,7 @@ export default function ProfilePage({ params }: { params: { slug: string } }) {
           {profile.addresses.map((address) => <p key={address.id} className="text-sm">{address.street}, {address.number} - {address.neighborhood} / {address.city}</p>)}
         </div>
       )}
-      <CustomerBottomNav slug={params.slug} />
+      <CustomerBottomNav slug={slug} />
     </main>
   );
 }

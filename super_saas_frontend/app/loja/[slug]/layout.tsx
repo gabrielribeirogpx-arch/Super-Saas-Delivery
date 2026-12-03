@@ -28,10 +28,11 @@ const restaurantManifest = cache(async (slug: string): Promise<RestaurantManifes
   return fallback;
 });
 
-export async function generateMetadata({ params }: { params: { slug: string } }): Promise<Metadata> {
-  const tenant = encodeURIComponent(params.slug);
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
+  const { slug } = await params;
+  const tenant = encodeURIComponent(slug);
   const icon = (size: number) => `/api/public/pwa/icon/${size}?tenant=${tenant}`;
-  const { name } = await restaurantManifest(params.slug);
+  const { name } = await restaurantManifest(slug);
 
   return {
     title: name,
@@ -49,18 +50,20 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   };
 }
 
-export async function generateViewport({ params }: { params: { slug: string } }): Promise<Viewport> {
-  const { themeColor } = await restaurantManifest(params.slug);
+export async function generateViewport({ params }: { params: Promise<{ slug: string }> }): Promise<Viewport> {
+  const { slug } = await params;
+  const { themeColor } = await restaurantManifest(slug);
   return { width: "device-width", initialScale: 1, maximumScale: 1, viewportFit: "cover", themeColor };
 }
 
-export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: { slug: string } }) {
-  const { themeColor, backgroundColor } = await restaurantManifest(params.slug);
+export default async function StoreLayout({ children, params }: { children: React.ReactNode; params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
+  const { themeColor, backgroundColor } = await restaurantManifest(slug);
   const style = {
     ["--storefront-loading-accent" as string]: themeColor,
     ["--storefront-loading-bg" as string]: backgroundColor,
     ["--storefront-loading-text" as string]: backgroundColor === "#0f0e0d" ? "#f5efe6" : "#334155",
-    ["--storefront-loading-icon" as string]: `url("/api/public/pwa/icon/192?tenant=${encodeURIComponent(params.slug)}")`,
+    ["--storefront-loading-icon" as string]: `url("/api/public/pwa/icon/192?tenant=${encodeURIComponent(slug)}")`,
     ["--storefront-loading-icon-size" as string]: "cover",
     colorScheme: backgroundColor === "#0f0e0d" ? "dark" : "light",
   } as CSSProperties;
