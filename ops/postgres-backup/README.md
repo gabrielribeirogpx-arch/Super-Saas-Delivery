@@ -56,14 +56,15 @@ primeira execução antes de habilitar a agenda recorrente.
 | `PGHOST`, `PGPORT`, `PGDATABASE` | Endereço privado `.railway.internal`, porta interna e banco. |
 | `PGUSER`, `PGPASSWORD` | Papel dedicado ao backup e senha no cofre. Conceder leitura do esquema e dos dados necessários ao dump, incluindo objetos novos. |
 | `PGSSLMODE`, `PGSSLROOTCERT` | Preferir `verify-full` com a CA adequada. O padrão exige TLS por meio de `require`. |
-| `BACKUP_AGE_RECIPIENT` | Chave pública `age1…`. Guardar a chave privada em cofre independente, acessível aos responsáveis pela recuperação. |
+| `BACKUP_AGE_RECIPIENT` | Chave pública nativa do age, clássica `age1…` ou híbrida pós-quântica `age1pq1…`. Guardar a chave privada em cofre independente, acessível aos responsáveis pela recuperação. |
 | `BACKUP_BUCKET`, `BACKUP_PREFIX`, `BACKUP_S3_REGION` | Bucket independente, prefixo exclusivo por ambiente e região. Para R2, usar região `auto` e endpoint S3 HTTPS da conta. |
 | `BACKUP_S3_ENDPOINT` | Endpoint HTTPS opcional para armazenamento S3 compatível. Para AWS S3, deixar vazio. |
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Credencial dedicada com gravação e cancelamento de uploads multipart no prefixo. Usar credencial separada e de leitura no processo de recuperação. |
 | `BACKUP_HEARTBEAT_URL` | URL HTTPS opcional de confirmação. Configurar alerta externo por ausência de sinal, por exemplo após 26 horas em uma agenda diária. |
 | `BACKUP_DUMP_TIMEOUT_SECONDS` | Tempo limite da geração em segundos, com padrão de 1.800. A falha termina a execução sem enviar o dump incompleto. |
 
-Gerar o par de chaves em estação segura com `age-keygen`. Armazenar e
+Gerar o par de chaves em estação segura com `age-keygen`. Usar age 1.4
+ou superior na recuperação de backups com chave pós-quântica. Armazenar e
 testar a chave privada antes de iniciar a agenda. Definir retenção,
 versionamento ou política de retenção imutável com o responsável pelo
 bucket. Começar com uma janela de retenção acordada e gerida pelo bucket.

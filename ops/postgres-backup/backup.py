@@ -131,7 +131,7 @@ def storage_client(endpoint: str, region: str):
 def run() -> str:
     env = database_environment()
     recipient = required("BACKUP_AGE_RECIPIENT").strip()
-    if not re.fullmatch(r"age1[a-z0-9]{58}", recipient):
+    if not re.fullmatch(r"age1(?:[a-z0-9]{58}|pq1[a-z0-9]{1,2048})", recipient):
         raise BackupError("Configure apenas a chave pública age no executor.")
     bucket = required("BACKUP_BUCKET")
     prefix = required("BACKUP_PREFIX").strip("/")
