@@ -225,32 +225,34 @@ export function SupportQueue({ active }: { active: boolean }) {
         {claim.isSuccess && <p role="status" className="text-sm text-emerald-800">Chamado assumido.</p>}
         {list.data?.cases.length === 0 && <OperationsEmpty>Nenhum chamado encontrado.</OperationsEmpty>}
         {active && selected && <SupportCase key={selected.id} caseId={selected.id} summary={selected} onClose={() => setSelected(null)} />}
-        {!!list.data?.cases.length && <ul className="grid gap-2.5">
+        {!!list.data?.cases.length && <ul className="grid gap-3">
           {list.data.cases.map((item) => (
-            <li key={item.id} className="rounded-xl border border-slate-200 bg-white">
-              <button type="button" aria-haspopup="dialog" onClick={() => setSelected(item)}
-                className="group flex w-full flex-wrap items-center gap-3 rounded-xl p-3 text-left transition-colors hover:border-red-200 hover:bg-rose-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 sm:p-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-600 group-hover:bg-red-50 group-hover:text-red-700" aria-hidden="true"><MessageSquare className="size-[18px]" /></span>
-                <span className="min-w-0 flex-1 basis-36">
-                  <span className="block break-words text-sm font-semibold leading-snug text-slate-950"><span className="mr-2 text-xs font-medium text-slate-500">#{item.id}</span>{item.subject}</span>
+            <li key={item.id} className="rounded-2xl border border-slate-200/90 bg-white shadow-[0_2px_8px_rgba(15,23,42,.035)] transition-shadow hover:shadow-sm">
+              <button type="button" aria-haspopup="dialog" aria-label={`Ver chamado #${item.id}: ${item.subject}`} onClick={() => setSelected(item)}
+                className="group grid w-full grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-2xl p-3.5 text-left transition-colors hover:bg-slate-50/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-x-4 sm:p-4">
+                <span className={`grid size-9 place-items-center rounded-xl ring-1 ring-inset sm:size-10 ${statusColors[item.status]}`} aria-hidden="true"><MessageSquare className="size-[17px]" /></span>
+                <span className="min-w-0">
+                  <span className="block break-words text-[0.9375rem] font-semibold leading-snug text-slate-900">{item.subject}</span>
                   <span className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                    <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><Store className="size-3.5 shrink-0" aria-hidden="true" />{item.store_name} #{item.tenant_id}</span>
-                    <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><UserRound className="size-3.5 shrink-0" aria-hidden="true" />{item.assignee_name ?? "Sem responsável"}</span>
-                    {item.order_reference && <span className="inline-flex min-w-0 items-center gap-1.5 break-all"><Receipt className="size-3.5 shrink-0" aria-hidden="true" />Pedido {item.order_reference}</span>}
+                    <span className="inline-flex min-w-0 items-start gap-1.5"><Store className="size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{item.store_name} #{item.tenant_id}</span></span>
+                    <span className="inline-flex min-w-0 items-start gap-1.5"><UserRound className="size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">{item.assignee_name ?? "Sem responsável"}</span></span>
+                    {item.order_reference && <span className="inline-flex min-w-0 items-start gap-1.5"><Receipt className="size-3.5 shrink-0" aria-hidden="true" /><span className="min-w-0 break-words">Pedido {item.order_reference}</span></span>}
                   </span>
-                  <span className="mt-2 block"><SupportTicketMeta ticket={item} compact /></span>
-                  {item.waiting_since && <span className="mt-1 block text-xs font-medium text-amber-800">Na fila desde {supportDate(item.waiting_since)}</span>}
+                  <SupportTicketMeta ticket={item} compact className="mt-2.5 w-fit max-w-full rounded-lg bg-slate-50 px-2.5 py-1.5 sm:flex sm:flex-wrap sm:gap-x-4" />
+                  {item.waiting_since && <span className="mt-1.5 block text-xs font-medium text-amber-800">Na fila desde {supportDate(item.waiting_since)}</span>}
                 </span>
-                <span className="ml-auto flex shrink-0 items-center gap-3">
+                <span className="col-start-2 flex flex-wrap items-center justify-between gap-2 pt-0.5 sm:col-start-3 sm:justify-end">
                   <StatusBadge status={item.status} />
-                  <span className="grid size-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 group-hover:text-red-700" aria-hidden="true"><ArrowRight className="size-4" /></span>
+                  <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 group-hover:text-red-700" aria-hidden="true">
+                    Ver chamado <ArrowRight className="size-3.5 shrink-0" />
+                  </span>
                 </span>
               </button>
               {list.data?.can_claim && item.assignee_id === null && item.status !== "resolved" && (
-                <div className="border-t border-slate-100 px-3 py-2 sm:px-4">
-                  <Button size="sm" variant="outline" disabled={claim.isPending}
+                <div className="flex justify-end rounded-b-2xl border-t border-slate-100 bg-slate-50/60 px-3.5 py-1.5 sm:px-4">
+                  <Button size="sm" variant="ghost" className="h-8 text-xs text-slate-700 hover:bg-white" disabled={claim.isPending}
                     aria-label={`Assumir chamado #${item.id}`} onClick={() => claim.mutate(item.id)}>
-                    <UserRound className="mr-2 size-4" aria-hidden="true" />Assumir
+                    <UserRound className="mr-1.5 size-3.5" aria-hidden="true" />Assumir
                   </Button>
                 </div>
               )}
