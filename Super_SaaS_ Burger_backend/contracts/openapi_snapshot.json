@@ -5515,6 +5515,20 @@
       },
       "OwnerLogin": {
         "properties": {
+          "code": {
+            "anyOf": [
+              {
+                "format": "password",
+                "maxLength": 128,
+                "type": "string",
+                "writeOnly": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "email": {
             "format": "email",
             "title": "Email",
@@ -5532,6 +5546,26 @@
           "password"
         ],
         "title": "OwnerLogin",
+        "type": "object"
+      },
+      "OwnerPasskey": {
+        "properties": {
+          "attempt": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Attempt",
+            "type": "string"
+          },
+          "credential": {
+            "additionalProperties": true,
+            "title": "Credential",
+            "type": "object"
+          }
+        },
+        "required": [
+          "attempt",
+          "credential"
+        ],
+        "title": "OwnerPasskey",
         "type": "object"
       },
       "PasskeyResponse": {
