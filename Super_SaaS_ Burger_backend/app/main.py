@@ -36,7 +36,6 @@ import app.services.event_handlers  # registra handlers do event bus
 from app.models.admin_user import AdminUser
 from app.services.passwords import hash_password
 from app.routers.simulator import router as simulator_router
-from app.routers.webhook import router as webhook_router
 from app.routers.food99_webhooks import router as food99_webhook_router
 from app.routers.kiwify_billing import router as kiwify_billing_router
 from app.routers.admin_billing_reviews import router as admin_billing_reviews_router
@@ -410,7 +409,6 @@ def _startup_tasks() -> None:
 
 # Routers
 app.include_router(simulator_router)
-app.include_router(webhook_router)
 app.include_router(food99_webhook_router)
 app.include_router(kiwify_billing_router)
 app.include_router(hotmart_billing_router)
