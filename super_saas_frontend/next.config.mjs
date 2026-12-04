@@ -50,6 +50,10 @@ const nextConfig = {
 
   async headers() {
     return [
+      ...["/redefinir-senha", "/driver/redefinir-senha"].map((source) => ({
+        source,
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      })),
       {
         source: "/sw.js",
         headers: [
