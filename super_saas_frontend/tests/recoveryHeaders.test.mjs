@@ -16,3 +16,22 @@ test("only password recovery pages opt into the strict referrer policy", async (
     { source: "/driver/redefinir-senha", policy: "no-referrer" },
   ]);
 });
+
+
+test("password recovery pages prohibit framing without setting other CSP directives", async () => {
+  const rules = await config.headers();
+  const protectedPaths = rules.flatMap(({ source, headers }) => {
+    const framing = headers.filter(({ key }) =>
+      ["content-security-policy", "x-frame-options"].includes(key.toLowerCase()),
+    );
+    return framing.length ? [{ source, framing }] : [];
+  });
+  const framing = [
+    { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+    { key: "X-Frame-Options", value: "DENY" },
+  ];
+  assert.deepEqual(protectedPaths, [
+    { source: "/redefinir-senha", framing },
+    { source: "/driver/redefinir-senha", framing },
+  ]);
+});
