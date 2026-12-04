@@ -142,6 +142,27 @@ def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
         credential_id=b"first-passkey", new_sign_count=1,
     ))
     assert complete(step).status_code == 204
+    def revoke_missing():
+        return client.post(MEMBERS + "/123/revoke", headers=HEADERS)
+
+    # A login passkey does not grant a sensitive-action confirmation.
+    assert revoke_missing().json()["detail"]["code"] == "platform_passkey_confirmation_required"
+    request = client.post(SESSION + "/confirm", headers=HEADERS)
+    assert request.status_code == 200, request.text
+    step = request.json()
+    no_session = TestClient(app, base_url=ORIGIN)
+    assert no_session.post(SESSION + "/passkey", headers=HEADERS,
+                           json={"attempt": step["attempt"], "credential": {}}).status_code == 401
+    assert complete(step).status_code == 204
+    assert complete(step).status_code == 401
+    assert revoke_missing().status_code == 404
+
+    with monkeypatch.context() as expired:
+        expired.setattr(platform_owner_session, "CONFIRMATION_MAX_AGE_SECONDS", -1)
+        assert revoke_missing().status_code == 403
+
+    assert complete(login().json()).status_code == 204
+    assert revoke_missing().status_code == 403
     old_session = TestClient(app, base_url=ORIGIN, cookies=dict(client.cookies))
 
     replacement = complete(login_with_code(recovery).json())

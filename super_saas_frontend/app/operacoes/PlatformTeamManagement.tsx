@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, ApiError } from "@/lib/api";
 
+import { confirmSensitiveAction } from "./confirmSensitiveAction";
 import { operationTime, Panel } from "./Overview";
 
 const base = "/api/platform/team";
@@ -39,7 +40,7 @@ export function PlatformTeamManagement() {
     ),
   });
   const revoke = useMutation({
-    mutationFn: (id: number) => api.post(`${base}/members/${id}/revoke`, undefined, headers),
+    mutationFn: (id: number) => confirmSensitiveAction(() => api.post(`${base}/members/${id}/revoke`, undefined, headers)),
     onSuccess: () => { setConfirmation(null); setFeedback("Acesso revogado."); void client.invalidateQueries({ queryKey: key }); },
   });
   if (list.error instanceof ApiError && list.error.status === 403) return null;
@@ -108,9 +109,9 @@ function MemberForm({ mode, member, onClose, onSaved }: {
   const ids = stores.trim() ? stores.split(",").map((value) => Number(value.trim())) : [];
   const valid = ids.length <= 100 && ids.every((id) => Number.isInteger(id) && id > 0 && id <= 2147483647) && (!stores.trim() || /^[\d,\s]+$/.test(stores));
   const save = useMutation({
-    mutationFn: () => mode === "edit" && member
+    mutationFn: () => confirmSensitiveAction(() => mode === "edit" && member
       ? api.put(`${base}/members/${member.id}`, { role, stores: ids }, headers)
-      : api.post(`${base}/members`, { name, email, role, stores: ids }, headers),
+      : api.post(`${base}/members`, { name, email, role, stores: ids }, headers)),
     onSuccess: () => onSaved(mode === "invite" ? "Convite enviado por e-mail." : "Permissões atualizadas."),
   });
   return <form className="mt-4 grid gap-3 rounded-xl border bg-slate-50 p-4" onSubmit={(event) => {

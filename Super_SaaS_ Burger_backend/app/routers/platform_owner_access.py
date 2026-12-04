@@ -102,6 +102,27 @@ def finish_login(db: Session, response: Response, user: AdminUser):
     owner_session.set_session(response, user)
 
 
+@router.post("/confirm")
+def begin_confirmation(action: Action, request: Request, response: Response, db: Session = Depends(get_db)):
+    decision = _login_budget.check(tenant_id="platform-owners", endpoint="confirmation")
+    if not decision.allowed:
+        raise HTTPException(429, "Muitas tentativas. Aguarde e tente novamente.",
+                            headers={"Retry-After": str(decision.retry_after_seconds)})
+    user = owner_session.authenticate(request, db, request.cookies.get(owner_session.COOKIE, ""), lock=True)
+    if user.passkey_id is None:
+        raise HTTPException(403, "Cadastre uma passkey para confirmar esta ação.")
+    result = platform_passkeys.begin(user, request.headers.get("origin"), register=False,
+                                     expected_origin=owner_session.platform_origin(), identity="owner")
+    user.passkey_pending = {
+        **user.passkey_pending, "credential_version": user.credential_version,
+        "passkey_version": user.passkey_version, "recover": False,
+        "session_binding": owner_session.session_binding(request),
+    }
+    db.commit()
+    response.headers["Cache-Control"] = "private, no-store"
+    return result
+
+
 @router.post("/passkey", response_model=None)
 def complete_passkey(payload: OwnerPasskey, action: Action, request: Request,
                      response: Response, db: Session = Depends(get_db)):
@@ -119,12 +140,24 @@ def complete_passkey(payload: OwnerPasskey, action: Action, request: Request,
             or (pending["register"] and not pending["recover"]
                 and pending.get("enrollment_digest") != owner_session.enrollment_digest())):
         raise HTTPException(401, "Solicitação expirada. Entre novamente.")
+    binding = pending.get("session_binding")
+    if binding is not None:
+        session_user = owner_session.authenticate(request, db, request.cookies.get(owner_session.COOKIE, ""))
+        if session_user.id != user.id or not secrets.compare_digest(binding, owner_session.session_binding(request)):
+            raise HTTPException(401, "Solicitação expirada. Confirme novamente.")
     if pending["recover"]:
         # Replace the credential only when the new registration verifies and commits.
         user.passkey_id = None
     platform_passkeys.verify(user, payload.attempt, payload.credential, request.headers.get("origin"),
                              expected_origin=owner_session.platform_origin())
     user.passkey_attempt = None
+    if binding is not None:
+        log_admin_action(db, tenant_id=user.tenant_id, user_id=user.id,
+                         action="platform_owner_passkey_confirmed", entity_type="admin_user", entity_id=user.id)
+        db.commit()
+        owner_session.set_confirmation(request, response)
+        response.status_code = 204
+        return
     if pending["register"]:
         recovery_code = secrets.token_urlsafe(32)
         user.passkey_recovery_digest = sha256(recovery_code.encode()).hexdigest()
