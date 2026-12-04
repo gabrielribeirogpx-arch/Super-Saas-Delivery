@@ -26,6 +26,11 @@ DEV_BOOTSTRAP_ALLOW = os.getenv("DEV_BOOTSTRAP_ALLOW", "").strip().lower() in {
 ONBOARDING_API_TOKEN = os.getenv("ONBOARDING_API_TOKEN", "").strip()
 
 
+# Keep installed delivery clients compatible until their transport is confirmed.
+DRIVER_WS_ALLOW_QUERY_TOKEN = os.getenv("DRIVER_WS_ALLOW_QUERY_TOKEN", "1").strip().lower() in {
+    "1", "true", "yes", "on",
+}
+
 FEATURE_LEGACY_ADMIN = os.getenv("FEATURE_LEGACY_ADMIN", "1").strip().lower() in {
     "1",
     "true",
