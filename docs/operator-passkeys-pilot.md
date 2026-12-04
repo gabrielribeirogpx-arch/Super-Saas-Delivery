@@ -83,3 +83,17 @@ Se a senha, a passkey ou o código de recuperação forem perdidos, preserve
 os fatores restantes. A perda simultânea da passkey e do código exige
 recuperação administrativa fora do fluxo de login. Evite reverter a aplicação
 para uma versão que ainda não exige passkey após cadastrar contas.
+
+## Confirmação de ações sensíveis
+
+Para super admins com passkey cadastrada, enviar convites, editar permissões,
+revogar operadores e iniciar a recuperação de acesso de usuários de loja
+exigem uma confirmação adicional por passkey. A confirmação vale por cinco
+minutos na sessão da Central em que foi realizada e não altera a validade
+dessa sessão.
+
+Em homologação, entre como super admin, abra **Equipe e permissões** e
+inicie uma ação com um operador fictício. Cancele a solicitação de passkey
+e confirme que a ação não foi concluída. Repita e confirme com a passkey.
+Após sair e entrar novamente, ou após cinco minutos, a próxima ação
+sensível deve pedir a confirmação outra vez.

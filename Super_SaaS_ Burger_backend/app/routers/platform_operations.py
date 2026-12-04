@@ -293,6 +293,7 @@ def can_request_recovery(operator_id: int) -> bool:
 
 @router.post("/stores/{store_id}/users/{user_id}/recovery")
 def request_support_recovery(
+    request: Request,
     store_id: int,
     user_id: int,
     x_platform_support: Literal["1"] = Header(),
@@ -301,6 +302,7 @@ def request_support_recovery(
 ):
     if not can_request_recovery(operator.id):
         raise HTTPException(status_code=403, detail="Sua conta não pode solicitar recuperação de acesso.")
+    platform_owner_session.require_recent_confirmation(request, operator)
 
     target = db.execute(
         select(Tenant, AdminUser)

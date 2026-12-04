@@ -6,6 +6,8 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ApiError, api } from "@/lib/api";
 
+import { confirmSensitiveAction } from "./confirmSensitiveAction";
+
 const messages: Record<string, string> = {
   accepted: "E-mail aceito para envio. Peça ao usuário para conferir a caixa de entrada e o spam.",
   cooldown: "Já houve uma solicitação recente. Aguarde um minuto antes de tentar novamente.",
@@ -16,11 +18,11 @@ export function UserRecovery({ storeId, userId, email }: { storeId: number; user
   const [confirming, setConfirming] = useState(false);
   const client = useQueryClient();
   const recovery = useMutation({
-    mutationFn: () => api.post<{ delivery: string }>(
+    mutationFn: () => confirmSensitiveAction(() => api.post<{ delivery: string }>(
       `/api/platform/operations/stores/${storeId}/users/${userId}/recovery`,
       undefined,
       { "X-Platform-Support": "1" },
-    ),
+    )),
     onSuccess: () => {
       setConfirming(false);
       return client.invalidateQueries({ queryKey: ["platform-operations", "support-notes", storeId] });

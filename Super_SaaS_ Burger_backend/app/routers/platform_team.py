@@ -18,7 +18,7 @@ from app.models.platform_team import PlatformTeamAudit, PlatformTeamMember as Me
 from app.models.tenant import Tenant
 from app.routers import platform_support_cases as cases
 from app.routers.platform_operations import require_platform_operator
-from app.services import platform_passkeys
+from app.services import platform_owner_session, platform_passkeys
 from app.services import transactional_emails as mail
 from app.services.passwords import hash_password, verify_password
 from app.services.platform_team_email import platform_team_message
@@ -45,6 +45,11 @@ def utc(value):
 def owner(operator=Depends(require_platform_operator)):
     if str(operator.id) not in {entry.strip() for entry in os.getenv("FOMIZERO_PLATFORM_OWNER_IDS", "").split(",")}:
         raise HTTPException(403, "A gestão de equipe é exclusiva do dono da plataforma.")
+    return operator
+
+
+def confirmed_owner(request: Request, operator=Depends(owner)):
+    platform_owner_session.require_recent_confirmation(request, operator)
     return operator
 
 
@@ -183,7 +188,7 @@ def members(after: int = Query(0, ge=0), operator=Depends(owner), db: Session = 
 
 
 @router.post("/members", status_code=201)
-def invite_member(payload: Invite, action: Action, operator=Depends(owner), db: Session = Depends(get_db)):
+def invite_member(payload: Invite, action: Action, operator=Depends(confirmed_owner), db: Session = Depends(get_db)):
     stores = validated_stores(db, payload.stores)
     email = str(payload.email).lower()
     member = db.scalar(select(Member).where(Member.email == email).with_for_update())
@@ -213,7 +218,7 @@ def invite_member(payload: Invite, action: Action, operator=Depends(owner), db: 
 
 
 @router.put("/members/{member_id}")
-def change_access(member_id: int, payload: Access, action: Action, operator=Depends(owner), db: Session = Depends(get_db)):
+def change_access(member_id: int, payload: Access, action: Action, operator=Depends(confirmed_owner), db: Session = Depends(get_db)):
     member = db.scalar(select(Member).where(Member.id == member_id).with_for_update())
     if member is None or member.state == "revoked":
         raise HTTPException(404, "Operador não encontrado.")
@@ -226,7 +231,7 @@ def change_access(member_id: int, payload: Access, action: Action, operator=Depe
 
 
 @router.post("/members/{member_id}/revoke", status_code=204)
-def revoke(member_id: int, action: Action, operator=Depends(owner), db: Session = Depends(get_db)):
+def revoke(member_id: int, action: Action, operator=Depends(confirmed_owner), db: Session = Depends(get_db)):
     member = db.scalar(select(Member).where(Member.id == member_id).with_for_update())
     if member is None:
         raise HTTPException(404, "Operador não encontrado.")
