@@ -7,6 +7,7 @@ from uuid import UUID
 import pytest
 from fastapi import BackgroundTasks, HTTPException
 
+from app.models.order import Order
 from app.routers.public_tracking import _build_live_progress_payload
 from app.routers.orders import (
     OrderCreate,
@@ -93,8 +94,9 @@ class FakeEnsureOrderDb:
     def __init__(self, order):
         self._order = order
 
-    def query(self, _model):
-        return FakeEnsureOrderQuery(self._order)
+    def query(self, model):
+        result = (self._order.id,) if model is Order.id else None
+        return FakeEnsureOrderQuery(result)
 
 
 def test_create_order_happy_path_persists_and_returns_order():

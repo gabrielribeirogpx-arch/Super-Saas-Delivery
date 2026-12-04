@@ -46,7 +46,7 @@ def scenario():
     app.dependency_overrides[require_admin_user] = current_user
     @app.middleware("http")
     async def tenant_context(request, call_next):
-        request.state.tenant = db.get(Tenant, 1)
+        request.state.tenant = db.get(Tenant, actor.user.tenant_id if actor.user else 1)
         return await call_next(request)
     yield SimpleNamespace(db=db, client=TestClient(app, raise_server_exceptions=False), actor=actor)
     db.close(); engine.dispose()
@@ -75,6 +75,33 @@ def test_confirm_once_with_audit_and_server_amount(scenario, role, method):
     assert s.db.get(Order, 1).status=="DELIVERED"
     entry=listing(s,status="paid").json()["items"][0]
     assert entry["confirmed_by"]=="Operador" and not entry["can_confirm"] and entry["order_number"]==4
+
+
+@pytest.mark.parametrize(("tenant_id", "role"), [(1, "admin"), (2, "cashier")])
+def test_payment_reads_and_confirmation_follow_the_active_store(scenario, tenant_id, role):
+    s = scenario
+    s.actor.user = s.db.get(AdminUser, tenant_id)
+    s.actor.user.role = role
+    order = s.db.get(Order, tenant_id)
+    order.status = "DELIVERED"
+    s.db.commit()
+
+    path = f"/api/orders/{order.id}/payments"
+    before = s.client.get(path)
+    assert before.status_code == 200
+    assert [(row["id"], row["tenant_id"], row["order_id"], row["status"]) for row in before.json()] == [
+        (tenant_id, tenant_id, order.id, "pending"),
+    ]
+
+    response = s.client.post(f"{path}/{tenant_id}/status", json={"status": "paid"})
+    assert response.status_code == 200
+    updated = response.json()
+    assert (updated["tenant_id"], updated["order_id"], updated["status"]) == (tenant_id, order.id, "paid")
+    s.db.expire_all()
+    assert s.db.get(OrderPayment, 3 - tenant_id).status == "pending"
+    entry = s.db.query(CashMovement).one()
+    assert entry.tenant_id == tenant_id
+    assert s.db.query(AdminAuditLog).one().tenant_id == tenant_id
 
 
 @pytest.mark.parametrize("role", ["operator", "delivery", "driver", "kitchen", "viewer"])
