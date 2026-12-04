@@ -71,16 +71,18 @@ def _payment_to_dict(payment: OrderPayment) -> dict:
     }
 
 
-def _ensure_order(db: Session, order_id: int, user: AdminUser | None = None, *, lock: bool = False) -> Order:
-    query = db.query(Order).filter(Order.id == order_id)
+def _ensure_order(db: Session, order_id: int, user: AdminUser, *, lock: bool = False) -> Order:
+    query = db.query(Order).filter(Order.id == order_id, Order.tenant_id == user.tenant_id)
     if lock:
         query = query.populate_existing().with_for_update()
     order = query.first()
-    if not order:
-        raise HTTPException(status_code=404, detail="Pedido não encontrado")
-    if user and int(order.tenant_id) != int(user.tenant_id):
+    if order is not None:
+        return order
+
+    # Keep the existing response contract without loading or locking another store's order.
+    if db.query(Order.id).filter(Order.id == order_id).first() is not None:
         raise HTTPException(status_code=403, detail="Sem permissão para este pedido")
-    return order
+    raise HTTPException(status_code=404, detail="Pedido não encontrado")
 
 
 @router.post("/orders/{order_id}/payments", response_model=OrderPaymentRead)

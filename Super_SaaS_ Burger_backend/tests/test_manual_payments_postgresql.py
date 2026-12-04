@@ -2,9 +2,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 
+from sqlalchemy import text
+
 from app.models.admin_audit_log import AdminAuditLog
+from app.models.admin_user import AdminUser
 from app.models.finance import CashMovement, OrderPayment
 from app.models.order import Order
+from app.routers.payments import OrderPaymentUpdateStatus, _ensure_order, update_payment_status
 from app.services.finance import create_order_payment, transition_manual_payment, validate_manual_allocation
 from test_native_payment_postgresql import pg_database
 
@@ -102,3 +106,74 @@ def test_pg_confirmation_racing_cancellation_has_one_winner(pg_database):
         assert state in {"paid","canceled"}
         assert db.query(CashMovement).count()==(1 if state=="paid" else 0)
         assert db.query(AdminAuditLog).count()==1
+
+
+def _seed_router_payments(sessions, stores):
+    with sessions() as db, db.begin():
+        payments = {}
+        for store in stores:
+            db.add(AdminUser(id=store, tenant_id=store, email=f"staff-{store}@example.test",
+                             name="Operador de teste", role="cashier", password_hash="fixture"))
+            payment = create_order_payment(db, db.get(Order, store), "cash", 10000, status="pending")
+            payments[store] = payment.id
+        return payments
+
+
+def _confirm_through_router(db, store, payment_id):
+    actor = db.get(AdminUser, store)
+    return update_payment_status(
+        order_id=store, payment_id=payment_id, payload=OrderPaymentUpdateStatus(status="paid"),
+        db=db, _user=actor,
+    )
+
+
+def test_pg_router_concurrent_confirmations_leave_one_movement_and_audit(pg_database):
+    _, sessions, _ = pg_database
+    payment_id = _seed_router_payments(sessions, [1])[1]
+    barrier = Barrier(2)
+
+    def confirm():
+        with sessions() as db:
+            barrier.wait(timeout=10)
+            return _confirm_through_router(db, 1, payment_id)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(confirm) for _ in range(2)]
+        first, second = [future.result(timeout=20) for future in futures]
+
+    assert first == second
+    assert (first["id"], first["tenant_id"], first["status"]) == (payment_id, 1, "paid")
+    assert first["paid_at"] is not None
+    with sessions() as db:
+        movement = db.query(CashMovement).one()
+        audit = db.query(AdminAuditLog).one()
+        assert (movement.tenant_id, movement.category, movement.amount_cents) == (1, "sale", 10000)
+        assert (audit.tenant_id, audit.user_id, audit.action) == (1, 1, "confirm_manual_payment")
+
+
+def test_pg_router_confirmation_in_another_store_does_not_wait_for_first_order(pg_database):
+    _, sessions, _ = pg_database
+    payments = _seed_router_payments(sessions, [1, 2])
+
+    def confirm_second_store():
+        with sessions() as db:
+            db.execute(text("SET LOCAL lock_timeout = '3s'"))
+            return _confirm_through_router(db, 2, payments[2])
+
+    with sessions() as first_session:
+        actor = first_session.get(AdminUser, 1)
+        _ensure_order(first_session, 1, actor, lock=True)
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            second = pool.submit(confirm_second_store).result(timeout=15)
+        first = _confirm_through_router(first_session, 1, payments[1])
+
+    assert [(result["id"], result["tenant_id"], result["status"]) for result in (first, second)] == [
+        (payments[1], 1, "paid"), (payments[2], 2, "paid"),
+    ]
+    with sessions() as db:
+        assert sorted((row.tenant_id, row.category, row.amount_cents) for row in db.query(CashMovement)) == [
+            (1, "sale", 10000), (2, "sale", 10000),
+        ]
+        assert sorted((row.tenant_id, row.user_id, row.action) for row in db.query(AdminAuditLog)) == [
+            (1, 1, "confirm_manual_payment"), (2, 2, "confirm_manual_payment"),
+        ]
