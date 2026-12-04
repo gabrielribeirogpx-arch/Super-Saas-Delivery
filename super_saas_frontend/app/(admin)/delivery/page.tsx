@@ -6,6 +6,7 @@ import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError } from "@/components/request-error-state";
 
 import { Food99Deliveries } from "@/components/delivery/Food99Deliveries";
+import { DelMatchDispatchStatus, DelMatchPreview } from "@/components/delivery/DelMatchPreview";
 import { IFoodOnDemandAction } from "@/components/delivery/IFoodOnDemandAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -22,6 +23,7 @@ interface DeliveryAddress {
 }
 
 interface DeliveryOrder {
+  delmatch_dispatch?: "pending" | "requested";
   id: number;
   daily_order_number?: number | null;
   status: string;
@@ -197,14 +199,18 @@ export default function DeliveryPage() {
                 </div>
 
                 {session?.role === "owner" && session.tenant_id && (order.ifood_on_demand || (isReady && !order.assigned_delivery_user_id)) && (
-                  <IFoodOnDemandAction orderId={order.id} tenantId={session.tenant_id} hasShipment={Boolean(order.ifood_on_demand)}
+                  <IFoodOnDemandAction dispatchBlocked={Boolean(order.delmatch_dispatch)} orderId={order.id} tenantId={session.tenant_id} hasShipment={Boolean(order.ifood_on_demand)}
                     refresh={() => { void ordersQuery.refetch(); }} />
+                )}
+                <DelMatchDispatchStatus state={order.delmatch_dispatch} />
+                {session?.role === "owner" && session.tenant_id && isReady && (
+                  <DelMatchPreview key={`${session.tenant_id}:${order.id}`} orderId={order.id} tenantId={session.tenant_id} />
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"
                     onClick={() => startDeliveryMutation.mutate(order.id)}
-                    disabled={!isReady || Boolean(order.ifood_on_demand) || startDeliveryMutation.isPending}
+                    disabled={!isReady || Boolean(order.delmatch_dispatch) || Boolean(order.ifood_on_demand) || startDeliveryMutation.isPending}
                   >
                     Iniciar entrega
                   </Button>

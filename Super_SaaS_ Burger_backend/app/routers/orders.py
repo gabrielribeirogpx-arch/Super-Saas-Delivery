@@ -9,6 +9,8 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
+from app.services.native_dispatch_reservation import NativeDispatchReservation, pilot_enabled, reserve_dispatch
+from app.services.manual_delivery_preview import delmatch_preview_available
 from app.core.database import get_db
 from app.models.order import Order
 from app.models.order_item import OrderItem as OrderItemModel
@@ -402,8 +404,10 @@ def update_status(
 
     if new_status in READY_STATUSES and not getattr(order, "ready_at", None):
         order.ready_at = datetime.now(timezone.utc)
-    if new_status in OUT_FOR_DELIVERY_STATUSES and not getattr(order, "start_delivery_at", None):
-        order.start_delivery_at = datetime.now(timezone.utc)
+    if new_status in OUT_FOR_DELIVERY_STATUSES:
+        reserve_dispatch(db, order, "own")
+        if not getattr(order, "start_delivery_at", None):
+            order.start_delivery_at = datetime.now(timezone.utc)
 
     delivery_user_id = getattr(order, "assigned_delivery_user_id", None)
     order.status = new_status
@@ -484,7 +488,21 @@ def list_delivery_orders_admin(
         query = query.filter(Order.status.in_(normalized_statuses))
 
     orders = query.order_by(desc(Order.created_at)).all()
-    return _delivery_orders_to_dict(db, orders, tenant_id)
+    result = _delivery_orders_to_dict(db, orders, tenant_id)
+    if result and pilot_enabled(tenant_id) and delmatch_preview_available(user):
+        reservations = db.query(
+            NativeDispatchReservation.order_id, NativeDispatchReservation.delmatch_confirmed,
+        ).filter(
+            NativeDispatchReservation.tenant_id == tenant_id,
+            NativeDispatchReservation.provider == "delmatch",
+            NativeDispatchReservation.order_id.in_([row["id"] for row in result]),
+        ).all()
+        states = {order_id: "requested" if confirmed else "pending"
+                  for order_id, confirmed in reservations}
+        for row in result:
+            if row["id"] in states:
+                row["delmatch_dispatch"] = states[row["id"]]
+    return result
 
 
 def _get_order_for_tenant(db: Session, order_id: int, tenant_id: int) -> Order:
@@ -521,6 +539,7 @@ def start_delivery_order(
     if current_status not in READY_STATUSES:
         raise HTTPException(status_code=409, detail="Pedido ainda não está pronto para entrega")
 
+    reserve_dispatch(db, order, "own")
     previous_status = order.status
     if not getattr(order, "start_delivery_at", None):
         order.start_delivery_at = datetime.now(timezone.utc)
