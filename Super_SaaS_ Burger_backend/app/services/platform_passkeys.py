@@ -29,8 +29,8 @@ def configured_origin() -> str:
     return os.getenv("FOMIZERO_PLATFORM_PASSKEY_ORIGIN", "").strip().rstrip("/")
 
 
-def relying_party(origin_header: str | None) -> tuple[str, str]:
-    origin = configured_origin()
+def relying_party(origin_header: str | None, expected_origin: str | None = None) -> tuple[str, str]:
+    origin = configured_origin() if expected_origin is None else expected_origin
     try:
         url = urlsplit(origin)
         if (origin == origin_header and url.scheme == "https" and url.hostname
@@ -41,13 +41,14 @@ def relying_party(origin_header: str | None) -> tuple[str, str]:
     raise HTTPException(403, "Use o endereço oficial da Central para continuar com a passkey.")
 
 
-def begin(member, origin_header: str | None, *, register: bool) -> dict:
-    origin, rp_id = relying_party(origin_header)
+def begin(member, origin_header: str | None, *, register: bool,
+          expected_origin: str | None = None, identity: str = "operator") -> dict:
+    origin, rp_id = relying_party(origin_header, expected_origin)
     if register:
         options = generate_registration_options(
             rp_id=rp_id,
             rp_name="Fomizero · Central de Operações",
-            user_id=f"fomizero-operator:{member.id}".encode(),
+            user_id=f"fomizero-{identity}:{member.id}".encode(),
             user_name=member.email,
             user_display_name=member.name,
             authenticator_selection=AuthenticatorSelectionCriteria(
@@ -74,8 +75,9 @@ def begin(member, origin_header: str | None, *, register: bool) -> dict:
             "attempt": pending["id"], "options": browser_options}
 
 
-def verify(member, attempt: str, credential: dict, origin_header: str | None):
-    origin, rp_id = relying_party(origin_header)
+def verify(member, attempt: str, credential: dict, origin_header: str | None,
+           *, expected_origin: str | None = None):
+    origin, rp_id = relying_party(origin_header, expected_origin)
     pending = member.passkey_pending
     invalid = HTTPException(401, "Passkey inválida ou solicitação expirada. Inicie o acesso novamente.")
     if (not pending or not secrets.compare_digest(pending["id"], attempt) or pending["origin"] != origin
