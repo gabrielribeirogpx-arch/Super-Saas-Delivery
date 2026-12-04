@@ -189,7 +189,7 @@ def list_available_orders(db: Session, *, current_user: AdminUser) -> List[Order
             Order.ifood_on_demand.is_(None),
             Order.entrega99_delivery.is_(None),
         )
-        .order_by(desc(Order.created_at))
+        .order_by(Order.created_at.asc(), Order.id.asc())
         .all()
     )
 
