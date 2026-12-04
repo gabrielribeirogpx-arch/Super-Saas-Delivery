@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 
 from app.core.database import get_db
 from app.models.order import Order
-from app.models.order_item import OrderItem
+from app.models.order_item import OrderItem as OrderItemModel
 from app.models.tenant import Tenant
 from app.services.printing import auto_print_if_possible, get_print_settings
 from app.services.orders import create_order_items, get_next_daily_order_number
@@ -137,7 +137,7 @@ def _delivery_orders_to_dict(db: Session, orders: List[Order], tenant_id: int) -
     ]
 
 
-def _order_item_to_dict(item: OrderItem) -> Dict[str, Any]:
+def _order_item_to_dict(item: OrderItemModel) -> Dict[str, Any]:
     return {
         "id": item.id,
         "tenant_id": item.tenant_id,
@@ -362,9 +362,9 @@ def list_order_items(
     if not order:
         raise HTTPException(status_code=404, detail="Pedido não encontrado")
     items = (
-        db.query(OrderItem)
-        .filter(OrderItem.order_id == order_id, OrderItem.tenant_id == order.tenant_id)
-        .order_by(OrderItem.id.asc())
+        db.query(OrderItemModel)
+        .filter(OrderItemModel.order_id == order_id, OrderItemModel.tenant_id == order.tenant_id)
+        .order_by(OrderItemModel.id.asc())
         .all()
     )
     return [_order_item_to_dict(item) for item in items]

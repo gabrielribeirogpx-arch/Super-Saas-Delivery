@@ -8,7 +8,10 @@ from fastapi.testclient import TestClient
 from test_billing_phase2 import db
 from app.core.database import get_db
 from app.deps import require_admin_user
+from app.models.admin_user import AdminUser
 from app.models.order import Order
+from app.models.order_item import OrderItem
+from app.models.tenant import Tenant
 from app.routers.orders import router
 from app.services.order_history import history_page, history_overview
 
@@ -86,3 +89,55 @@ def test_empty_overview_and_pages(db):
     result = history_overview(db, 1, today=date(2026, 10, 23))
     assert result["total"] == 0 and not any(result["summary"].values())
     assert result["payments"] == result["deliveries"] == []
+
+
+@pytest.mark.parametrize(("tenant_id", "role"), [(1, "admin"), (2, "cashier")])
+def test_authorized_order_item_detail_returns_only_items_from_the_active_store(db, tenant_id, role):
+    created = datetime(2026, 10, 23, 12)
+    own_id = add_order(db, tenant=tenant_id, number=31).id
+    other_id = add_order(db, tenant=3 - tenant_id, number=31).id
+    db.add_all([
+        OrderItem(id=12, tenant_id=tenant_id, order_id=own_id, name="Segundo item",
+                  quantity=1, unit_price_cents=500, subtotal_cents=500, created_at=created),
+        OrderItem(id=11, tenant_id=tenant_id, order_id=own_id, name="Primeiro item",
+                  quantity=2, unit_price_cents=600, subtotal_cents=1200, created_at=created),
+        OrderItem(id=21, tenant_id=3 - tenant_id, order_id=other_id, name="Item de outra loja",
+                  quantity=1, unit_price_cents=3400, subtotal_cents=3400, created_at=created),
+    ])
+    actor = db.get(AdminUser, tenant_id)
+    actor.role = role
+    tenant = db.get(Tenant, tenant_id)
+    db.commit()
+
+    app = FastAPI()
+    app.include_router(router)
+    app.dependency_overrides[get_db] = lambda: db
+    app.dependency_overrides[require_admin_user] = lambda: actor
+
+    @app.middleware("http")
+    async def set_synthetic_store(request, call_next):
+        request.state.tenant = tenant
+        return await call_next(request)
+
+    with TestClient(app) as client:
+        response = client.get(f"/api/orders/{own_id}/items")
+
+    assert response.status_code == 200
+    first, second = response.json()
+    assert first == {
+        "id": 11,
+        "tenant_id": tenant_id,
+        "order_id": own_id,
+        "menu_item_id": None,
+        "name": "Primeiro item",
+        "quantity": 2,
+        "unit_price_cents": 600,
+        "total_price_cents": 1200,
+        "subtotal_cents": 1200,
+        "modifiers": [],
+        "production_area": "COZINHA",
+        "created_at": created.isoformat(),
+    }
+    assert (second["id"], second["tenant_id"], second["order_id"], second["name"]) == (
+        12, tenant_id, own_id, "Segundo item",
+    )
