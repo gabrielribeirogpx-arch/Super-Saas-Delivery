@@ -58,3 +58,28 @@ depois de confirmar que a conta entra pela aba **Super admin** em
 válida no painel e perde acesso às APIs da Central. Para restaurar o
 comportamento anterior, remova a variável. Essa opção ainda usa o login
 de super admin por senha.
+
+## Passkey do super admin
+
+1. Publique a migração e confirme o login dedicado no endereço de homologação.
+2. Gere um código de ativação aleatório de 32 bytes, codificado em Base64 URL
+   sem preenchimento. Guarde o código localmente e configure apenas seu
+   SHA-256 hexadecimal em `FOMIZERO_PLATFORM_OWNER_ENROLLMENT_DIGEST` no
+   backend de homologação. A configuração passa a exigir a passkey na Central
+   para os super admins. Use um código diferente em cada ambiente.
+3. Na aba **Super admin**, entre com a senha e o código de ativação. Cadastre
+   a passkey e guarde o código de recuperação mostrado ao finalizar. Remova a
+   configuração de ativação após cadastrar os super admins autorizados.
+   Contas cadastradas continuam exigindo a passkey.
+4. Saia e entre novamente com senha e passkey. Teste também a opção
+   **Usar código de ativação ou recuperação** com uma conta de teste. A
+   recuperação exige a senha e o código guardado, substitui a passkey, emite
+   um novo código e invalida sessões anteriores da Central. O código anterior
+   continua válido até a conclusão do cadastro da nova passkey.
+5. Confirme que a sessão do painel da loja funciona no painel e não dá acesso
+   à Central para um super admin cadastrado.
+
+Se a senha, a passkey ou o código de recuperação forem perdidos, preserve
+os fatores restantes. A perda simultânea da passkey e do código exige
+recuperação administrativa fora do fluxo de login. Evite reverter a aplicação
+para uma versão que ainda não exige passkey após cadastrar contas.

@@ -1,4 +1,6 @@
 import secrets
+from hashlib import sha256
+from types import SimpleNamespace
 
 from fastapi import FastAPI, Request
 from fastapi.testclient import TestClient
@@ -12,7 +14,7 @@ from app.models.admin_user import AdminUser
 from app.models.platform_team import PlatformTeamMember
 from app.models.tenant import Tenant
 from app.routers import platform_owner_access, platform_team
-from app.services import platform_owner_session
+from app.services import platform_owner_session, platform_passkeys
 from app.services.admin_auth import ADMIN_SESSION_COOKIE, create_admin_session
 from app.services.auth_service import AuthService
 from app.services.passwords import hash_password
@@ -32,6 +34,7 @@ def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
     monkeypatch.setenv("FOMIZERO_PLATFORM_OPERATOR_IDS", "22,39")
     monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_IDS", "39")
     monkeypatch.delenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION", raising=False)
+    monkeypatch.delenv("FOMIZERO_PLATFORM_OWNER_ENROLLMENT_DIGEST", raising=False)
     engine = create_engine(f"sqlite:///{tmp_path / 'platform.sqlite'}")
     for model in (Tenant, AdminUser, AdminLoginAttempt, AdminAuditLog, PlatformTeamMember):
         model.__table__.create(engine)
@@ -96,6 +99,58 @@ def test_owner_direct_login_uses_platform_permissions(tmp_path, monkeypatch):
     assert legacy.get("/store-auth").status_code == 200
     assert login().status_code == 204
     assert client.get(MEMBERS).status_code == 200
+
+
+    enrollment = secrets.token_urlsafe(32)
+    monkeypatch.setenv("FOMIZERO_PLATFORM_OWNER_ENROLLMENT_DIGEST", sha256(enrollment.encode()).hexdigest())
+    assert client.get(MEMBERS).status_code == 401
+    assert login().json() == {"enrollment_required": True}
+
+    def login_with_code(code):
+        return client.post(SESSION + "/login", headers=HEADERS, json={
+            "email": "owner@example.com", "password": password, "code": code,
+        })
+
+    def complete(step):
+        return client.post(SESSION + "/passkey", headers=HEADERS,
+                           json={"attempt": step["attempt"], "credential": {}})
+
+    assert login_with_code("incorrect").status_code == 401
+    credential_ids = iter([b"first-passkey", b"replacement-passkey"])
+    monkeypatch.setattr(platform_passkeys, "verify_registration_response", lambda **_: SimpleNamespace(
+        credential_id=next(credential_ids), credential_public_key=b"test-public-key", sign_count=0,
+    ))
+    step = login_with_code(enrollment).json()
+    assert step["ceremony"] == "register"
+    assert client.get(MEMBERS).status_code == 401
+    issued = complete(step)
+    assert issued.status_code == 200
+    recovery = issued.json()["recovery_code"]
+    assert issued.headers["cache-control"] == "private, no-store"
+    assert complete(step).status_code == 401
+    assert client.get(MEMBERS).status_code == 200
+
+    monkeypatch.delenv("FOMIZERO_PLATFORM_OWNER_ENROLLMENT_DIGEST")
+    monkeypatch.delenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION")
+    assert legacy.get(MEMBERS).status_code == 401
+    assert login_with_code(enrollment).status_code == 401
+    assert client.post(SESSION + "/logout", headers=HEADERS).status_code == 204
+    step = login().json()
+    assert step["ceremony"] == "authenticate"
+    assert client.get(MEMBERS).status_code == 401
+    monkeypatch.setattr(platform_passkeys, "verify_authentication_response", lambda **_: SimpleNamespace(
+        credential_id=b"first-passkey", new_sign_count=1,
+    ))
+    assert complete(step).status_code == 204
+    old_session = TestClient(app, base_url=ORIGIN, cookies=dict(client.cookies))
+
+    replacement = complete(login_with_code(recovery).json())
+    assert replacement.status_code == 200
+    assert replacement.json()["recovery_code"] != recovery
+    assert login_with_code(recovery).status_code == 401
+    assert old_session.get(MEMBERS).status_code == 401
+    assert client.get(MEMBERS).status_code == 200
+    assert legacy.get("/store-auth").status_code == 200
 
 
 def test_owner_origin_is_explicit_for_staging(monkeypatch):

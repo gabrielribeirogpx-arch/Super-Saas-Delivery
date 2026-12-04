@@ -22,20 +22,28 @@ def owner_ids() -> set[str]:
     return (owners & operators) - {""}
 
 
-def dedicated_session_required(user_id: int) -> bool:
+def enrollment_digest() -> str:
+    return os.getenv("FOMIZERO_PLATFORM_OWNER_ENROLLMENT_DIGEST", "").strip()
+
+
+def dedicated_session_required(user: AdminUser) -> bool:
     return (
-        os.getenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION") == "1"
-        and str(user_id) in owner_ids()
+        str(user.id) in owner_ids()
+        and (user.passkey_id is not None or bool(enrollment_digest())
+             or os.getenv("FOMIZERO_PLATFORM_OWNER_REQUIRE_DEDICATED_SESSION") == "1")
     )
 
 
-def require_platform_origin(request: Request) -> None:
-    allowed_origin = (
+def platform_origin() -> str:
+    return (
         STAGING_PLATFORM_ORIGIN
         if os.getenv("FOMIZERO_PLATFORM_OWNER_ORIGIN") == STAGING_PLATFORM_ORIGIN
         else PLATFORM_ORIGIN
     )
-    if request.headers.get("origin") != allowed_origin:
+
+
+def require_platform_origin(request: Request) -> None:
+    if request.headers.get("origin") != platform_origin():
         raise HTTPException(403, "Use o endereço oficial da Central de Operações.")
 
 
@@ -46,7 +54,10 @@ def _serializer():
 
 
 def set_session(response: Response, user: AdminUser) -> None:
-    token = _serializer().dumps({"user_id": user.id, "credential_version": user.credential_version or 0})
+    token = _serializer().dumps({
+        "user_id": user.id, "credential_version": user.credential_version or 0,
+        "passkey_version": user.passkey_version or 0,
+    })
     response.set_cookie(COOKIE, token, max_age=MAX_AGE_SECONDS, **COOKIE_OPTIONS)
     response.headers["Cache-Control"] = "private, no-store"
 
@@ -69,6 +80,8 @@ def authenticate(request: Request, db: Session, token: str) -> AdminUser:
         raise expired
     user = db.get(AdminUser, user_id)
     if (user is None or not user.active or user.role.lower() not in {"admin", "owner"}
-            or payload["credential_version"] != (user.credential_version or 0)):
+            or payload["credential_version"] != (user.credential_version or 0)
+            or payload.get("passkey_version", 0) != (user.passkey_version or 0)
+            or (user.passkey_id is None and enrollment_digest())):
         raise expired
     return user

@@ -18,6 +18,7 @@ import { isOperationsHost } from "@/lib/platformDomains";
 import { ScopedSupportContext, SupportQueue } from "../SupportCases";
 
 const fieldClass = "grid gap-2 text-sm font-semibold text-slate-800";
+const ownerPath = "/api/platform/owner-session";
 const headers = { "X-Platform-Support": "1" };
 const path = (suffix: string) => window.location.origin + "/api/platform/team/session" + suffix;
 
@@ -42,6 +43,9 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
   const [needsEnrollment, setNeedsEnrollment] = useState(false);
   const [onOperationsHost, setOnOperationsHost] = useState(false);
   const [ownerAccess, setOwnerAccess] = useState(false);
+  const [showOwnerCode, setShowOwnerCode] = useState(false);
+  const [ownerCode, setOwnerCode] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
   const session = useQuery({
     queryKey: ["team-session"], retry: false,
     queryFn: () => api.get<{ name: string; role: string; has_stores?: boolean }>(path("")),
@@ -78,8 +82,21 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     onSuccess: continueAccess,
   });
   const ownerLogin = useMutation({
-    mutationFn: () => api.post("/api/platform/owner-session/login", { email, password }, headers),
-    onSuccess: () => window.location.assign("/operacoes"),
+    mutationFn: () => api.post<PasskeyChallenge | { enrollment_required: true } | undefined>(
+      ownerPath + "/login", { email, password, ...(showOwnerCode ? { code: ownerCode.trim() } : {}) }, headers,
+    ),
+    onSuccess: (result) => {
+      if (!result) {
+        window.location.assign("/operacoes");
+      } else if ("enrollment_required" in result) {
+        setShowOwnerCode(true);
+      } else {
+        setOwnerCode("");
+        setPassword("");
+        setShowPassword(false);
+        setChallenge(result);
+      }
+    },
   });
   const exchange = useMutation({
     mutationFn: () => api.post<AccessResult>(path("/exchange"), { token, password }, headers),
@@ -90,9 +107,22 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
       const credential = step.ceremony === "register"
         ? await startRegistration({ optionsJSON: step.options })
         : await startAuthentication({ optionsJSON: step.options });
-      await api.post(path("/passkey"), { attempt: step.attempt, credential }, headers);
+      return api.post<{ recovery_code: string } | undefined>(
+        ownerAccess ? ownerPath + "/passkey" : path("/passkey"), { attempt: step.attempt, credential }, headers,
+      );
     },
-    onSuccess: refreshSession,
+    onSuccess: (result) => {
+      if (ownerAccess) {
+        if (result?.recovery_code) {
+          setRecoveryCode(result.recovery_code);
+          setChallenge(null);
+        } else {
+          window.location.assign("/operacoes");
+        }
+        return;
+      }
+      return refreshSession();
+    },
   });
   const logout = useMutation({
     mutationFn: () => api.post(path("/logout"), undefined, headers),
@@ -105,10 +135,13 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     if (value) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   }, []);
 
-  const accessError = ownerAccess ? ownerLogin.error : passkey.error ?? exchange.error ?? login.error ?? request.error;
+  const accessError = ownerAccess ? passkey.error ?? ownerLogin.error : passkey.error ?? exchange.error ?? login.error ?? request.error;
   const submitting = request.isPending || login.isPending || ownerLogin.isPending;
   function switchAccess(owner: boolean) {
     setOwnerAccess(owner);
+    setOwnerCode("");
+    setShowOwnerCode(false);
+    passkey.reset();
     setPassword("");
     setShowPassword(false);
     setRecovering(false);
@@ -117,8 +150,8 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
     login.reset();
     ownerLogin.reset();
   }
-  const signedIn = session.isSuccess && !token && !challenge;
-  const title = challenge ? (challenge.ceremony === "register" ? "Cadastre sua passkey" : "Confirme sua passkey") : token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
+  const signedIn = session.isSuccess && !ownerAccess && !token && !challenge;
+  const title = recoveryCode ? "Guarde seu código de recuperação" : challenge ? (challenge.ceremony === "register" ? "Cadastre sua passkey" : "Confirme sua passkey") : token ? "Defina sua senha" : recovering ? "Recupere seu acesso" : "Central de Operações";
   if (signedIn) {
     const { name, role, has_stores: hasStores } = session.data;
     return (
@@ -171,10 +204,10 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
       <header className="border-b border-slate-100 bg-gradient-to-b from-white to-rose-50/40 px-5 pb-5 pt-6 text-center sm:px-8 sm:pb-6 sm:pt-8">
         <Image className="mx-auto" src="/brand/fomizero-horizontal.svg" width={130} height={38} alt="Fomizero" priority />
         <h1 id="operator-access-title" className="mt-5 text-lg font-semibold leading-snug text-slate-800 sm:text-xl">{title}</h1>
-        <p className="mt-1 text-sm leading-snug text-slate-600">{challenge ? "Use a biometria, o PIN do dispositivo ou uma chave de segurança." : token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : ownerAccess ? "Acesso de super admin" : "Acesso de operador convidado"}</p>
+        <p className="mt-1 text-sm leading-snug text-slate-600">{recoveryCode ? "Você precisará deste código e da sua senha para cadastrar uma nova passkey se perder o acesso ao dispositivo." : challenge ? "Use a biometria, o PIN do dispositivo ou uma chave de segurança." : token ? "Crie a senha que você usará nos próximos acessos." : recovering ? "Solicite um link para criar ou redefinir sua senha." : ownerAccess ? "Acesso de super admin" : "Acesso de operador convidado"}</p>
       </header>
       <div className="space-y-4 p-5 sm:p-8">
-        {onOperationsHost && !token && !challenge && !recovering && (
+        {onOperationsHost && !recoveryCode && !token && !challenge && !recovering && (
           <div className="grid grid-cols-2 gap-2" role="group" aria-label="Tipo de acesso">
             <Button type="button" variant={ownerAccess ? "outline" : "secondary"} aria-pressed={!ownerAccess}
               disabled={submitting} onClick={() => switchAccess(false)}>Operador convidado</Button>
@@ -182,13 +215,21 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
               disabled={submitting} onClick={() => switchAccess(true)}>Super admin</Button>
           </div>
         )}
-        {challenge ? (
+        {recoveryCode ? (
+          <div className="grid gap-4">
+            <code className="break-all rounded-lg bg-slate-100 p-3 text-sm text-slate-900">{recoveryCode}</code>
+            <p className="text-sm text-slate-600">O código é de uso único. Guarde-o em um gerenciador de senhas ou em outro local seguro.</p>
+            <Button type="button" className="h-11 w-full" onClick={() => { setRecoveryCode(""); window.location.replace("/operacoes"); }}>
+              Guardei o código
+            </Button>
+          </div>
+        ) : challenge ? (
           <div className="grid gap-2">
             <Button type="button" className="h-11 w-full" disabled={passkey.isPending} onClick={() => passkey.mutate(challenge)}>
               {passkey.isPending ? "Aguardando confirmação…" : challenge.ceremony === "register" ? "Cadastrar passkey" : "Continuar com passkey"}
             </Button>
             <Button type="button" variant="ghost" disabled={passkey.isPending} onClick={() => {
-              setRecovering(challenge.ceremony === "register");
+              setRecovering(!ownerAccess && challenge.ceremony === "register");
               setChallenge(null);
               passkey.reset();
               void session.refetch();
@@ -234,11 +275,24 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
                 </button>
               </span>
             </div>}
+            {ownerAccess && showOwnerCode && (
+              <label className={fieldClass}>Código de ativação ou recuperação
+                <Input type="password" required maxLength={128} autoComplete="off" value={ownerCode}
+                  onChange={(event) => setOwnerCode(event.target.value)} />
+              </label>
+            )}
             <div className="grid gap-2">
               <Button type="submit" className="h-11 w-full gap-2" disabled={submitting}>
                 {recovering ? (request.isPending ? "Enviando…" : "Enviar link de recuperação") : (submitting ? "Entrando…" : "Entrar")}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
+              {ownerAccess && (
+                <Button type="button" variant="ghost" disabled={submitting} onClick={() => {
+                  setShowOwnerCode(!showOwnerCode);
+                  setOwnerCode("");
+                  ownerLogin.reset();
+                }}>{showOwnerCode ? "Voltar ao login" : "Usar código de ativação ou recuperação"}</Button>
+              )}
               {!ownerAccess && <Button type="button" variant="ghost" className="justify-self-center text-slate-700" disabled={submitting} onClick={() => {
                 setRecovering(!recovering);
                 setNeedsEnrollment(false);
@@ -258,11 +312,11 @@ function OperatorAccess({ cache }: { cache: QueryClient }) {
         {exchange.error instanceof ApiError && exchange.error.status === 401 && <Button variant="outline" onClick={() => {
           setToken(""); setPassword(""); setConfirmation(""); setRecovering(true); exchange.reset();
         }}>Solicitar recuperação</Button>}
-        <div className="border-t border-slate-100 pt-4">
+        {!recoveryCode && <div className="border-t border-slate-100 pt-4">
           <Link className="inline-flex items-center gap-2 rounded text-sm font-medium text-slate-600 hover:text-slate-950 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-600" href="/operacoes">
             <ArrowLeft className="size-4" aria-hidden="true" />Voltar à Central
           </Link>
-        </div>
+        </div>}
       </div>
     </section>
   </main>;
