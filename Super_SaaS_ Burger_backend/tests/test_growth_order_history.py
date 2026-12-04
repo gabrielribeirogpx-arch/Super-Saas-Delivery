@@ -1,3 +1,5 @@
+import csv
+import io
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 
@@ -9,10 +11,12 @@ from test_billing_phase2 import db
 from app.core.database import get_db
 from app.deps import require_admin_user
 from app.models.admin_user import AdminUser
+from app.models.finance import OrderPayment
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.tenant import Tenant
 from app.routers.orders import router
+from app.routers.reports import router as reports_router
 from app.services.order_history import history_page, history_overview
 
 
@@ -92,7 +96,7 @@ def test_empty_overview_and_pages(db):
 
 
 @pytest.mark.parametrize(("tenant_id", "role"), [(1, "admin"), (2, "cashier")])
-def test_authorized_order_item_detail_returns_only_items_from_the_active_store(db, tenant_id, role):
+def test_authorized_order_reads_and_exports_follow_the_active_store(db, tenant_id, role):
     created = datetime(2026, 10, 23, 12)
     own_id = add_order(db, tenant=tenant_id, number=31).id
     other_id = add_order(db, tenant=3 - tenant_id, number=31).id
@@ -103,6 +107,10 @@ def test_authorized_order_item_detail_returns_only_items_from_the_active_store(d
                   quantity=2, unit_price_cents=600, subtotal_cents=1200, created_at=created),
         OrderItem(id=21, tenant_id=3 - tenant_id, order_id=other_id, name="Item de outra loja",
                   quantity=1, unit_price_cents=3400, subtotal_cents=3400, created_at=created),
+        OrderPayment(tenant_id=tenant_id, order_id=own_id, amount_cents=1700,
+                     method="pix", status="paid", paid_at=created),
+        OrderPayment(tenant_id=3 - tenant_id, order_id=other_id, amount_cents=3400,
+                     method="pix", status="paid", paid_at=created),
     ])
     actor = db.get(AdminUser, tenant_id)
     actor.role = role
@@ -111,6 +119,7 @@ def test_authorized_order_item_detail_returns_only_items_from_the_active_store(d
 
     app = FastAPI()
     app.include_router(router)
+    app.include_router(reports_router)
     app.dependency_overrides[get_db] = lambda: db
     app.dependency_overrides[require_admin_user] = lambda: actor
 
@@ -121,6 +130,33 @@ def test_authorized_order_item_detail_returns_only_items_from_the_active_store(d
 
     with TestClient(app) as client:
         response = client.get(f"/api/orders/{own_id}/items")
+
+        listing = client.get(f"/api/orders/{tenant_id}")
+        assert listing.status_code == 200
+        assert [row["id"] for row in listing.json()] == [own_id]
+
+        search = client.get(f"/api/orders/{tenant_id}/search", params={"order_number": "31"})
+        assert search.status_code == 200
+        assert search.json()["total"] == 1
+        assert [row["id"] for row in search.json()["items"]] == [own_id]
+
+        day = created.date().isoformat()
+        query = {"from": day, "to": day}
+        items_csv = client.get("/api/reports/export/top-items.csv", params=query)
+        assert items_csv.status_code == 200
+        assert items_csv.headers["content-type"].startswith("text/csv")
+        items = list(csv.DictReader(io.StringIO(items_csv.text)))
+        assert [(row["item_name"], int(row["gross_revenue_cents"])) for row in items] == [
+            ("Primeiro item", 1200), ("Segundo item", 500),
+        ]
+
+        financial_csv = client.get("/api/reports/export/financial.csv", params=query)
+        assert financial_csv.status_code == 200
+        assert financial_csv.headers["content-type"].startswith("text/csv")
+        totals = list(csv.DictReader(io.StringIO(financial_csv.text)))
+        assert [(row["date"], int(row["orders_count"]), int(row["gross_revenue_cents"])) for row in totals] == [
+            (day, 1, 1700),
+        ]
 
     assert response.status_code == 200
     first, second = response.json()
