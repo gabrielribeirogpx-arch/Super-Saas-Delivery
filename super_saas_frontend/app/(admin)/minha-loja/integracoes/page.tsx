@@ -350,9 +350,7 @@ function IntegrationsContent() {
       {owner && (
         <Card className="rounded-2xl border-slate-200 shadow-sm">
           <CardContent className="flex items-start gap-3 p-5 sm:p-6">
-            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700">
-              <Truck className="size-5" aria-hidden="true" />
-            </span>
+            <img src="/brand/delmatch.jpg" width={40} height={40} alt="" className="size-10 shrink-0 rounded-xl object-contain" />
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-semibold tracking-tight text-slate-950">Del Match</h2>
