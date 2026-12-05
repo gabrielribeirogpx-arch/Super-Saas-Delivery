@@ -15,12 +15,14 @@ class NativeDispatchReservation(Base):
         sa.ForeignKeyConstraint(["order_id", "tenant_id"], ["orders.id", "orders.tenant_id"]),
         sa.CheckConstraint("provider IN ('own', 'ifood', '99entrega', 'delmatch')",
                            name="ck_native_dispatch_provider"),
+        sa.Index("uq_native_dispatch_delmatch_reference", "delmatch_reference", unique=True),
     )
 
     tenant_id = sa.Column(sa.Integer, primary_key=True)
     order_id = sa.Column(sa.Integer, primary_key=True)
     provider = sa.Column(sa.String(16), nullable=False)
     delmatch_confirmed = sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
+    delmatch_reference = sa.Column(sa.String(32))
     created_at = sa.Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now())
 
 

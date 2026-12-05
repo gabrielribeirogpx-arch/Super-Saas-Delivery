@@ -1,19 +1,24 @@
-# Del Match · revisão da prévia em Entregas
+# Del Match · cadastro manual em Entregas
 
 ## Estado atual
 
-O app fornece prévia autenticada para o proprietário da loja elegível em
-homologação. O botão valida o pedido e confirma que nenhuma entrega foi
-enviada. A prévia é somente leitura. Produção e a configuração padrão ficam
-desligadas. O app não envia, consulta, lista, repete nem cancela pedidos na
-Del Match. A reconciliação positiva existe apenas na fixture de testes.
+O app fornece prévia autenticada e sem efeitos externos. Após validação,
+o proprietário da loja piloto pode confirmar explicitamente o envio quando
+a chave separada de cadastro estiver ativa em homologação. Por padrão, o
+cadastro está desligado. O transporte aceita somente o POST HTTPS fixo de
+homologação, sem redirecionamento, proxy de ambiente, retry ou autenticação
+em URL. O token da loja entra em `merchant.restaurantId`. A referência
+alfanumérica de 32 caracteres é gerada e registrada uma única vez na reserva
+antes de qualquer I/O. O identificador visual do pedido não participa.
 
-Entregas exibe a reserva local da loja piloto. “Aguardando confirmação da
-Del Match” bloqueia despacho próprio, iFood On-Demand e 99Entrega para o
-mesmo pedido. A confirmação correlacionada no simulador passa para “Entrega
-solicitada”. Os dois estados preservam a reserva. “Entrega solicitada” não
-indica atribuição ou deslocamento de entregador. Cotações, consultas e ações
-de marketplace fora do escopo seguem seus fluxos.
+Entregas mostra “Solicitação enviada à Del Match” após persistir HTTP 200
+JSON com `success: true` estritamente booleano. É o aceite do cadastro pelo
+endpoint. O status de aceite ou deslocamento do entregador permanece
+desconhecido. Qualquer outro retorno deixa “Aguardando confirmação da
+Del Match” e orienta conferir a referência no painel da mesma loja.
+A reserva bloqueia entrega própria, iFood On-Demand e 99Entrega antes
+de nova contratação. Cotações e ações de marketplace fora do escopo
+seguem seus fluxos.
 
 Gabriel executou o **único POST fictício autorizado** pelo utilitário
 Windows, com resultado `post_aceito_consulta_pendente`. O primeiro GET
@@ -25,9 +30,9 @@ O diagnóstico não detectou correspondência nos campos estruturados
 que inspeciona. O resultado registra o status retornado pelo provedor.
 A identidade e o aceite da entrega continuam sem comprovação.
 
-O app não possui adaptador GET nem interpreta esse status. A regressão
-entrega o formato sanitizado à fixture de reconciliação e verifica que ela
-conserva a reserva pendente, mesmo após reiniciar a aplicação de teste.
+O cadastro manual não possui adaptador GET nem interpreta esse status.
+A regressão entrega o formato sanitizado à fixture de reconciliação e
+verifica que ela conserva a reserva pendente, mesmo após reiniciar a aplicação de teste.
 O caminho normal do app continua lendo e aplicando a guarda local.
 
 Uma evidência independente pode vir de um painel de homologação já
@@ -37,7 +42,7 @@ não foi verificada. Essa evidência fecharia a revisão manual deste
 ensaio. A confirmação automática continuaria dependendo de uma
 resposta de consulta com identidade verificável.
 
-## Ativação futura da prévia, somente para a loja piloto
+## Homologação futura, somente para a loja piloto
 
 1. Aprovar uma homologação segregada com configuração de ambiente reconhecida
    como staging. Confirmar as revisões aditivas da reserva em ensaio
@@ -53,38 +58,50 @@ resposta de consulta com identidade verificável.
 4. Ativar `DEL_MATCH_PREVIEW_ENABLED=1` apenas no ambiente aprovado.
    O acesso continua condicionado ao vínculo da loja e à sessão de
    proprietário. Validar loja off e usuário sem permissão separadamente.
-   Nenhum desses passos está sendo aplicado por este rascunho.
+5. Para ensaiar apenas offline, apontar o teste para o stub e confirmar
+   que a prévia não chama o transporte. Uma homologação externa futura
+   exige autorização específica, provisionamento privado de token exclusivo
+   da mesma loja e um novo pedido fictício identificado. O pedido fictício
+   anterior permanece em revisão e não deve ser reenviado.
+6. Depois de aprovar esse ensaio, configurar `DEL_MATCH_SEND_TENANT_ID` com
+   apenas o ID da loja e `DEL_MATCH_SEND_ENABLED=1`. A guarda deve estar
+   ativa para a mesma loja em todos os processos que despacham pedidos.
+   Nenhum desses passos foi aplicado nesta revisão.
 
 ## Pendência, observação e rollback
 
 Não repetir o cadastro nem liberar envio por outro provedor enquanto a
-reserva estiver pendente. Timeout, 404, redirect, duplicata e identidade
-ausente ou divergente exigem revisão manual. O avanço depende de evidência
+reserva estiver pendente. Timeout, 5xx, resposta negativa ou ambígua,
+redirect, duplicata, interrupção e identidade ausente ou divergente exigem
+revisão manual. O avanço depende de evidência
 inequívoca da mesma conta, ambiente e referência. A consulta externa não
-faz parte desta entrega.
+faz parte deste recorte.
 
 Acompanhar, de forma sanitizada, contagens de reservas e estados, bloqueios
 de contratação e erros da prévia por loja. Não registrar referência,
 token, corpo, endereço ou dados do cliente. Para suspender só a loja piloto,
 remover seu vínculo cifrado da configuração de prévia. Não retirar a loja
-da guarda de despacho enquanto houver reserva ativa. Para suspender toda a
-prévia, desligar `DEL_MATCH_PREVIEW_ENABLED`. A revisão de interface pode
-ser revertida separadamente. Preservar a guarda e a tabela até reconciliar
-as reservas. O downgrade que remove a tabela recusa executá-lo com reservas
+da guarda de despacho enquanto houver reserva ativa. Para suspender o
+cadastro, desligar primeiro `DEL_MATCH_SEND_ENABLED`. Isso mantém a prévia,
+as reservas e a guarda dos provedores. Para suspender também a prévia,
+desligar `DEL_MATCH_PREVIEW_ENABLED`. A revisão de interface pode ser
+revertida separadamente. Preserve a guarda, a tabela, a coluna de
+referência e seus valores durante o rollback. O downgrade da coluna recusa
+remover referências existentes e o da tabela recusa remover reservas
 presentes. Nunca apagar a reserva para permitir novo despacho.
 
 ## Critérios de aceite
 
-- O proprietário da loja habilitada consegue validar o pedido fictício
-  sem criar intenção, reserva ou despacho pela prévia. Outra loja, usuário
-  sem permissão e produção não veem a prévia.
-- Reserva pendente persiste após reinício e bloqueia entrega própria,
-  iFood On-Demand e 99Entrega antes da criação. Cotações e consultas continuam
-  disponíveis e pedidos sem reserva mantêm o fluxo normal.
-- Sem prova de identidade mantém-se a pendência. Uma prova positiva na
-  fixture muda apenas o rótulo para “Entrega solicitada”.
-- Nenhuma rota de envio, reenvio, lookup externo ou alteração de flags
-  faz parte deste rascunho. Utilitários e estados locais ficam fora do diff.
+- Prévia somente leitura. O envio manual exige confirmação, proprietário,
+  pedido interno pronto, pagamento integral, guarda ativa e vínculo de
+  credencial exclusivo da loja selecionada em homologação.
+- Um único POST por pedido com reserva comprometida antes da rede. Cliques
+  simultâneos, resultado incerto e reinício preservam a mesma referência e
+  não geram nova tentativa. Os outros provedores respeitam a reserva.
+- Somente o aceite lógico documentado muda o estado para solicitação
+  enviada. A consulta anterior sem identidade não reconcilia a reserva.
+- Produção e lojas sem a chave de envio não podem cadastrar. O app não
+  sincroniza status nem libera reservas automaticamente.
 
 ## Regressões reproduzíveis
 
@@ -104,3 +121,10 @@ papel local `fz_fixture` e socket 55432 em diretório privado
 diretório. Os testes criam e removem somente tabelas sintéticas. No frontend,
 rode `node --test tests/delMatchPreview.test.cjs` após instalar as
 dependências. A confirmação sintética e o simulador ficam apenas na suíte.
+
+A suíte confirma o contrato com um stub de `HTTPSConnection`, incluindo
+URL fixa, TLS com validação de hostname, payload sintético, timeout, HTTP
+301/400/503, falha lógica, interrupção, clique concorrente e reinício da
+aplicação. O teste de migração usa uma tabela descartável. O ensaio de
+navegador pode servir o módulo real da tela Entregas localmente com sessão,
+pedidos e respostas sintéticas. Nenhum dos ensaios requer credencial real.

@@ -492,16 +492,17 @@ def list_delivery_orders_admin(
     if result and pilot_enabled(tenant_id) and delmatch_preview_available(user):
         reservations = db.query(
             NativeDispatchReservation.order_id, NativeDispatchReservation.delmatch_confirmed,
+            NativeDispatchReservation.delmatch_reference,
         ).filter(
             NativeDispatchReservation.tenant_id == tenant_id,
             NativeDispatchReservation.provider == "delmatch",
             NativeDispatchReservation.order_id.in_([row["id"] for row in result]),
         ).all()
-        states = {order_id: "requested" if confirmed else "pending"
-                  for order_id, confirmed in reservations}
+        states = {order_id: ("requested" if confirmed else "pending", reference)
+                  for order_id, confirmed, reference in reservations}
         for row in result:
             if row["id"] in states:
-                row["delmatch_dispatch"] = states[row["id"]]
+                row["delmatch_dispatch"], row["delmatch_reference"] = states[row["id"]]
     return result
 
 

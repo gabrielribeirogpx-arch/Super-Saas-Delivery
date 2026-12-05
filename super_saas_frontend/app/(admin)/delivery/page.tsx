@@ -23,6 +23,7 @@ interface DeliveryAddress {
 }
 
 interface DeliveryOrder {
+  delmatch_reference?: string | null;
   delmatch_dispatch?: "pending" | "requested";
   id: number;
   daily_order_number?: number | null;
@@ -202,9 +203,9 @@ export default function DeliveryPage() {
                   <IFoodOnDemandAction dispatchBlocked={Boolean(order.delmatch_dispatch)} orderId={order.id} tenantId={session.tenant_id} hasShipment={Boolean(order.ifood_on_demand)}
                     refresh={() => { void ordersQuery.refetch(); }} />
                 )}
-                <DelMatchDispatchStatus state={order.delmatch_dispatch} />
+                <DelMatchDispatchStatus state={order.delmatch_dispatch} reference={order.delmatch_reference} />
                 {session?.role === "owner" && session.tenant_id && isReady && (
-                  <DelMatchPreview key={`${session.tenant_id}:${order.id}`} orderId={order.id} tenantId={session.tenant_id} />
+                  <DelMatchPreview key={`${session.tenant_id}:${order.id}`} orderId={order.id} tenantId={session.tenant_id} state={order.delmatch_dispatch} />
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button

@@ -56,28 +56,33 @@ def prepare_delivery_preview(db, order, minutes):
             **({"minutes": minutes} if minutes is not None else {})}
 
 
-def delmatch_preview_available(user):
+def delmatch_staging_token(user):
     railway_env = os.getenv("RAILWAY_ENVIRONMENT_NAME", "").strip().lower()
     if (not config.IS_STAGE or config.IS_PROD
             or railway_env not in {"", "stage", "staging", "homolog"}
             or os.getenv("DEL_MATCH_PREVIEW_ENABLED") != "1"
             or user.role.strip().lower() != "owner" or not user.active):
-        return False
+        return None
     try:
         encrypted = json.loads(os.getenv("DEL_MATCH_STAGING_CONNECTIONS", "{}"))
         if not isinstance(encrypted, dict):
-            return False
+            return None
         entry = encrypted.get(str(user.tenant_id))
         if not isinstance(entry, str):
-            return False
+            return None
         cipher = Fernet(os.environ["DEL_MATCH_CONNECTION_KEY"].encode())
         connection = json.loads(cipher.decrypt(entry.encode()))
-        return (
+        if (
             isinstance(connection, dict)
             and connection.get("tenant_id") == user.tenant_id
             and connection.get("environment") == "staging"
             and isinstance(connection.get("restaurant_token"), str)
             and bool(connection["restaurant_token"].strip())
-        )
+        ):
+            return connection["restaurant_token"]
     except (ValueError, KeyError, InvalidToken):
-        return False
+        return None
+
+
+def delmatch_preview_available(user):
+    return delmatch_staging_token(user) is not None

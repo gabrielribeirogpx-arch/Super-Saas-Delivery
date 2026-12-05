@@ -29,6 +29,7 @@ interface DeliveryAddress {
 }
 
 interface DeliveryOrder {
+  delmatch_reference?: string | null;
   delmatch_dispatch?: "pending" | "requested";
   id: number;
   daily_order_number?: number | null;
@@ -405,9 +406,9 @@ export default function AdminDeliveryPage() {
                 ownDispatch={order.ifood_on_demand ? undefined : renderDispatch}
                 refresh={() => { void ordersQuery.refetch(); }} />
             ) : isReady && !order.ifood_on_demand ? renderDispatch(false) : null}
-            <DelMatchDispatchStatus state={order.delmatch_dispatch} />
+            <DelMatchDispatchStatus state={order.delmatch_dispatch} reference={order.delmatch_reference} />
             {isOwner && isReady && (
-              <DelMatchPreview key={`${storeId}:${order.id}`} orderId={order.id} tenantId={storeId} />
+              <DelMatchPreview key={`${storeId}:${order.id}`} orderId={order.id} tenantId={storeId} state={order.delmatch_dispatch} />
             )}
             {food99Quote.data?.enabled && isReady && !order.entrega99_delivery && !order.ifood_on_demand && !order.assigned_delivery_user_id && !order.start_delivery_at && (
               <Food99QuoteAction orderId={order.id} dispatchBlocked={Boolean(order.delmatch_dispatch)} />
