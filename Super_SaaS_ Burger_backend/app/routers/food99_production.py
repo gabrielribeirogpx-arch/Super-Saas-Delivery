@@ -75,7 +75,7 @@ def _retain(db, app_id, event, data):
     if not _shop_key(app_shop_id) or order_id is None:
         return _response(400, "invalid order event")
     binding = db.get(Food99ProductionBinding, (app_id, app_shop_id), with_for_update=True)
-    if binding is None or binding.suspended_at is not None:
+    if binding is None or binding.verified_at is None or binding.suspended_at is not None:
         return _response(403, "binding unavailable")
     tenant = db.get(Tenant, binding.tenant_id)
     if tenant is None or not tenant.is_active:
