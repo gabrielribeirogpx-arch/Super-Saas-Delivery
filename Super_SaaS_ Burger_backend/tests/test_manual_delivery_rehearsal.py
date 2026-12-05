@@ -348,8 +348,16 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
     monkeypatch.setattr(admin_ifood_on_demand, "_access", lambda *_: ("synthetic", "fixture-merchant"))
     monkeypatch.setattr(admin_ifood_on_demand.httpx, "post", ifood_post)
 
+    def lookup_without_identity(_):
+        # Sanitized HTTP 200 body observed by the Windows utility. This is
+        # a fixture input only: the product has no Del Match GET adapter.
+        return {
+            "success": True,
+            "response": {"status": "Awaiting acceptance", "message": ""},
+        }
+
     def application():
-        mounted = app(delmatch_send)
+        mounted = app(delmatch_send, lookup=lookup_without_identity)
         mounted.include_router(admin_99entrega.router)
         mounted.include_router(admin_ifood_on_demand.router)
         mounted.include_router(orders.router)
@@ -414,7 +422,24 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
                     assert request(client, provider).status_code == 409
         engine.dispose()
         with TestClient(application()) as client:
-            assert request(client, "own").status_code == 409
+            if winner == "delmatch":
+                path = "/fixture/orders/101/reconcile"
+                assert client.post(path, headers=cookie(20, 2)).status_code == 404
+                pending = result.json()
+                assert pending["status"] == "pending"
+                assert client.post(path, headers=cookie()).json() == pending
+                assert request(client, "delmatch").json() == pending
+                for provider in ("own", "ifood", "99entrega"):
+                    assert request(client, provider).status_code == 409
+                with Session(engine) as db:
+                    reservation = db.get(NativeDispatchReservation, (1, 101))
+                    assert reservation.provider == "delmatch"
+                    assert reservation.delmatch_confirmed is False
+                    assert db.get(ManualDeliveryIntent, pending["intent_id"]).status == "pending"
+                    assert db.get(Order, 101).status == "READY"
+                    assert db.get(NativeDispatchReservation, (2, 102)) is None
+            else:
+                assert request(client, "own").status_code == 409
         assert calls == [winner]
     finally:
         NativeDispatchReservation.__table__.drop(engine)

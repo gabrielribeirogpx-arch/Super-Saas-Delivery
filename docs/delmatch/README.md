@@ -16,12 +16,26 @@ indica atribuição ou deslocamento de entregador. Cotações, consultas e açõ
 de marketplace fora do escopo seguem seus fluxos.
 
 Gabriel executou o **único POST fictício autorizado** pelo utilitário
-Windows, com resultado `post_aceito_consulta_pendente`. O GET da mesma
-referência retornou **HTTP 301, corpo não JSON**. O utilitário parou sem
-seguir o redirect ou encaminhar a credencial ao destino do redirecionamento.
-Esse retorno não comprova ausência, duplicidade ou confirmação da entrega.
-Daniel ainda deve confirmar a URL HTTPS exata da consulta e o esquema
-de resposta que permite correlacionar a conta e a referência.
+Windows, com resultado `post_aceito_consulta_pendente`. O primeiro GET
+retornou HTTP 301 com corpo não JSON. O utilitário encerrou a consulta
+antes do redirecionamento. O GET direto de homologação com barra final
+para a referência gravada retornou HTTP 200, `success: true` booleano,
+`response.status: Awaiting acceptance` e `response.message` vazia.
+O diagnóstico não detectou correspondência nos campos estruturados
+que inspeciona. O resultado registra o status retornado pelo provedor.
+A identidade e o aceite da entrega continuam sem comprovação.
+
+O app não possui adaptador GET nem interpreta esse status. A regressão
+entrega o formato sanitizado à fixture de reconciliação e verifica que ela
+conserva a reserva pendente, mesmo após reiniciar a aplicação de teste.
+O caminho normal do app continua lendo e aplicando a guarda local.
+
+Uma evidência independente pode vir de um painel de homologação já
+autorizado, se ele mostrar no mesmo registro a loja/conta, a referência
+exata e a entrega correspondente. A disponibilidade desse painel ainda
+não foi verificada. Essa evidência fecharia a revisão manual deste
+ensaio. A confirmação automática continuaria dependendo de uma
+resposta de consulta com identidade verificável.
 
 ## Ativação futura da prévia, somente para a loja piloto
 
