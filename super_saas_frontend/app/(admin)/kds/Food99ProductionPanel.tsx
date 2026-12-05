@@ -1,0 +1,90 @@
+"use client";
+
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+import { Button } from "@/components/ui/button";
+
+const root = "/api/kds/99food-production/orders";
+
+type Order = {
+  order_id: string;
+  order_index: number;
+  state: "ready" | "pending" | "accepted" | "unavailable";
+  items: { name: string; quantity: number }[];
+};
+
+export function Food99ProductionPanel({ tenantId, userId }: { tenantId: number; userId: number }) {
+  const [orderId, setOrderId] = useState("");
+  const [printError, setPrintError] = useState(false);
+  const orders = useQuery({
+    queryKey: ["99food-production-references", tenantId, userId],
+    queryFn: () => api.get<{ orders: string[] }>(root),
+    retry: false,
+  });
+  const detail = useQuery({
+    queryKey: ["99food-production-detail", tenantId, userId, orderId],
+    queryFn: () => api.get<Order>(root + "/" + orderId),
+    enabled: Boolean(orderId),
+    retry: false,
+  });
+  const accept = useMutation({
+    mutationFn: () => api.post(root + "/" + orderId + "/accept", { confirm: true }),
+    onSettled: () => detail.refetch(),
+  });
+
+  async function openReceipt() {
+    setPrintError(false);
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) {
+      setPrintError(true);
+      return;
+    }
+    popup.opener = null;
+    try {
+      const markup = await api.get<string>(root + "/" + orderId + "/receipt");
+      const url = URL.createObjectURL(new Blob([markup], { type: "text/html" }));
+      popup.location.replace(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      popup.close();
+      setPrintError(true);
+    }
+  }
+
+  if (!orders.data || orders.isError) return null;
+  const order = detail.isError ? undefined : detail.data;
+
+  return (
+    <section className="space-y-3 rounded-lg border p-4" aria-label="Pedidos 99Food">
+      <h2 className="font-semibold">Pedidos 99Food</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <select aria-label="Pedido 99Food" value={orderId} disabled={accept.isPending}
+          onChange={(event) => { accept.reset(); setOrderId(event.target.value); setPrintError(false); }}>
+          <option value="">Selecione um pedido</option>
+          {orders.data.orders.map((id) => <option key={id} value={id}>{id}</option>)}
+        </select>
+        <Button variant="outline" onClick={() => { void orders.refetch(); if (orderId) void detail.refetch(); }}>
+          Atualizar
+        </Button>
+      </div>
+      {detail.isError && <p role="status">Pedido 99Food indisponível.</p>}
+      {order && (
+        <div className="space-y-2">
+          <p>Pedido 99Food {order.order_id} · Conferência {order.order_index}</p>
+          <ul>{order.items.map((item, index) => <li key={index}>{item.quantity} × {item.name}</li>)}</ul>
+          {order.state === "ready" && (
+            <Button disabled={accept.isPending || detail.isFetching} onClick={() => accept.mutate()}>Aceitar pedido</Button>
+          )}
+          {order.state === "pending" && <p role="status">Aceite pendente de confirmação.</p>}
+          {order.state === "unavailable" && <p role="status">Pedido indisponível para aceite.</p>}
+          {order.state === "accepted" && (
+            <Button variant="outline" onClick={() => void openReceipt()}>Abrir comprovante</Button>
+          )}
+          {accept.isError && <p role="status">Não foi possível confirmar o aceite.</p>}
+          {printError && <p role="status">Não foi possível abrir o comprovante.</p>}
+        </div>
+      )}
+    </section>
+  );
+}

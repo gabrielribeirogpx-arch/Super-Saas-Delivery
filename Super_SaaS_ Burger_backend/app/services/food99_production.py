@@ -4,8 +4,11 @@ import os
 from datetime import datetime, timezone
 from typing import Protocol
 
+import json
+
 from sqlalchemy.dialects.postgresql import insert
 
+from app.models.admin_audit_log import AdminAuditLog
 from app.models.food99_production import Food99ProductionBinding, Food99ProductionOrderReceipt
 from app.models.tenant import Tenant
 from app.routers.food99_production import _id, _shop_key
@@ -151,24 +154,33 @@ class ProductionFood99:
         )
 
     def inspect(self, app_shop_id, order_id):
+        return self.review(app_shop_id, order_id)[0]
+
+    def review(self, app_shop_id, order_id):
         with self.sessions.begin() as db:
             receipt = self._receipt(db, app_shop_id, order_id)
-            if receipt.confirmation_state == "accepted":
-                return "accepted"
             detail = self._detail(receipt)
+            if receipt.confirmation_state == "accepted":
+                return "accepted", detail
             if detail["shop_confirm_time"] > 0:
                 if receipt.confirmation_state == "pending":
                     receipt.confirmation_state = "accepted"
-                return "accepted"
-            return receipt.confirmation_state or ("ready" if self._open(receipt, detail) else "unavailable")
+                return "accepted", detail
+            return (receipt.confirmation_state or ("ready" if self._open(receipt, detail) else "unavailable")), detail
 
-    def manual_accept(self, app_shop_id, order_id):
+    def manual_accept(self, app_shop_id, order_id, *, actor_id=None):
         """Called only after operator authorization and explicit action by a trusted caller."""
         with self.sessions.begin() as db:
             receipt = self._receipt(db, app_shop_id, order_id)
             if receipt.confirmation_state or not self._open(receipt, self._detail(receipt)):
                 raise Food99Unavailable()
             receipt.confirmation_state = "pending"
+            if actor_id is not None:
+                db.add(AdminAuditLog(
+                    tenant_id=self.tenant_id, user_id=actor_id, action="food99.manual_accept_requested",
+                    entity_type="food99_production_order",
+                    meta_json=json.dumps({"order_id": receipt.order_id}),
+                ))
 
         # Commit intent before attempting the POST. Serialize dispatch with
         # revocation. A crash or rollback after this point leaves pending.

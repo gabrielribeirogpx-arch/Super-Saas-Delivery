@@ -314,3 +314,99 @@ def test_wrong_detail_and_expired_post_token_stay_fail_closed(client):
     with pytest.raises(Food99Unavailable):
         service.manual_accept("alpha", str(ORDER_ID))
     assert provider.posts == 1
+
+
+@pytest.mark.parametrize("cash", [False, True])
+def test_production_kds_receipt_and_manual_accept(client, monkeypatch, cash):
+    from sqlalchemy.orm import sessionmaker
+
+    from app.middleware import tenant_context
+    from app.models.admin_audit_log import AdminAuditLog
+    from app.models.admin_user import AdminUser
+    from app.routers.food99_kds import production_sessions
+    from app.services import admin_auth, food99_production_transport
+
+    http, engine = client
+    sessions = sessionmaker(engine)
+    monkeypatch.setattr(tenant_context, "SessionLocal", sessions)
+    monkeypatch.setitem(app.dependency_overrides, production_sessions, lambda: sessions)
+    monkeypatch.setattr(admin_auth, "ADMIN_SESSION_SECRET", "synthetic-local-signing-key")
+    with sessions.begin() as db:
+        for user_id, tenant_id, role in [(91, 81001, "operator"), (92, 81002, "operator"), (93, 81001, "viewer")]:
+            db.add(AdminUser(id=user_id, tenant_id=tenant_id, email=f"fixture-{user_id}@example.invalid",
+                             name="Fixture", role=role, password_hash="not-used"))
+
+    def operator(user_id, tenant_id):
+        http.cookies.set("admin_session", admin_auth.create_admin_session({"user_id": user_id, "tenant_id": tenant_id}))
+        return {"x-tenant-id": str(tenant_id)}
+
+    root = "/api/kds/99food-production/orders"
+    path = f"{root}/{ORDER_ID}"
+    assert send(http).status_code == send(http).status_code == 200
+    assert http.get(root, headers=operator(91, 81001)).status_code == 404
+    monkeypatch.setenv("FOOD99_PRODUCTION_KDS_ENABLED", "1")
+    assert http.get(root, headers=operator(93, 81001)).status_code == 403
+    assert http.get(path, headers=operator(92, 81002)).status_code == 404
+    assert http.get(root, headers={"x-tenant-id": "81001"}).status_code == 403
+    headers = operator(91, 81001)
+
+    attempt = 0
+    refreshes = 0
+    detail_calls = 0
+    provider_confirmed = False
+
+    def exchange(method, route, params):
+        nonlocal attempt, refreshes, detail_calls, provider_confirmed
+        if route.startswith("/v1/auth/"):
+            assert (params["app_id"], params["app_shop_id"]) == (APP_ID, "alpha")
+            if route.endswith("/refresh"):
+                refreshes += 1
+            return {"errno": 0, "data": {"auth_token": "synthetic-token"}}
+        assert params["auth_token"] == "synthetic-token"
+        assert params["order_id"] == ORDER_ID
+        if route.endswith("/confirm"):
+            assert method == "POST"
+            attempt += 1
+            if cash:
+                raise TimeoutError()
+            provider_confirmed = True
+            return {"errno": 0, "data": True}
+        assert route.endswith("/detail") and method == "GET"
+        detail_calls += 1
+        if detail_calls == 1:
+            return {"errno": 10102}
+        now = int(datetime.now(timezone.utc).timestamp())
+        return {"errno": 0, "data": {
+            "order_id": ORDER_ID, "shop": {"shop_id": 101, "app_shop_id": "alpha"},
+            "status": 200 if provider_confirmed else 100,
+            "create_time": now - 10, "shop_confirm_time": now if provider_confirmed else 0,
+            "order_index": 42, "delivery_type": 1 if cash else 2, "pay_type": 2 if cash else 1,
+            "price": {"real_pay_price": 2675, "items_discount": 300, "delivery_discount": 125,
+                      **({"shop_paid_money": 1400} if cash else {})},
+            "order_items": [{"name": "Fixture <item>", "amount": 1}],
+        }}
+
+    monkeypatch.setattr(food99_production_transport, "_exchange", exchange)
+    assert http.get(root, headers=headers).json() == {"orders": [str(ORDER_ID)]}
+    result = http.get(path, headers=headers).json()
+    assert result["state"] == "ready" and result["order_id"] == str(ORDER_ID)
+    assert (result["order_index"], result["amounts"]["real_pay_price"], refreshes) == (42, 2675, 1)
+    assert http.get(path + "/receipt", headers=headers).status_code == 409
+    assert http.post(path + "/accept", headers=headers, json={"confirm": False}).status_code == 400
+    result = http.post(path + "/accept", headers=headers, json={"confirm": True})
+    assert result.json() == {"state": "pending" if cash else "accepted"}
+    assert http.post(path + "/accept", headers=headers, json={"confirm": True}).status_code == 409
+    assert attempt == 1
+    provider_confirmed = True
+    html = http.get(path + "/receipt", headers=headers)
+    assert html.status_code == 200
+    assert all(text in html.text for text in (str(ORDER_ID), "42", "26,75", "3,00", "1,25", "&lt;item&gt;"))
+    assert ("14,00" in html.text) == cash
+    assert ("Entrega pela 99Food" if cash else "Entrega pela loja") in html.text
+    assert http.get(path + "/receipt", headers=headers).text == html.text
+    assert attempt == 1
+    with sessions() as db:
+        audit = db.scalars(select(AdminAuditLog).where(AdminAuditLog.action == "food99.manual_accept_requested")).one()
+        assert (audit.tenant_id, audit.user_id, json.loads(audit.meta_json)) == (81001, 91, {"order_id": str(ORDER_ID)})
+    assert send(http, kind="shopBindStatus", data={"appShopIDList": ["alpha"], "bindStatus": "unbind"}).status_code == 200
+    assert http.get(path + "/receipt", headers=headers).status_code == 404

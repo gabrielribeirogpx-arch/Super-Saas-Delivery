@@ -49,6 +49,7 @@ from app.routers.merchant_support import router as merchant_support_router
 from app.routers.orders import router as orders_router
 from app.routers.admin_ifood_orders import router as admin_ifood_orders_router
 from app.routers.kds import router as kds_router
+from app.routers.food99_kds import router as food99_kds_router
 from app.routers.delivery import router as delivery_router
 from app.routers.settings import router as settings_router
 from app.routers.auth import router as auth_router
@@ -418,6 +419,7 @@ app.include_router(stripe_billing_router)
 app.include_router(orders_router)
 app.include_router(admin_ifood_orders_router)
 app.include_router(kds_router)
+app.include_router(food99_kds_router)
 app.include_router(delivery_router)
 app.include_router(delivery_api_router)
 app.include_router(ifood_on_demand_router)
