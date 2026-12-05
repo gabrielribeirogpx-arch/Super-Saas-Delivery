@@ -206,6 +206,7 @@ def test_application_preview_fails_closed_and_has_no_dispatch(lab, monkeypatch):
 
     from app.core import config
     from app.main import app
+    from app.middleware import tenant_context
 
     engine, _, cookie = lab
 
@@ -214,6 +215,7 @@ def test_application_preview_fails_closed_and_has_no_dispatch(lab, monkeypatch):
             yield db
 
     monkeypatch.setitem(app.dependency_overrides, get_db, database)
+    monkeypatch.setattr(tenant_context, "SessionLocal", lambda: Session(engine))
     monkeypatch.setattr(config, "IS_STAGE", True)
     monkeypatch.setattr(config, "IS_PROD", False)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")

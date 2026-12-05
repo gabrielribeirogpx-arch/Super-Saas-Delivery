@@ -3,7 +3,7 @@
 from alembic import op
 import sqlalchemy as sa
 
-revision = "20261204_03_delmatch_confirmation"
+revision = "20261204_03_delmatch_confirm"
 down_revision = "20261204_02_native_dispatch"
 branch_labels = None
 depends_on = None

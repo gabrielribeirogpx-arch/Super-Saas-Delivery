@@ -4,7 +4,7 @@ from alembic import op
 import sqlalchemy as sa
 
 revision = "20261205_01_delmatch_reference"
-down_revision = "20261204_03_delmatch_confirmation"
+down_revision = "20261204_03_delmatch_confirm"
 branch_labels = None
 depends_on = None
 
