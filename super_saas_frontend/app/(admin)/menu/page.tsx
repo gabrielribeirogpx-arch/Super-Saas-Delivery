@@ -983,7 +983,7 @@ export default function MenuPage() {
               <details className="rounded-xl border border-slate-200 p-3">
                 <summary className="cursor-pointer text-sm font-semibold">Importar cardápio de marketplace</summary>
                 <div className="mt-3 space-y-2 text-sm">
-                  <a className="block text-brand-700 underline" href="/minha-loja/integracoes?area=cardapio">Importar catálogo do iFood</a>
+                  <a className="block text-brand-700 underline" href="/minha-loja/integracoes/ifood?area=cardapio">Importar catálogo do iFood</a>
                   <p className="text-slate-600">Para outros marketplaces, ajuste o arquivo exportado ao modelo CSV. Os produtos chegam inativos para revisão.</p>
                   <a className="block text-brand-700 underline" download="modelo-cardapio.csv"
                     href={`data:text/csv;charset=utf-8,${encodeURIComponent("\uFEFFcategoria;nome;preco;descricao;foto_url\nLanches;Hambúrguer;25,90;Descrição do produto;\n")}`}>

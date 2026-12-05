@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { IntegrationShortcuts } from "@/components/integration-shortcuts";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -360,6 +361,7 @@ export function Topbar({ notice }: { notice?: string }) {
                 </section>
               );
             })}
+            <IntegrationShortcuts enabled={isOpen} onNavigate={() => setIsOpen(false)} />
           </nav>
           <div className="admin-menu-account shrink-0 border-t border-slate-200 bg-white px-5 pt-4">
             <div className="flex items-center gap-3">

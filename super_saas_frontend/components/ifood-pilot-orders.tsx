@@ -395,7 +395,7 @@ export function IFoodPilotOrders({ tenantId }: { tenantId: number }) {
       <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 space-y-0">
         <CardTitle>{orders.data.pilot === false ? "Pedidos iFood" : "Pedidos iFood · Teste"}</CardTitle>
         <Button asChild variant="outline" size="sm">
-          <Link href="/minha-loja/integracoes">Integração iFood</Link>
+          <Link href="/minha-loja/integracoes/ifood">Integração iFood</Link>
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">
