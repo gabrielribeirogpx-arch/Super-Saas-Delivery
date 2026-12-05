@@ -416,27 +416,31 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
                 return
             assert result.status_code in {200, 202}
             assert [job.result(timeout=5).status_code for job in contenders] == [409] * len(contenders)
-            if winner == "delmatch":
-                def ifood_quote(url, **_):
-                    return httpx.Response(200, request=httpx.Request("GET", url), json={
-                        "id": quote_id, "expirationAt": expiry,
-                        "quote": {"netValue": 5}, "deliveryTime": {"min": 900, "max": 1200},
-                    })
+        engine.dispose()
+        if winner in {"delmatch", "delmatch_real"}:
+            def ifood_quote(url, **_):
+                return httpx.Response(200, request=httpx.Request("GET", url), json={
+                    "id": quote_id, "expirationAt": expiry,
+                    "quote": {"netValue": 5}, "deliveryTime": {"min": 900, "max": 1200},
+                })
 
-                def entrega_quote(_client, path, _payload, **_):
-                    assert path == "/entrega/v1/order/estimate"
-                    return {"id": "fixture-quote", "currency": "BRL", "fee": 100,
-                            "expires_time": 4070908800}
+            def entrega_quote(_client, path, _payload, **_):
+                assert path == "/entrega/v1/order/estimate"
+                return {"id": "fixture-quote", "currency": "BRL", "fee": 100,
+                        "expires_time": 4070908800}
 
-                monkeypatch.setattr(admin_ifood_on_demand.httpx, "get", ifood_quote)
-                monkeypatch.setattr(admin_99entrega, "_token", lambda *_: "synthetic")
-                monkeypatch.setattr(admin_99entrega, "_provider_post", entrega_quote)
+            monkeypatch.setattr(admin_ifood_on_demand.httpx, "get", ifood_quote)
+            monkeypatch.setattr(admin_99entrega, "_token", lambda *_: "synthetic")
+            monkeypatch.setattr(admin_99entrega, "_provider_post", entrega_quote)
+        if winner == "delmatch_real":
+            assert result.json()["state"] == "pending"
+            monkeypatch.delenv("DEL_MATCH_SEND_ENABLED")
+        with TestClient(application()) as client:
+            if winner in {"delmatch", "delmatch_real"}:
                 assert client.post("/api/admin/ifood-on-demand/101/quote", headers=cookie()).status_code == 200
                 assert client.post("/api/admin/99entrega/orders/101/quote", json={}, headers=cookie()).status_code == 200
                 for provider in ("own", "ifood", "99entrega"):
                     assert request(client, provider).status_code == 409
-        engine.dispose()
-        with TestClient(application()) as client:
             if winner == "delmatch":
                 path = "/fixture/orders/101/reconcile"
                 assert client.post(path, headers=cookie(20, 2)).status_code == 404
@@ -456,7 +460,20 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
             else:
                 assert request(client, "own").status_code == 409
                 if winner == "delmatch_real":
-                    assert request(client, winner).json() == result.json()
+                    reference = result.json()["reference"]
+                    assert request(client, winner).status_code == 404
+                    assert client.get("/api/admin/delmatch/availability", headers=cookie()).json() == {
+                        "preview_enabled": True, "dispatch_enabled": False,
+                    }
+                    rows = client.get("/api/delivery/orders", headers=cookie()).json()
+                    pending = next(row for row in rows if row["id"] == 101)
+                    assert pending["delmatch_dispatch"] == "pending"
+                    assert pending["delmatch_reference"] == reference
+                    assert all("delmatch_reference" not in row for row in rows if row["id"] != 101)
+                    with Session(engine) as db:
+                        reservation = db.get(NativeDispatchReservation, (1, 101))
+                        assert reservation.delmatch_reference == reference
+                        assert not reservation.delmatch_confirmed
         assert calls == [winner]
     finally:
         NativeDispatchReservation.__table__.drop(engine)
