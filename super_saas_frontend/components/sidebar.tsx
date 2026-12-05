@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -25,8 +24,6 @@ import {
   Megaphone,
 } from "lucide-react";
 
-import fomizeroLogo from "../public/fomizero-logo.svg";
-
 import { UserIdentity } from "@/components/UserIdentity";
 import { useSession } from "@/hooks/use-session";
 import { authApi } from "@/lib/auth";
@@ -48,6 +45,17 @@ export interface SidebarItem {
     icon?: React.ComponentType<{ className?: string }>;
   }>;
 }
+
+export const storeNavigation = {
+  label: "Minha Loja",
+  icon: Store,
+  children: [
+    { label: "Operação", href: "/minha-loja" },
+    { label: "Integrações", href: "/minha-loja/integracoes" },
+    { label: "Fiscal", href: "/minha-loja/fiscal" },
+    { label: "Instalar app", href: "/install-app", icon: Download },
+  ],
+} satisfies SidebarItem;
 
 export const sidebarItems: SidebarItem[] = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
@@ -71,16 +79,7 @@ export const sidebarItems: SidebarItem[] = [
       { label: "Recompensas", href: "/marketing/rewards" },
     ],
   },
-  {
-    label: "Minha Loja",
-    icon: Store,
-    children: [
-      { label: "Operação", href: "/minha-loja" },
-      { label: "Integrações", href: "/minha-loja/integracoes" },
-      { label: "Fiscal", href: "/minha-loja/fiscal" },
-      { label: "Instalar app", href: "/install-app", icon: Download },
-    ],
-  },
+  storeNavigation,
   { label: "Clientes", href: "/customers", icon: Users },
   { label: "Usuários", href: "/users", icon: Users },
   { label: "Auditoria", href: "/audit", icon: ShieldCheck },
@@ -94,7 +93,6 @@ export function Sidebar() {
   const { data: session } = useSession();
   const [openMenus, setOpenMenus] = useState({
     marketing: false,
-    store: false,
     subscriptions: false,
   });
   const tenantIdFromPath = pathname?.match(/^\/admin\/([^/]+)\//)?.[1] ?? null;
@@ -130,7 +128,7 @@ export function Sidebar() {
     }
   };
 
-  const toggleMenu = (menu: "marketing" | "store" | "subscriptions") => {
+  const toggleMenu = (menu: "marketing" | "subscriptions") => {
     setOpenMenus((prev) => ({
       ...prev,
       [menu]: !prev[menu],
@@ -138,23 +136,10 @@ export function Sidebar() {
   };
 
   return (
-    <aside className="hidden h-screen w-64 flex-col border-r border-slate-200 bg-white px-4 py-6 lg:flex">
-      <Link
-        href={landingHref}
-        aria-label="Início"
-        className="mb-6 flex cursor-pointer justify-center py-2"
-      >
-        <Image
-          src={fomizeroLogo}
-          alt="Fomizero"
-          width={175}
-          height={46}
-          className="h-auto w-full max-w-[160px] object-contain md:max-w-[175px]"
-          priority
-        />
-      </Link>
+    <aside className="admin-sidebar hidden w-64 shrink-0 flex-col border-r border-slate-200 bg-white px-4 py-6 lg:flex">
       <nav className="sidebar-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto pr-1">
         {sidebarItems
+          .filter((item) => item !== storeNavigation)
           .filter((item) => !isDeliveryRole(session?.role) || item.label === "Entregas")
           .filter((item) => item.label !== "Assinaturas" || canReviewBilling(session?.role))
           .map((item) => {
@@ -162,7 +147,7 @@ export function Sidebar() {
 
           if (item.children) {
             const hasActiveChild = item.children.some((child) => pathname === child.href);
-            const menuKey = item.label === "Marketing" ? "marketing" : item.label === "Assinaturas" ? "subscriptions" : "store";
+            const menuKey = item.label === "Marketing" ? "marketing" : "subscriptions";
             const isOpen = openMenus[menuKey];
 
             return (
