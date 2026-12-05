@@ -347,6 +347,22 @@ function IntegrationsContent() {
           )}
         </CardContent>
       </Card>
+      {owner && (
+        <Card className="rounded-2xl border-slate-200 shadow-sm">
+          <CardContent className="flex items-start gap-3 p-5 sm:p-6">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-red-50 text-red-700">
+              <Truck className="size-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-tight text-slate-950">Del Match</h2>
+                <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-900">Em homologação</Badge>
+              </div>
+              <p className="text-sm text-slate-600">Envio de entregas ainda não disponível</p>
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
