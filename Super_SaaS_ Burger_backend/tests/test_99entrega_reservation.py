@@ -45,7 +45,7 @@ def lab(tmp_path):
         engine = sa.create_engine(f"sqlite:///{tmp_path / 'fixture.sqlite'}")
     try:
         tables = [Base.metadata.tables[name] for name in (
-            "tenants", "customers", "coupons", "admin_users", "orders", "order_payments", "order_outbox",
+            "tenants", "customers", "coupons", "admin_users", "orders", "order_items", "order_payments", "order_outbox",
         )]
         Base.metadata.create_all(engine, tables=tables)
         app = FastAPI()
@@ -173,6 +173,7 @@ def test_creation_retains_reservation_until_detail_confirms(lab, monkeypatch, ou
                 finally:
                     release.set()
                 result = creation.result(5)
+                assert result.json() == {"status": "pending"}
                 assert [own.result(5).status_code, ifood.result(5).status_code] == [409, 409]
                 assert repeated.result(5).json() == {"status": "pending"}
         else:
