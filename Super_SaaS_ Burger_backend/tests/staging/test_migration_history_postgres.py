@@ -96,7 +96,14 @@ def preserved_group(engine):
 def test_empty_full_history_and_downgrade_before_product_config(history_pg):
     engine, cfg = history_pg
     assert sa.inspect(engine).get_table_names() == []
-    assert ScriptDirectory.from_config(cfg).get_heads() == [HEAD]
+    script = ScriptDirectory.from_config(cfg)
+    assert script.get_heads() == [HEAD]
+    # Keep the historical owner-passkeys anchor and verify each appended revision.
+    assert [revision.revision for revision in script.iterate_revisions(
+        HEAD, "20261204_01_owner_passkeys"
+    )] == [
+        HEAD, "20261204_03_delmatch_confirm", "20261204_02_native_dispatch",
+    ]
     command.upgrade(cfg, "head")
     head_constraints(engine)
     insert_preserved_group(engine)

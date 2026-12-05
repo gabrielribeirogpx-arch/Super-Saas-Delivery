@@ -14,6 +14,7 @@ from pydantic import AliasChoices, BaseModel, EmailStr, Field
 from sqlalchemy import desc, func
 from sqlalchemy.orm import Session
 
+from app.services.native_dispatch_reservation import reserve_dispatch
 from app.core.database import get_db
 from app.deps import get_current_delivery_user, get_request_tenant_id, require_admin_user, require_delivery_user
 from app.models.admin_user import AdminUser
@@ -612,6 +613,7 @@ def start_delivery_order(
     if current_status not in READY_STATUSES:
         raise HTTPException(status_code=409, detail="Pedido ainda não está pronto para entrega")
 
+    reserve_dispatch(db, order, "own")
     previous_status = order.status
     order.assigned_delivery_user_id = int(current_user.id)
     if not order.start_delivery_at:

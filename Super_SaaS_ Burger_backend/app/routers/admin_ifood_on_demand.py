@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.services.native_dispatch_reservation import reserve_dispatch
 from app.core.database import get_db
 from app.deps import require_role
 from app.models.admin_user import AdminUser
@@ -219,6 +220,7 @@ def on_demand_request(
         or quote["address"] != body["delivery"]["deliveryAddress"]
     ):
         raise HTTPException(409, "Consulte uma nova cotação para este pedido.")
+    reservation = reserve_dispatch(db, order, "ifood")
     order.ifood_on_demand = {"merchant": merchant, "status": "pending", "price": quote["price"]}
     order.ifood_on_demand_quote = None
     db.commit()
@@ -238,11 +240,15 @@ def on_demand_request(
         elif 400 <= result.status_code < 500 and result.status_code != 409:
             rejection = _shipping_rejection(result.status_code)
     except (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout):
+        if reservation is not None:
+            db.delete(reservation)
+            reservation = None
         rejection = HTTPException(502, "Não foi possível conectar ao serviço de entregas do iFood.")
     except (httpx.RequestError, ValueError, KeyError, AttributeError, TypeError):
         pass
     if rejection:
-        order.ifood_on_demand = None
+        if reservation is None:
+            order.ifood_on_demand = None
         db.commit()
         raise rejection
     db.commit()

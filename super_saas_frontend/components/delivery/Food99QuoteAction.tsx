@@ -27,10 +27,11 @@ const addressFields = [
   ["city", "Cidade"], ["state", "UF"], ["cep", "CEP"], ["complement", "Complemento"],
 ] as const;
 
-export function Food99QuoteAction({ orderId, marketplace = false, dispatch }: {
+export function Food99QuoteAction({ orderId, marketplace = false, dispatch, dispatchBlocked = false }: {
   orderId: number | string;
   marketplace?: boolean;
   dispatch?: ReactNode;
+  dispatchBlocked?: boolean;
 }) {
   const endpoint = marketplace ? "/api/admin/99food/entrega" : "/api/admin/99entrega";
   const activation = useMutation({
@@ -127,7 +128,7 @@ export function Food99QuoteAction({ orderId, marketplace = false, dispatch }: {
                 <option value="10kg">Até 10 kg</option>
               </select>
             </label>
-            <Button type="button" className="w-full" disabled={!weight || contract.isPending || quote.isPending || expires <= Date.now()}
+            <Button type="button" className="w-full" disabled={dispatchBlocked || !weight || contract.isPending || quote.isPending || expires <= Date.now()}
               onClick={() => {
                 if (quote.data?.quote_id && expires > Date.now()) contract.mutate(quote.data.quote_id);
               }}>
