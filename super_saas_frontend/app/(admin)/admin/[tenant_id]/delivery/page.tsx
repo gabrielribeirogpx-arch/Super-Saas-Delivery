@@ -475,7 +475,7 @@ export default function AdminDeliveryPage() {
                 </div>)}
               </dl>
             )}
-            <Button asChild variant="outline" size="sm"><Link href="/minha-loja/integracoes">Integração iFood</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/minha-loja/integracoes/ifood">Integração iFood</Link></Button>
           </div>
         </section>
       )}

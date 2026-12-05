@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { IntegrationShortcuts } from "@/components/integration-shortcuts";
 import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
@@ -239,6 +240,7 @@ export function Sidebar() {
             </Link>
           );
           })}
+        <IntegrationShortcuts />
       </nav>
       {session ? (
         <div className="mt-auto border-t border-slate-200 pt-4">
