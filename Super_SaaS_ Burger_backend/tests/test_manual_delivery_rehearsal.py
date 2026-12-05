@@ -46,9 +46,10 @@ def lab(tmp_path, monkeypatch):
     engine = sa.create_engine(url)
     tables = [Base.metadata.tables[name] for name in (
         "tenants", "admin_users", "customers", "coupons", "orders", "order_payments",
-        "manual_delivery_intents", "order_items", "order_outbox",
+        "order_items", "order_outbox",
     )]
     Base.metadata.create_all(engine, tables=tables)
+    ManualDeliveryIntent.__table__.create(engine)
     address = {"street": "Rua Sintética", "number": "100B", "city": "Cidade",
                "neighborhood": "Bairro", "state": "CE"}
     with Session(engine) as db:
@@ -106,6 +107,7 @@ def lab(tmp_path, monkeypatch):
     try:
         yield engine, application, cookie
     finally:
+        ManualDeliveryIntent.__table__.drop(engine)
         Base.metadata.drop_all(engine, tables=tables)
         engine.dispose()
 
@@ -204,7 +206,6 @@ def test_application_preview_fails_closed_and_has_no_dispatch(lab, monkeypatch):
     from cryptography.fernet import Fernet
     import json
 
-    from app.core import config
     from app.main import app
     from app.middleware import tenant_context
 
@@ -216,8 +217,7 @@ def test_application_preview_fails_closed_and_has_no_dispatch(lab, monkeypatch):
 
     monkeypatch.setitem(app.dependency_overrides, get_db, database)
     monkeypatch.setattr(tenant_context, "SessionLocal", lambda: Session(engine))
-    monkeypatch.setattr(config, "IS_STAGE", True)
-    monkeypatch.setattr(config, "IS_PROD", False)
+    enable_delmatch_staging(monkeypatch)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
     # A separate test key is made available only to the actual route.
     key = Fernet.generate_key()
@@ -283,15 +283,13 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
     from datetime import datetime, timezone
     from uuid import uuid4
     import httpx
-    from app.core import config
     from app.deps import get_request_tenant_id
     from app.models.order_item import OrderItem
     from app.routers import admin_99entrega, admin_delmatch_preview, admin_ifood_on_demand, orders
     from app.services.native_dispatch_reservation import NativeDispatchReservation
 
     engine, app, cookie = lab
-    monkeypatch.setattr(config, "IS_STAGE", True)
-    monkeypatch.setattr(config, "IS_PROD", False)
+    enable_delmatch_staging(monkeypatch)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
     monkeypatch.setenv("NATIVE_DISPATCH_RESERVATION_TENANTS", "1")
     NativeDispatchReservation.__table__.create(engine)
@@ -528,12 +526,10 @@ def test_reconcile_only_with_proven_identity_after_restart(lab, monkeypatch):
     from dataclasses import replace
     from datetime import datetime, timezone
 
-    from app.core import config
     from app.services.native_dispatch_reservation import NativeDispatchReservation
 
     engine, app, cookie = lab
-    monkeypatch.setattr(config, "IS_STAGE", True)
-    monkeypatch.setattr(config, "IS_PROD", False)
+    enable_delmatch_staging(monkeypatch)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
     monkeypatch.setenv("NATIVE_DISPATCH_RESERVATION_TENANTS", "1,2")
     NativeDispatchReservation.__table__.create(engine)
@@ -637,13 +633,21 @@ def test_reconcile_only_with_proven_identity_after_restart(lab, monkeypatch):
         NativeDispatchReservation.__table__.drop(engine)
 
 
+def enable_delmatch_staging(monkeypatch):
+    from app.services import manual_delivery_preview, native_dispatch_reservation
+
+    # Startup tests can reload app.core.config. Patch the bindings used by the
+    # dispatch and preview guards so this fixture works in either suite order.
+    for guard in (manual_delivery_preview, native_dispatch_reservation):
+        monkeypatch.setattr(guard.config, "IS_STAGE", True)
+        monkeypatch.setattr(guard.config, "IS_PROD", False)
+
+
 def enable_delmatch_send(monkeypatch):
     import json
     from cryptography.fernet import Fernet
-    from app.core import config
 
-    monkeypatch.setattr(config, "IS_STAGE", True)
-    monkeypatch.setattr(config, "IS_PROD", False)
+    enable_delmatch_staging(monkeypatch)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
     monkeypatch.setenv("NATIVE_DISPATCH_RESERVATION_TENANTS", "1,2")
     monkeypatch.setenv("DEL_MATCH_PREVIEW_ENABLED", "1")

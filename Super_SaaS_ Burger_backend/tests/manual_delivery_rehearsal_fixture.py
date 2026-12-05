@@ -5,19 +5,24 @@ from uuid import uuid4
 
 import sqlalchemy as sa
 from fastapi import HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import DeclarativeBase, Session
 
-from app.core.database import Base
 from app.models.admin_user import AdminUser
 from app.models.order import Order
 from app.services.manual_delivery_preview import prepare_delivery_preview
 from app.services.native_dispatch_reservation import NativeDispatchReservation, reserve_dispatch
 
 
-class ManualDeliveryIntent(Base):
+class RehearsalBase(DeclarativeBase):
+    pass
+
+
+class ManualDeliveryIntent(RehearsalBase):
     __tablename__ = "manual_delivery_intents"
     __table_args__ = (
-        sa.ForeignKeyConstraint(["order_id", "tenant_id"], ["orders.id", "orders.tenant_id"]),
+        sa.ForeignKeyConstraint(
+            ["order_id", "tenant_id"], [Order.__table__.c.id, Order.__table__.c.tenant_id],
+        ),
         sa.UniqueConstraint("tenant_id", "order_id"),
         sa.UniqueConstraint("environment", "account_id", "external_reference"),
         sa.CheckConstraint("status IN ('pending', 'confirmed_simulated')"),
@@ -27,7 +32,7 @@ class ManualDeliveryIntent(Base):
     order_id = sa.Column(sa.Integer, nullable=False)
     tenant_id = sa.Column(sa.Integer, nullable=False)
     account_id = sa.Column(sa.String(100), nullable=False)
-    admin_id = sa.Column(sa.Integer, sa.ForeignKey("admin_users.id"), nullable=False)
+    admin_id = sa.Column(sa.Integer, sa.ForeignKey(AdminUser.__table__.c.id), nullable=False)
     environment = sa.Column(sa.String(24), nullable=False)
     external_reference = sa.Column(sa.String(32), nullable=False)
     status = sa.Column(sa.String(24), nullable=False)
