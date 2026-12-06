@@ -433,3 +433,43 @@ def test_production_kds_receipt_and_manual_accept(client, monkeypatch, cash):
         assert (audit.tenant_id, audit.user_id, json.loads(audit.meta_json)) == (81001, 91, {"order_id": str(ORDER_ID)})
     assert send(http, kind="shopBindStatus", data={"appShopIDList": ["alpha"], "bindStatus": "unbind"}).status_code == 200
     assert http.get(path + "/receipt", headers=headers).status_code == 404
+
+
+def test_candidate_cli_and_disabled_callback_preserve_receipts(client, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    from app.services import food99_production_transport
+    from app.services.food99_production import AUTHORIZED, BOUND
+    from scripts.manage_food99_production_binding import main
+
+    http, engine = client
+    sessions = sessionmaker(engine)
+    calls = []
+
+    def exchange(method, path, params):
+        assert method == "POST" and params["app_id"] == APP_ID and params["sign"]
+        calls.append(path)
+        return {"errno": 0, "data": {
+            "page_no": 1, "page_size": 10, "total_page": 1, "total_cnt": 1,
+            "shops": [{"app_shop_id": "candidate", "shop_id": 103, "bound_flag": 1}],
+        }}
+
+    monkeypatch.setattr(food99_production_transport, "_exchange", exchange)
+    arguments = ["--tenant-id", "81001", "--app-shop-id", "candidate", "--shop-id", "103"]
+    monkeypatch.delenv("FOOD99_PRODUCTION_INGRESS_ENABLED")
+    assert send(http, shop="candidate").status_code == 404
+    assert receipts(engine) == []
+    assert main(["verify", *arguments], sessions=sessions) == 1
+    assert calls == []
+    monkeypatch.setenv("FOOD99_PRODUCTION_INGRESS_ENABLED", "1")
+    assert send(http, shop="candidate", secret="wrong-synthetic-key").status_code == 401
+    assert send(http, shop="candidate").status_code == 403
+    assert main(["verify", *arguments], sessions=sessions) == 0
+    assert calls == [AUTHORIZED, BOUND]
+    assert send(http, shop="candidate").status_code == 200
+    monkeypatch.delenv("FOOD99_PRODUCTION_INGRESS_ENABLED")
+    assert send(http, shop="candidate", data={"order_id": ORDER_ID + 1}).status_code == 404
+    assert main(["suspend", *arguments], sessions=sessions) == 0
+    monkeypatch.setenv("FOOD99_PRODUCTION_INGRESS_ENABLED", "1")
+    assert send(http, shop="candidate", data={"order_id": ORDER_ID + 1}).status_code == 403
+    assert receipts(engine) == [(str(ORDER_ID), 81001)]
