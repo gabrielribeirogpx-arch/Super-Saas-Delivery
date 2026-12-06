@@ -1,6 +1,7 @@
 "use client";
 
 import { paymentMethodLabel } from "@/lib/manualPayments";
+import { Food99ProductionPanel } from "./Food99ProductionPanel";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -762,6 +763,7 @@ export default function KdsPage() {
       )}
     >
       <div className={cn("kds-board-content space-y-6", isTvMode && "p-6")}>
+        {area === "COZINHA" && !isTvMode && session && tenantId && <Food99ProductionPanel key={`${tenantId}:${session.id}`} tenantId={tenantId} userId={session.id} />}
         <div className="lg:hidden"><p className="text-xs font-semibold uppercase tracking-wider text-brand-600">Operação</p><h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-950">Cozinha</h1><p className="mt-1 text-sm text-slate-500">Acompanhe cada etapa do preparo.</p></div>
         <div className="flex flex-wrap items-center gap-3">
           <Select aria-label="Área de produção" className="min-w-0 flex-1" value={area} onChange={(event) => setArea(event.target.value)}>

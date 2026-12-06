@@ -18,12 +18,16 @@ from app.models.admin_user import AdminUser
 from app.services.plan_seed import seed_plans
 
 BASELINE = "20260716_customer_phone_otp"
-HEAD = "20261204_01_owner_passkeys"
+HEAD = "20261205_02_food99_confirmation"
 BILLING_TABLES = {"plans", "plan_entitlements", "subscriptions", "billing_offer_mappings",
     "onboarding_invites", "hotmart_subscriptions", "billing_checkout_intents", "billing_events", "billing_provider_budgets", "billing_manual_reviews"}
 NATIVE_TABLES = {"native_payment_intents", "native_payment_attempts", "native_payment_events", "native_payment_ledger"}
 ORDER_DURABILITY_TABLES = {"order_submissions", "order_outbox", "order_effect_receipts"}
 WAZZA_MCP_TABLES = {"wazza_mcp_credentials", "wazza_mcp_audit_log", "wazza_order_drafts", "wazza_order_mutations"}
+# These models can be registered by ASGI test collection, but their tables
+# must be created by the later revisions in this pre-billing baseline.
+LATER_PLATFORM_TABLES = {"platform_team_members", "platform_team_audit",
+    "food99_production_bindings", "food99_production_order_receipts"}
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -87,7 +91,7 @@ def pg(monkeypatch):
         # Explicit synthetic pre-billing baseline, NOT an empty-history upgrade.
         # The full-history check is separate and must never be reported as passing
         # merely because this scoped billing fixture succeeds.
-        tables = [t for t in Base.metadata.sorted_tables if t.name not in BILLING_TABLES | NATIVE_TABLES | ORDER_DURABILITY_TABLES | WAZZA_MCP_TABLES | {"admin_audit_log", "customer_email_otps", "customer_email_accounts", "management_push_devices", "ifood_events", "fiscal_profiles", "ifood_orders", "ifood_connections", "ifood_driver_deliveries", "ifood_auto_accept", "platform_support_notes", "platform_support_cases", "platform_support_case_events", "food99_callback_failures", "merchant_support_reads"}]
+        tables = [t for t in Base.metadata.sorted_tables if t.name not in BILLING_TABLES | NATIVE_TABLES | ORDER_DURABILITY_TABLES | WAZZA_MCP_TABLES | LATER_PLATFORM_TABLES | {"admin_audit_log", "customer_email_otps", "customer_email_accounts", "management_push_devices", "ifood_events", "fiscal_profiles", "ifood_orders", "ifood_connections", "ifood_driver_deliveries", "ifood_auto_accept", "platform_support_notes", "platform_support_cases", "platform_support_case_events", "food99_callback_failures", "merchant_support_reads"}]
         Base.metadata.create_all(engine, tables=tables)
         with engine.begin() as connection:
             connection.exec_driver_sql("DROP INDEX uq_orders_id_tenant")
