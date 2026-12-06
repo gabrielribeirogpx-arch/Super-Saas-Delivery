@@ -15,7 +15,7 @@ export const providerInfo = {
   ifood: { name: "iFood", logo: "/brand/ifood.svg", description: "Receba pedidos e gerencie a operação da loja no iFood." },
   "99food": { name: "99Food", logo: "/brand/99food.png", description: "Acompanhe os pedidos do marketplace nos fluxos existentes do Fomizero." },
   "del-match": { name: "Del Match", logo: "/brand/delmatch.jpg", description: "Envio de entregas ainda não disponível." },
-  rappi: { name: "Rappi", logo: null, description: "Integração de pedidos em preparação." },
+  rappi: { name: "Rappi", logo: "/brand/rappi.png", description: "Integração de pedidos em preparação." },
 } as const;
 
 const unavailableStatus = {
