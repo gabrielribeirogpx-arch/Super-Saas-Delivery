@@ -11,14 +11,16 @@ depends_on = None
 
 def upgrade():
     op.add_column("food99_production_bindings", sa.Column("verified_at", sa.DateTime(timezone=True)))
-    op.add_column("food99_production_order_receipts", sa.Column("confirmation_state", sa.String(16)))
-    op.create_check_constraint(
-        "ck_food99_confirmation_state", "food99_production_order_receipts",
-        "confirmation_state IN ('pending', 'accepted')",
-    )
+    # Batch mode copies the table on SQLite and uses ALTER on PostgreSQL.
+    with op.batch_alter_table("food99_production_order_receipts") as batch:
+        batch.add_column(sa.Column("confirmation_state", sa.String(16)))
+        batch.create_check_constraint(
+            "ck_food99_confirmation_state", "confirmation_state IN ('pending', 'accepted')",
+        )
 
 
 def downgrade():
-    op.drop_constraint("ck_food99_confirmation_state", "food99_production_order_receipts", type_="check")
-    op.drop_column("food99_production_order_receipts", "confirmation_state")
+    with op.batch_alter_table("food99_production_order_receipts") as batch:
+        batch.drop_constraint("ck_food99_confirmation_state", type_="check")
+        batch.drop_column("confirmation_state")
     op.drop_column("food99_production_bindings", "verified_at")
