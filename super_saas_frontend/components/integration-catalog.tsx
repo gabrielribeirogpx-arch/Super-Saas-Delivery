@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Store } from "lucide-react";
 
 import { AccessDenied } from "@/components/access-denied";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +15,7 @@ export const providerInfo = {
   ifood: { name: "iFood", logo: "/brand/ifood.svg", description: "Receba pedidos e gerencie a operação da loja no iFood." },
   "99food": { name: "99Food", logo: "/brand/99food.png", description: "Acompanhe os pedidos do marketplace nos fluxos existentes do Fomizero." },
   "del-match": { name: "Del Match", logo: "/brand/delmatch.jpg", description: "Envio de entregas ainda não disponível." },
+  rappi: { name: "Rappi", logo: "/brand/rappi.png", description: "Integração de pedidos em preparação." },
 } as const;
 
 const unavailableStatus = {
@@ -31,7 +33,9 @@ function ProviderCard({ provider, status, action }: {
     <Card className="h-full min-w-0 rounded-2xl border-slate-200 shadow-sm">
       <CardContent className="flex h-full flex-col items-start gap-3 p-5">
         <span className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-50">
-          <img src={logo} alt="" width={48} height={48} className="size-12 object-contain" />
+          {logo ? (
+            <img src={logo} alt="" width={48} height={48} className="size-12 object-contain" />
+          ) : <Store aria-hidden="true" className="size-6 text-slate-500" />}
         </span>
         <h2 className="text-lg font-semibold text-slate-950">{name}</h2>
         <p className="flex-1 text-sm text-slate-600">{description}</p>
@@ -65,7 +69,7 @@ export function IntegrationCatalog() {
   return (
     <div className="space-y-5 py-4 lg:py-6">
       <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">Integrações</h1>
-      <div className="grid items-stretch gap-4 md:grid-cols-3">
+      <div className="grid items-stretch gap-4 md:grid-cols-2 xl:grid-cols-4">
         <ProviderCard provider="ifood" status={label} action={action ? (
           <Button asChild><Link href={ifoodPath}>{action}</Link></Button>
         ) : integration.isError ? (
@@ -73,6 +77,7 @@ export function IntegrationCatalog() {
         ) : undefined} />
         <ProviderCard provider="del-match" status={unavailableStatus["del-match"]} />
         <ProviderCard provider="99food" status={unavailableStatus["99food"]} />
+        <ProviderCard provider="rappi" status="Em breve" />
       </div>
     </div>
   );
