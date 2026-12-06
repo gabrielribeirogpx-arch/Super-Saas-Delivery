@@ -1,7 +1,7 @@
 """Separate production marketplace controls within the KDS."""
 
 import os
-from html import escape
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
@@ -15,6 +15,7 @@ from app.models.tenant import Tenant
 from app.routers.food99_production import _id
 from app.services.food99_production import Food99Unavailable, ProductionFood99
 from app.services.food99_production_transport import ProductionTransport
+from app.services.food99_receipt import STYLE_HASH, render_receipt, summarize_payment
 
 def no_store(response: Response):
     response.headers.update(NO_STORE)
@@ -69,23 +70,15 @@ def _shop(service, order_id):
 
 
 def _summary(state, order):
-    price = order.get("price")
     index = order.get("order_index")
     mode = order.get("delivery_type")
-    if not isinstance(price, dict) or type(index) is not int or index < 1 or type(mode) is not int:
+    if type(index) is not int or index < 1 or type(mode) is not int:
         raise Food99Unavailable()
     if mode not in (0, 1, 2):
         raise Food99Unavailable()
-    values = {}
-    for key in ("real_pay_price", "items_discount", "delivery_discount", "coupon_discount", "shop_paid_money"):
-        if key == "shop_paid_money" and order.get("pay_type") != 2:
-            continue
-        value = price.get(key)
-        if value is None and key != "real_pay_price":
-            continue
-        if type(value) is not int or value < 0:
-            raise Food99Unavailable()
-        values[key] = value
+    payment, values = summarize_payment(order)
+    if state == "ready" and "real_pay_price" not in values:
+        state = "unavailable"
     items = order.get("order_items")
     if not isinstance(items, list) or not items or any(
         not isinstance(item, dict) or not isinstance(item.get("name"), str)
@@ -95,7 +88,7 @@ def _summary(state, order):
     return {
         "items": [{"name": item["name"], "quantity": item["amount"]} for item in items],
         "state": state, "order_id": str(order["order_id"]), "order_index": index,
-        "delivery_type": mode, "amounts": values,
+        "delivery_type": mode, "payment": payment, "amounts": values,
     }
 
 
@@ -141,25 +134,13 @@ def accept(request: Request, order_id: str, action: ManualAcceptance, tenant_id=
 
 
 @router.get("/orders/{order_id}/receipt", response_class=HTMLResponse)
-def receipt_preview(request: Request, order_id: str, tenant_id=Depends(get_request_tenant_id),
+def receipt_preview(request: Request, order_id: str, paper_mm: Literal["58", "80"] = "80",
+                    tenant_id=Depends(get_request_tenant_id),
                     user=Depends(require_operator), sessions=Depends(production_sessions)):
     item = _review(_service(request, tenant_id, user, sessions), order_id)
     if item["state"] != "accepted":
         raise HTTPException(409, "Aceite ainda não confirmado")
-    mode = {0: "Retirada", 1: "Entrega pela 99Food", 2: "Entrega pela loja"}[item["delivery_type"]]
-    labels = {
-        "real_pay_price": "Total pago pelo cliente", "items_discount": "Desconto nos itens",
-        "delivery_discount": "Desconto na entrega", "coupon_discount": "Cupons",
-        "shop_paid_money": "Valor a receber do entregador",
-    }
-    values = "".join(
-        f"<li>{labels[key]}: {cents // 100},{cents % 100:02}</li>"
-        for key, cents in item["amounts"].items()
-    )
-    lines = "".join(f'<li>{line["quantity"]} × {escape(line["name"])}</li>' for line in item["items"])
     return HTMLResponse(
-        f'<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Comprovante 99Food</title>'
-        f'<h1>Comprovante 99Food</h1><p>Pedido 99Food: {escape(item["order_id"])}</p>'
-        f'<p>Número de conferência: {item["order_index"]}</p><p>{mode}</p><ul>{lines}</ul><ul>{values}</ul></html>',
-        headers={**NO_STORE, "Content-Security-Policy": "default-src 'none'"},
+        render_receipt(item, int(paper_mm)),
+        headers={**NO_STORE, "Content-Security-Policy": f"default-src 'none'; style-src 'sha256-{STYLE_HASH}'"},
     )

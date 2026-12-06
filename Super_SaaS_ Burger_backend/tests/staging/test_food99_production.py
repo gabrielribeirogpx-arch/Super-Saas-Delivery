@@ -354,6 +354,9 @@ def test_production_kds_receipt_and_manual_accept(client, monkeypatch, cash):
     refreshes = 0
     detail_calls = 0
     provider_confirmed = False
+    price = {"real_pay_price": 2675, "order_price": 3000, "items_discount": 300,
+             "delivery_price": 400, "delivery_discount": 125, "coupon_discount": 0,
+             **({"shop_paid_money": 1400} if cash else {})}
 
     def exchange(method, route, params):
         nonlocal attempt, refreshes, detail_calls, provider_confirmed
@@ -380,9 +383,9 @@ def test_production_kds_receipt_and_manual_accept(client, monkeypatch, cash):
             "order_id": ORDER_ID, "shop": {"shop_id": 101, "app_shop_id": "alpha"},
             "status": 200 if provider_confirmed else 100,
             "create_time": now - 10, "shop_confirm_time": now if provider_confirmed else 0,
-            "order_index": 42, "delivery_type": 1 if cash else 2, "pay_type": 2 if cash else 1,
-            "price": {"real_pay_price": 2675, "items_discount": 300, "delivery_discount": 125,
-                      **({"shop_paid_money": 1400} if cash else {})},
+            "order_index": 42, "delivery_type": 1 if cash else 2, "pay_method": 2 if cash else 1,
+            "pay_channel": 153 if cash else 150,
+            "price": price,
             "order_items": [{"name": "Fixture <item>", "amount": 1}],
         }}
 
@@ -390,7 +393,7 @@ def test_production_kds_receipt_and_manual_accept(client, monkeypatch, cash):
     assert http.get(root, headers=headers).json() == {"orders": [str(ORDER_ID)]}
     result = http.get(path, headers=headers).json()
     assert result["state"] == "ready" and result["order_id"] == str(ORDER_ID)
-    assert (result["order_index"], result["amounts"]["real_pay_price"], refreshes) == (42, 2675, 1)
+    assert (result["order_index"], result["amounts"]["real_pay_price"], refreshes) == (42, "2675", 1)
     assert http.get(path + "/receipt", headers=headers).status_code == 409
     assert http.post(path + "/accept", headers=headers, json={"confirm": False}).status_code == 400
     result = http.post(path + "/accept", headers=headers, json={"confirm": True})
@@ -404,6 +407,26 @@ def test_production_kds_receipt_and_manual_accept(client, monkeypatch, cash):
     assert ("14,00" in html.text) == cash
     assert ("Entrega pela 99Food" if cash else "Entrega pela loja") in html.text
     assert http.get(path + "/receipt", headers=headers).text == html.text
+    from os import environ
+    from pathlib import Path
+    if output := environ.get("FOMIZERO_SYNTHETIC_RECEIPT_DIR"):
+        test_dir = Path(output)
+        scenario = "cash" if cash else "online"
+        (test_dir / f"{scenario}.json").write_text(http.get(path, headers=headers).text)
+        for mm in (58, 80):
+            printed = http.get(path + f"/receipt?paper_mm={mm}", headers=headers)
+            assert printed.status_code == 200
+            (test_dir / f"{scenario}-{mm}.html").write_text(printed.text)
+    price["real_pay_price"] = 9007199254740993
+    assert http.get(path, headers=headers).json()["amounts"]["real_pay_price"] == "9007199254740993"
+    assert http.get(path, headers=operator(92, 81002)).status_code == 404
+    headers = operator(91, 81001)
+    price.clear()
+    absent = http.get(path, headers=headers).json()
+    assert absent["amounts"] == {}
+    assert "Total do cliente não informado" in http.get(path + "/receipt", headers=headers).text
+    price["real_pay_price"] = 0
+    assert http.get(path, headers=headers).json()["amounts"]["real_pay_price"] == "0"
     assert attempt == 1
     with sessions() as db:
         audit = db.scalars(select(AdminAuditLog).where(AdminAuditLog.action == "food99.manual_accept_requested")).one()

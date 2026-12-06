@@ -33,7 +33,7 @@ export function Food99ProductionPanel({ tenantId, userId }: { tenantId: number; 
     onSettled: () => detail.refetch(),
   });
 
-  async function openReceipt() {
+  async function openReceipt(paper: 58 | 80) {
     setPrintError(false);
     const popup = window.open("about:blank", "_blank");
     if (!popup) {
@@ -42,7 +42,7 @@ export function Food99ProductionPanel({ tenantId, userId }: { tenantId: number; 
     }
     popup.opener = null;
     try {
-      const markup = await api.get<string>(root + "/" + orderId + "/receipt");
+      const markup = await api.get<string>(root + "/" + orderId + "/receipt?paper_mm=" + paper);
       const url = URL.createObjectURL(new Blob([markup], { type: "text/html" }));
       popup.location.replace(url);
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
@@ -71,7 +71,7 @@ export function Food99ProductionPanel({ tenantId, userId }: { tenantId: number; 
       {detail.isError && <p role="status">Pedido 99Food indisponível.</p>}
       {order && (
         <div className="space-y-2">
-          <p>Pedido 99Food {order.order_id} · Conferência {order.order_index}</p>
+          <p className="break-words">Pedido 99Food <span className="font-mono">{order.order_id}</span> · Conferência {order.order_index}</p>
           <ul>{order.items.map((item, index) => <li key={index}>{item.quantity} × {item.name}</li>)}</ul>
           {order.state === "ready" && (
             <Button disabled={accept.isPending || detail.isFetching} onClick={() => accept.mutate()}>Aceitar pedido</Button>
@@ -79,7 +79,10 @@ export function Food99ProductionPanel({ tenantId, userId }: { tenantId: number; 
           {order.state === "pending" && <p role="status">Aceite pendente de confirmação.</p>}
           {order.state === "unavailable" && <p role="status">Pedido indisponível para aceite.</p>}
           {order.state === "accepted" && (
-            <Button variant="outline" onClick={() => void openReceipt()}>Abrir comprovante</Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" onClick={() => void openReceipt(58)}>Comprovante 58 mm</Button>
+              <Button variant="outline" onClick={() => void openReceipt(80)}>Comprovante 80 mm</Button>
+            </div>
           )}
           {accept.isError && <p role="status">Não foi possível confirmar o aceite.</p>}
           {printError && <p role="status">Não foi possível abrir o comprovante.</p>}
