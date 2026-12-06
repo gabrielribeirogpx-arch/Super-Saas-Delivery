@@ -267,3 +267,16 @@ body{background:#fff;color:#182132}header{border-color:#e2e8f0}.eyebrow{color:#6
 @media (max-width: 760px) {
   .tracking-demo { grid-template-columns: 1fr; }
 }
+
+/* The original menu example sits inside a decorative phone frame. */
+.menu-phone-demo{width:min(15rem,100%);margin:0;display:grid;gap:1rem;justify-items:center}
+.menu-phone-demo__frame{position:relative;width:100%;padding:13px 6px 8px;background:linear-gradient(145deg,#36343a,#17161a 44%,#29272d);border:1px solid #66636b;border-radius:2.35rem;box-shadow:0 14px 28px #1e293b33,inset 0 0 0 2px #ffffff14}
+.menu-phone-demo__frame::before{content:"";position:absolute;top:5px;left:50%;width:1.5rem;height:3px;background:#0a090c;border-radius:999px;transform:translateX(-50%)}
+.menu-phone-demo__screen{overflow:hidden;background:#121114;border:1px solid #08070a;border-radius:1.9rem}
+.menu-phone-demo__screen img{display:block;width:100%;height:auto}
+.menu-phone-demo figcaption{text-align:center;color:#475569;font-size:.8125rem;line-height:1.45}
+.workflow-art:has(.menu-phone-demo){padding-block:1.65rem;background:radial-gradient(ellipse at 50% 41%,#fff 0%,#fff1f2 56%,#f1f5f9 100%)}
+@media(max-width:700px){
+  .menu-phone-demo{width:min(13.5rem,100%)}
+  .workflow-art:has(.menu-phone-demo){padding-block:1.4rem}
+}
