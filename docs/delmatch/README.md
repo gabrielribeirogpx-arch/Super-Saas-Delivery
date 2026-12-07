@@ -42,6 +42,29 @@ não foi verificada. Essa evidência fecharia a revisão manual deste
 ensaio. A confirmação automática continuaria dependendo de uma
 resposta de consulta com identidade verificável.
 
+## Conexão por loja no painel
+
+Daniel deu aceite formal ao cadastro de pedidos via API em 07/12/2026
+às 14h06 BRT, conforme confirmação do Gabriel. O aceite cobre o cadastro.
+A consulta inconclusiva e o rastreamento seguem sem validação.
+
+O catálogo abre Minha Loja → Integrações → Del Match para donos e admins
+ativos com loja na sessão, conforme a permissão existente. A página mostra
+conexão indisponível, sem coletar credencial, escrever estado ou adicionar
+atalho lateral. As permissões do envio manual piloto permanecem separadas.
+
+A [coleção pública Del Match Entregas](https://www.postman.com/lively-resonance-714115/api-del-match-delivery/collection/1uz40jl/delmatch-entregas)
+documenta cadastro e consulta de entrega por referência. A consulta
+depende de uma entrega existente. Uma resposta 200 genérica ou lista
+vazia não comprova a identidade da unidade. Ainda falta um contrato
+oficial de verificação autenticada da credencial sem cadastrar entrega.
+
+O fluxo futuro só poderá persistir vínculo verificado por loja e ambiente
+após provar a identidade da unidade. Desconectar deverá revogar o uso local
+da credencial sem apagar pedidos, referências, evidências ou reservas.
+Somente um vínculo verificado poderá alimentar o atalho lateral. O
+recorte atual não oferece desconexão porque não cria vínculos no painel.
+
 ## Homologação futura, somente para a loja piloto
 
 1. Aprovar uma homologação segregada com configuração de ambiente reconhecida

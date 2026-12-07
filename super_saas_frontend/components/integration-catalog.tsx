@@ -18,6 +18,8 @@ export const providerInfo = {
   rappi: { name: "Rappi", logo: "/brand/rappi.png", description: "Integração de pedidos em preparação." },
 } as const;
 
+const delMatchPath = `${integrationsPath}/del-match`;
+
 const unavailableStatus = {
   "99food": "Sem configuração pelo painel",
   "del-match": "Em homologação",
@@ -75,7 +77,9 @@ export function IntegrationCatalog() {
         ) : integration.isError ? (
           <Button variant="outline" type="button" onClick={() => { void integration.refetch(); }}>Tentar novamente</Button>
         ) : undefined} />
-        <ProviderCard provider="del-match" status={unavailableStatus["del-match"]} />
+        <ProviderCard provider="del-match" status={unavailableStatus["del-match"]} action={
+          <Button asChild variant="outline"><Link href={delMatchPath}>Ver conexão Del Match</Link></Button>
+        } />
         <ProviderCard provider="99food" status={unavailableStatus["99food"]} />
         <ProviderCard provider="rappi" status="Em breve" />
       </div>
@@ -90,6 +94,16 @@ export function UnavailableIntegration({ provider }: { provider: keyof typeof un
     <div className="max-w-lg space-y-4 py-4">
       <Link href={integrationsPath} className="text-sm font-medium text-brand-700 underline">Voltar às integrações</Link>
       <ProviderCard provider={provider} status={unavailableStatus[provider]} />
+      {provider === "del-match" && (
+        <section aria-labelledby="del-match-connection-title" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
+          <h1 id="del-match-connection-title" className="text-lg font-semibold text-slate-950">Conectar Del Match</h1>
+          <p className="text-sm font-medium text-slate-900">Conexão indisponível</p>
+          <p id="del-match-connection-reason" className="text-sm text-slate-700">
+            Aguardando um método da Del Match para verificar a credencial e identificar a unidade sem cadastrar uma entrega.
+          </p>
+          <Button type="button" disabled aria-describedby="del-match-connection-reason">Conectar</Button>
+        </section>
+      )}
       {provider === "99food" && (
         <p className="text-sm text-slate-700">Os pedidos de teste da 99Food continuam nos fluxos existentes de Cozinha e Entregas. A 99Entrega tem operação própria em Entregas.</p>
       )}
