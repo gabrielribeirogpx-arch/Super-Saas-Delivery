@@ -23,6 +23,8 @@ def test_99entrega_quotes_only_eligible_orders_for_configured_tenant(tmp_path, m
     engine = create_engine(f"sqlite:///{tmp_path / 'quote.db'}")
     Order.__table__.create(engine)
     OrderPayment.__table__.create(engine)
+    from app.services.native_dispatch_reservation import NativeDispatchReservation
+    NativeDispatchReservation.__table__.create(engine)
     from app.models.order_durability import OrderOutbox
     OrderOutbox.__table__.create(engine)
     with Session(engine) as db:

@@ -88,6 +88,7 @@ from app.routers.admin_marketing import router as admin_marketing_router
 from app.routers.delivery_api import router as delivery_api_router
 from app.routers.admin_ifood_on_demand import router as ifood_on_demand_router
 from app.routers.admin_99entrega import router as entrega99_router
+from app.routers.admin_delmatch_preview import router as delmatch_preview_router
 from app.routers.admin_food99_entrega import router as food99_entrega_router
 from app.routers.driver_api import router as driver_api_router
 from app.routers.internal_test_route import router as internal_test_route_router
@@ -424,6 +425,7 @@ app.include_router(delivery_router)
 app.include_router(delivery_api_router)
 app.include_router(ifood_on_demand_router)
 app.include_router(entrega99_router)
+app.include_router(delmatch_preview_router)
 app.include_router(food99_entrega_router)
 app.include_router(driver_api_router)
 app.include_router(delivery_ws_router)

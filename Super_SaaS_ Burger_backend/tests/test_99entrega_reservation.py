@@ -46,6 +46,7 @@ def lab(tmp_path):
     try:
         tables = [Base.metadata.tables[name] for name in (
             "tenants", "customers", "coupons", "admin_users", "orders", "order_items", "order_payments", "order_outbox",
+            "native_dispatch_reservations",
         )]
         Base.metadata.create_all(engine, tables=tables)
         app = FastAPI()

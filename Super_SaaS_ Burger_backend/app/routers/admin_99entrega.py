@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.orm import Session
 
+from app.services.native_dispatch_reservation import reserve_dispatch
 from app.core.database import get_db
 from app.deps import require_role
 from app.models.admin_user import AdminUser
@@ -208,19 +209,29 @@ def contract(
         "need_pickup_code": False, "need_dropoff_code": True, "return_type": 1,
     }
 
+    reservation = reserve_dispatch(db, order, "99entrega")
     with httpx.Client(base_url=API_ROOT, timeout=8) as client:
-        token = _token(client, connection)
+        token = _token(client, connection) if reservation is None else None
         order.entrega99_delivery = {
             "external_order_id": reference, "status": "pending",
             "price_cents": estimate["price_cents"], "client_id": connection.client_id,
         }
         db.commit()
-        # A committed reservation excludes driver and iFood dispatch even if the provider times out.
+        # For pilot orders, reserve durably even before authenticating with the provider.
         order = _order(db, user, order_id, lock=True)
+        if reservation is not None:
+            try:
+                token = _token(client, connection)
+            except HTTPException:
+                order.entrega99_delivery = None
+                db.delete(reservation)
+                db.commit()
+                raise
         try:
             result = _provider_post(client, "/entrega/v1/order/create", payload, token=token)
         except ProviderRejected:
-            order.entrega99_delivery = None
+            if reservation is None:
+                order.entrega99_delivery = None
             db.commit()
             raise
         except HTTPException:

@@ -18,7 +18,7 @@ from app.models.admin_user import AdminUser
 from app.services.plan_seed import seed_plans
 
 BASELINE = "20260716_customer_phone_otp"
-HEAD = "20261205_02_food99_confirmation"
+HEAD = "20261207_01_dm_food99_merge"
 BILLING_TABLES = {"plans", "plan_entitlements", "subscriptions", "billing_offer_mappings",
     "onboarding_invites", "hotmart_subscriptions", "billing_checkout_intents", "billing_events", "billing_provider_budgets", "billing_manual_reviews"}
 NATIVE_TABLES = {"native_payment_intents", "native_payment_attempts", "native_payment_events", "native_payment_ledger"}
@@ -27,7 +27,7 @@ WAZZA_MCP_TABLES = {"wazza_mcp_credentials", "wazza_mcp_audit_log", "wazza_order
 # These models can be registered by ASGI test collection, but their tables
 # must be created by the later revisions in this pre-billing baseline.
 LATER_PLATFORM_TABLES = {"platform_team_members", "platform_team_audit",
-    "food99_production_bindings", "food99_production_order_receipts"}
+    "native_dispatch_reservations", "food99_production_bindings", "food99_production_order_receipts"}
 ROOT = Path(__file__).resolve().parents[2]
 
 

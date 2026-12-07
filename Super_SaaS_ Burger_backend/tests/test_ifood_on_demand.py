@@ -23,6 +23,8 @@ def test_native_order_contract_binds_quote_and_exposes_partner_tracking(tmp_path
     merchant, quote_id, remote_id = (str(uuid4()) for _ in range(3))
     engine = create_engine(f"sqlite:///{tmp_path / 'on-demand.db'}")
     Base.metadata.create_all(engine, tables=[Order.__table__, OrderItem.__table__, OrderPayment.__table__, IFoodEvent.__table__])
+    from app.services.native_dispatch_reservation import NativeDispatchReservation
+    NativeDispatchReservation.__table__.create(engine)
     with Session(engine) as db:
         db.add(Order(
             id=10, tenant_id=1, cliente_nome="Cliente teste", cliente_telefone="5511999990000",

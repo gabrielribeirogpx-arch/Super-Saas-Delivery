@@ -40,11 +40,12 @@ export function ifoodShipmentQuery(tenantId: number | null, orderId: number) {
 }
 
 export function IFoodOnDemandAction({
-  orderId, tenantId, hasShipment, refresh, ownDispatch, ownDispatchPending = false, managedStatus = false,
+  orderId, tenantId, hasShipment, refresh, ownDispatch, ownDispatchPending = false, managedStatus = false, dispatchBlocked = false,
 }: {
   orderId: number; tenantId: number; hasShipment: boolean; refresh: () => void;
   ownDispatch?: (busy: boolean) => ReactNode;
   ownDispatchPending?: boolean;
+  dispatchBlocked?: boolean;
   managedStatus?: boolean;
 }) {
   const path = `/api/admin/ifood-on-demand/${orderId}`;
@@ -155,7 +156,7 @@ export function IFoodOnDemandAction({
         <div className={ownDispatch ? "border-t border-red-100 bg-white/80 p-3" : undefined}>
           <Button type="button" size="sm"
             className={ownDispatch ? "min-h-10 w-full gap-2 rounded-lg bg-red-600 px-3 font-semibold shadow-sm hover:bg-red-700 focus-visible:ring-red-500" : undefined}
-            disabled={request.isPending || quote.isPending || ownDispatchPending} onClick={() => {
+            disabled={dispatchBlocked || request.isPending || quote.isPending || ownDispatchPending} onClick={() => {
               const estimate = quote.data;
               if (!estimate) return;
               if (Date.parse(estimate.expires_at) <= Date.now()) { quote.mutate(); return; }
