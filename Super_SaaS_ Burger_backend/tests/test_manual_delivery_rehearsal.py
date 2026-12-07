@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 from threading import Event
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, StrictInt
 import pytest
@@ -20,6 +20,7 @@ from app.models.finance import OrderPayment
 from app.models.order import Order
 from app.models.tenant import Tenant
 from app.services import admin_auth
+from app.services.native_dispatch_reservation import NativeDispatchReservation
 from manual_delivery_rehearsal_fixture import (
     ManualDeliveryIntent, ManualDeliveryRehearsal, RehearsalAccount, SimulatedLookupProof,
 )
@@ -77,6 +78,7 @@ def lab(tmp_path, monkeypatch):
         })}
 
     def application(simulate, accounts=None, lookup=None):
+        NativeDispatchReservation.__table__.create(engine, checkfirst=True)
         flow = ManualDeliveryRehearsal(
             accounts if accounts is not None else {
                 1: RehearsalAccount(10, "fixture-one"), 2: RehearsalAccount(20, "fixture-two"),
@@ -107,6 +109,7 @@ def lab(tmp_path, monkeypatch):
     try:
         yield engine, application, cookie
     finally:
+        NativeDispatchReservation.__table__.drop(engine, checkfirst=True)
         ManualDeliveryIntent.__table__.drop(engine)
         Base.metadata.drop_all(engine, tables=tables)
         engine.dispose()
@@ -283,16 +286,16 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
     from datetime import datetime, timezone
     from uuid import uuid4
     import httpx
-    from app.deps import get_request_tenant_id
+    from app.deps import get_current_delivery_user, get_request_tenant_id
     from app.models.order_item import OrderItem
-    from app.routers import admin_99entrega, admin_delmatch_preview, admin_ifood_on_demand, orders
+    from app.routers import admin_99entrega, admin_delmatch_preview, admin_ifood_on_demand, driver_api, orders
     from app.services.native_dispatch_reservation import NativeDispatchReservation
 
     engine, app, cookie = lab
     enable_delmatch_staging(monkeypatch)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
     monkeypatch.setenv("NATIVE_DISPATCH_RESERVATION_TENANTS", "1")
-    NativeDispatchReservation.__table__.create(engine)
+    NativeDispatchReservation.__table__.create(engine, checkfirst=True)
     from app.services import delmatch_registration
 
     enable_delmatch_send(monkeypatch)
@@ -345,7 +348,7 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
 
     def real_post(_payload):
         effect("delmatch_real")
-        return False
+        return delmatch_registration.RegistrationOutcome.UNKNOWN
 
     monkeypatch.setattr(delmatch_registration, "post_registration", real_post)
     from fastapi import HTTPException
@@ -371,7 +374,13 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
         mounted.include_router(admin_99entrega.router)
         mounted.include_router(admin_ifood_on_demand.router)
         mounted.include_router(orders.router)
-        mounted.dependency_overrides[get_request_tenant_id] = lambda: 1
+        mounted.include_router(driver_api.router)
+
+        def tenant(request: Request):
+            return int(request.headers.get("X-Fixture-Tenant", "1"))
+
+        mounted.dependency_overrides[get_request_tenant_id] = tenant
+        mounted.dependency_overrides[get_current_delivery_user] = lambda: AdminUser(id=12, tenant_id=1)
         return mounted
 
     actions = {
@@ -435,6 +444,8 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
         if winner == "delmatch_real":
             assert result.json()["state"] == "pending"
             monkeypatch.delenv("DEL_MATCH_SEND_ENABLED")
+            monkeypatch.delenv("NATIVE_DISPATCH_RESERVATION_TENANTS")
+            monkeypatch.delenv("DEL_MATCH_CONNECTION_KEY")
         with TestClient(application()) as client:
             if winner in {"delmatch", "delmatch_real"}:
                 assert client.post("/api/admin/ifood-on-demand/101/quote", headers=cookie()).status_code == 200
@@ -463,11 +474,24 @@ def test_cross_provider_posts_share_durable_owner(lab, monkeypatch, winner, pre_
                     reference = result.json()["reference"]
                     assert request(client, winner).status_code == 404
                     assert client.get("/api/admin/delmatch/availability", headers=cookie()).json() == {
-                        "preview_enabled": True, "dispatch_enabled": False,
+                        "preview_enabled": False, "dispatch_enabled": False,
                     }
                     rows = client.get("/api/delivery/orders", headers=cookie()).json()
                     pending = next(row for row in rows if row["id"] == 101)
+                    assert pending["dispatch_reserved"] is True
                     assert pending["delmatch_dispatch"] == "pending"
+                    staff = client.get("/api/delivery/orders", headers=cookie(12, 1)).json()
+                    staff_order = next(row for row in staff if row["id"] == 101)
+                    assert staff_order["dispatch_reserved"] is True
+                    assert "delmatch_reference" not in staff_order
+                    assert client.post("/api/driver/orders/101/accept").status_code == 409
+                    other_response = client.get("/api/delivery/orders", headers={
+                        **cookie(20, 2), "X-Fixture-Tenant": "2",
+                    })
+                    assert other_response.status_code == 200
+                    other = other_response.json()
+                    assert any(row["id"] == 102 for row in other)
+                    assert all("dispatch_reserved" not in row and "delmatch_reference" not in row for row in other)
                     assert pending["delmatch_reference"] == reference
                     assert all("delmatch_reference" not in row for row in rows if row["id"] != 101)
                     with Session(engine) as db:
@@ -505,6 +529,18 @@ def test_additive_reservation_migration_round_trip(lab):
         reference = module_from_spec(reference_spec)
         reference_spec.loader.exec_module(reference)
         reference.upgrade()
+        outcome_spec = spec_from_file_location("outcome_migration",
+            path.with_name("20261205_02_delmatch_outcome.py"))
+        outcome = module_from_spec(outcome_spec)
+        outcome_spec.loader.exec_module(outcome)
+        outcome.upgrade()
+        assert conn.scalar(sa.text("SELECT delmatch_outcome FROM native_dispatch_reservations")) is None
+        conn.execute(sa.text("UPDATE native_dispatch_reservations SET delmatch_outcome = 'unknown'"))
+        with pytest.raises(RuntimeError, match="Preserve"):
+            outcome.downgrade()
+        conn.execute(sa.text("UPDATE native_dispatch_reservations SET delmatch_outcome = NULL"))
+        outcome.downgrade()
+
         assert sa.inspect(conn).get_indexes("native_dispatch_reservations")[0]["unique"]
         conn.execute(sa.text("UPDATE native_dispatch_reservations SET delmatch_reference = 'fixture'"))
         with pytest.raises(RuntimeError, match="Preserve"):
@@ -532,7 +568,7 @@ def test_reconcile_only_with_proven_identity_after_restart(lab, monkeypatch):
     enable_delmatch_staging(monkeypatch)
     monkeypatch.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
     monkeypatch.setenv("NATIVE_DISPATCH_RESERVATION_TENANTS", "1,2")
-    NativeDispatchReservation.__table__.create(engine)
+    NativeDispatchReservation.__table__.create(engine, checkfirst=True)
 
     try:
         with Session(engine) as db:
@@ -652,6 +688,7 @@ def enable_delmatch_send(monkeypatch):
     monkeypatch.setenv("NATIVE_DISPATCH_RESERVATION_TENANTS", "1,2")
     monkeypatch.setenv("DEL_MATCH_PREVIEW_ENABLED", "1")
     monkeypatch.setenv("DEL_MATCH_SEND_ENABLED", "1")
+    monkeypatch.setenv("DEL_MATCH_SEND_ENVIRONMENT", "staging")
     monkeypatch.setenv("DEL_MATCH_SEND_TENANT_ID", "1")
     key = Fernet.generate_key()
     monkeypatch.setenv("DEL_MATCH_CONNECTION_KEY", key.decode())
@@ -666,7 +703,8 @@ def enable_delmatch_send(monkeypatch):
 @pytest.mark.parametrize(("outcome", "expected"), [
     ("success", "requested"), ("negative", "pending"), ("timeout", "pending"),
     ("redirect", "pending"), ("duplicate", "pending"), ("unavailable", "pending"),
-    ("ambiguous", "pending"), ("interruption", "pending"),
+    ("ambiguous", "pending"), ("interruption", "pending"), ("other_2xx", "pending"),
+    ("write_failure", "pending"),
 ])
 def test_real_registration_with_synthetic_transport(lab, monkeypatch, outcome, expected):
     from email.message import Message
@@ -679,7 +717,7 @@ def test_real_registration_with_synthetic_transport(lab, monkeypatch, outcome, e
 
     engine, build_app, cookie = lab
     enable_delmatch_send(monkeypatch)
-    NativeDispatchReservation.__table__.create(engine)
+    NativeDispatchReservation.__table__.create(engine, checkfirst=True)
 
     def application():
         app = build_app(lambda *_: pytest.fail("fixture submit called"))
@@ -710,9 +748,9 @@ def test_real_registration_with_synthetic_transport(lab, monkeypatch, outcome, e
         headers = Message()
         headers["Content-Type"] = "application/json"
         headers["Location"] = "https://fixture.invalid"
-        response = Mock(headers=headers, status={"redirect": 301, "duplicate": 400, "unavailable": 503}.get(outcome, 200))
+        response = Mock(headers=headers, status={"redirect": 301, "duplicate": 400, "unavailable": 503, "other_2xx": 201}.get(outcome, 200))
         response.read.return_value = json.dumps({
-            "success": {"success": True, "ambiguous": "true"}.get(outcome, False),
+            "success": {"success": True, "write_failure": True, "other_2xx": True, "ambiguous": "true"}.get(outcome, False),
             "message": "fixture-only",
         }).encode()
         client = Mock()
@@ -726,6 +764,15 @@ def test_real_registration_with_synthetic_transport(lab, monkeypatch, outcome, e
 
     transport = Mock(side_effect=connect)
     monkeypatch.setattr(registration.http.client, "HTTPSConnection", transport)
+    if outcome == "write_failure":
+        from sqlalchemy import event
+        from sqlalchemy.exc import OperationalError
+
+        @event.listens_for(engine, "before_cursor_execute")
+        def fail_result_write(conn, cursor, statement, parameters, context, executemany):
+            if statement.startswith("UPDATE native_dispatch_reservations"):
+                raise OperationalError(None, None, RuntimeError("synthetic"))
+
     path = "/api/admin/delmatch/orders/101/submit"
 
     def post(client, headers=None):
@@ -739,10 +786,17 @@ def test_real_registration_with_synthetic_transport(lab, monkeypatch, outcome, e
             assert post(client, cookie(20, 2)).status_code == 404
             assert post(client, cookie(12, 1)).status_code == 404
             with monkeypatch.context() as blocked:
+                blocked.delenv("DEL_MATCH_SEND_ENVIRONMENT")
+                assert post(client).status_code == 404
+                blocked.setenv("DEL_MATCH_SEND_ENVIRONMENT", "production")
+                assert post(client).status_code == 404
+                blocked.setenv("DEL_MATCH_SEND_ENVIRONMENT", "staging")
                 blocked.setenv("RAILWAY_ENVIRONMENT_NAME", "production")
                 assert post(client).status_code == 404
                 blocked.setenv("RAILWAY_ENVIRONMENT_NAME", "staging")
                 blocked.delenv("DEL_MATCH_CONNECTION_KEY")
+                assert post(client).status_code == 404
+                blocked.setenv("DEL_MATCH_STAGING_CONNECTION_KEY", "invalid")
                 assert post(client).status_code == 404
             assert client.post(path, headers=cookie(), json={"confirmed": False}).status_code == 422
             assert client.post(path.replace("/101/", "/102/"), headers=cookie(),
@@ -770,8 +824,75 @@ def test_real_registration_with_synthetic_transport(lab, monkeypatch, outcome, e
         transport.assert_called_once()
         with Session(engine) as db:
             reserved = db.get(NativeDispatchReservation, (1, 101))
+            assert reserved.delmatch_outcome == {
+                "success": "accepted", "negative": "rejected",
+            }.get(outcome, "unknown")
+            assert (reserved.delmatch_observed_at is None) == (outcome in {"interruption", "write_failure"})
             assert reserved.delmatch_confirmed is (expected == "requested")
             assert reserved.delmatch_reference == calls[0]
             assert db.get(Order, 101).status == "READY"
     finally:
+        NativeDispatchReservation.__table__.drop(engine)
+
+
+def test_process_exit_after_stub_post_preserves_dispatch(lab, monkeypatch, tmp_path):
+    import multiprocessing
+    from unittest.mock import Mock
+
+    from fastapi import HTTPException
+    from app.services import delmatch_registration as registration
+    from app.services.native_dispatch_reservation import NativeDispatchReservation, reserve_dispatch
+
+    engine, _, _ = lab
+    if engine.dialect.name != "postgresql" or "fork" not in multiprocessing.get_all_start_methods():
+        pytest.skip("requires disposable PostgreSQL and fork")
+    enable_delmatch_send(monkeypatch)
+    NativeDispatchReservation.__table__.create(engine, checkfirst=True)
+    trace = tmp_path / "stub-reference"
+
+    def stub_request(method, path, *, body, headers):
+        import json
+        assert (method, path) == ("POST", registration.PATH)
+        with trace.open("x") as output:
+            output.write(json.loads(body)["shortReference"])
+
+    response = Mock(status=200)
+    response.headers.get_content_type.return_value = "application/json"
+    response.read.side_effect = lambda _: os._exit(77)
+    client = Mock()
+    client.request.side_effect = stub_request
+    client.getresponse.return_value = response
+    monkeypatch.setattr(registration.http.client, "HTTPSConnection", lambda *_a, **_kw: client)
+
+    def worker():
+        engine.dispose(close=False)
+        with Session(engine) as db:
+            order = db.scalar(sa.select(Order).where(Order.id == 101, Order.tenant_id == 1).with_for_update())
+            registration.register_order(db, order, "fixture-only")
+
+    process = multiprocessing.get_context("fork").Process(target=worker)
+    try:
+        process.start()
+        process.join(10)
+        assert process.exitcode == 77
+        reference = trace.read_text()
+        engine.dispose()
+        with Session(engine) as db:
+            order = db.scalar(sa.select(Order).where(Order.id == 101, Order.tenant_id == 1).with_for_update())
+            row = db.get(NativeDispatchReservation, (1, 101))
+            assert (row.delmatch_reference, row.delmatch_outcome, row.delmatch_observed_at) == (
+                reference, "unknown", None,
+            )
+            assert registration.register_order(db, order, "fixture-only") == {
+                "state": "pending", "reference": reference,
+            }
+            monkeypatch.delenv("NATIVE_DISPATCH_RESERVATION_TENANTS")
+            for provider in ("own", "99entrega", "ifood"):
+                with pytest.raises(HTTPException) as error:
+                    reserve_dispatch(db, order, provider)
+                assert error.value.status_code == 409
+    finally:
+        if process.is_alive():
+            process.kill()
+            process.join()
         NativeDispatchReservation.__table__.drop(engine)

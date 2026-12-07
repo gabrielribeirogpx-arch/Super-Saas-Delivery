@@ -70,7 +70,11 @@ def delmatch_staging_token(user):
         entry = encrypted.get(str(user.tenant_id))
         if not isinstance(entry, str):
             return None
-        cipher = Fernet(os.environ["DEL_MATCH_CONNECTION_KEY"].encode())
+        # The original key name is accepted only inside the staging gate above.
+        key = os.getenv("DEL_MATCH_STAGING_CONNECTION_KEY")
+        if key is None:
+            key = os.environ["DEL_MATCH_CONNECTION_KEY"]
+        cipher = Fernet(key.encode())
         connection = json.loads(cipher.decrypt(entry.encode()))
         if (
             isinstance(connection, dict)

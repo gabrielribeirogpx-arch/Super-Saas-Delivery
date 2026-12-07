@@ -459,7 +459,7 @@ export default function DashboardPage() {
   };
 
   return (
-    <div className="space-y-6 lg:space-y-8">
+    <div className="space-y-6 lg:flex lg:flex-col lg:gap-8 lg:space-y-0 lg:pt-4 xl:pt-3">
       <section className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 py-3 shadow-sm lg:hidden">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700" aria-hidden="true">
           <ShoppingBag className="h-[18px] w-[18px]" />

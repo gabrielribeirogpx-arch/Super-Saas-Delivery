@@ -98,12 +98,25 @@ def test_empty_full_history_and_downgrade_before_product_config(history_pg):
     assert sa.inspect(engine).get_table_names() == []
     script = ScriptDirectory.from_config(cfg)
     assert script.get_heads() == [HEAD]
-    # Keep the historical owner-passkeys anchor and verify each appended revision.
-    assert [revision.revision for revision in script.iterate_revisions(
-        HEAD, "20261204_01_owner_passkeys"
-    )] == [
-        HEAD, "20261204_03_delmatch_confirm", "20261204_02_native_dispatch",
-    ]
+    for branch in (
+        (
+            "20261204_01_owner_passkeys",
+            "20261204_02_native_dispatch",
+            "20261204_03_delmatch_confirm",
+            "20261205_01_delmatch_reference",
+            "20261205_02_delmatch_outcome",
+        ),
+        (
+            "20261204_01_owner_passkeys",
+            "20261205_01_food99_ingress",
+            "20261205_02_food99_confirmation",
+        ),
+    ):
+        for parent, child in zip(branch, branch[1:]):
+            assert script.get_revision(child).down_revision == parent
+    assert set(script.get_revision(HEAD).down_revision) == {
+        "20261205_02_delmatch_outcome", "20261205_02_food99_confirmation",
+    }
     command.upgrade(cfg, "head")
     head_constraints(engine)
     insert_preserved_group(engine)
@@ -378,3 +391,44 @@ def test_existing_customer_tags_kept_and_nonempty_downgrade_refused(history_pg):
             ).scalar_one()
             == "synthetic-tag"
         )
+
+
+@pytest.mark.parametrize(
+    "starting_revision,existing_table",
+    [
+        ("20261205_02_food99_confirmation", "food99_production_bindings"),
+        ("20261205_02_delmatch_outcome", "native_dispatch_reservations"),
+    ],
+)
+def test_upgrade_integration_branch_and_backup_reads(history_pg, starting_revision, existing_table):
+    engine, cfg = history_pg
+    command.upgrade(cfg, starting_revision)
+    with engine.connect() as conn:
+        oid = conn.execute(sa.text("SELECT to_regclass(:table)::oid"), {"table": existing_table}).scalar_one()
+    assert oid is not None
+    command.upgrade(cfg, "head")
+    with engine.begin() as conn:
+        assert conn.execute(sa.text("SELECT to_regclass(:table)::oid"), {"table": existing_table}).scalar_one() == oid
+        assert conn.execute(sa.text("SELECT version_num FROM alembic_version")).scalars().all() == [HEAD]
+        conn.exec_driver_sql("CREATE ROLE integration_backup_fixture NOLOGIN NOSUPERUSER NOBYPASSRLS")
+        schema = conn.exec_driver_sql("SELECT current_schema()").scalar_one()
+        quoted_schema = conn.dialect.identifier_preparer.quote_schema(schema)
+        conn.exec_driver_sql(f"GRANT USAGE ON SCHEMA {quoted_schema} TO integration_backup_fixture")
+        for table in (
+            "food99_production_bindings",
+            "food99_production_order_receipts",
+            "native_dispatch_reservations",
+        ):
+            assert not conn.exec_driver_sql(
+                f"SELECT has_table_privilege('integration_backup_fixture', '{table}', 'SELECT')"
+            ).scalar_one()
+            conn.exec_driver_sql(f"GRANT SELECT ON {table} TO integration_backup_fixture")
+            assert not conn.exec_driver_sql(
+                f"SELECT has_table_privilege('integration_backup_fixture', '{table}', 'INSERT,UPDATE,DELETE')"
+            ).scalar_one()
+            conn.exec_driver_sql("SET LOCAL ROLE integration_backup_fixture")
+            conn.exec_driver_sql(f"LOCK TABLE {table} IN ACCESS SHARE MODE")
+            assert conn.exec_driver_sql(f"SELECT 1 FROM {table} LIMIT 0").fetchall() == []
+            conn.exec_driver_sql("RESET ROLE")
+        conn.exec_driver_sql("DROP OWNED BY integration_backup_fixture")
+        conn.exec_driver_sql("DROP ROLE integration_backup_fixture")

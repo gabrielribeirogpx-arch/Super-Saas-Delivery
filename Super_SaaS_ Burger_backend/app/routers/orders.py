@@ -9,8 +9,7 @@ import json
 import logging
 from typing import Any, Dict, List, Optional
 
-from app.services.native_dispatch_reservation import NativeDispatchReservation, pilot_enabled, reserve_dispatch
-from app.services.manual_delivery_preview import delmatch_preview_available
+from app.services.native_dispatch_reservation import NativeDispatchReservation, reserve_dispatch
 from app.core.database import get_db
 from app.models.order import Order
 from app.models.order_item import OrderItem as OrderItemModel
@@ -489,7 +488,8 @@ def list_delivery_orders_admin(
 
     orders = query.order_by(desc(Order.created_at)).all()
     result = _delivery_orders_to_dict(db, orders, tenant_id)
-    if result and pilot_enabled(tenant_id) and delmatch_preview_available(user):
+    if result:
+        show_reference = user.active and (user.role or "").strip().lower() == "owner"
         reservations = db.query(
             NativeDispatchReservation.order_id, NativeDispatchReservation.delmatch_confirmed,
             NativeDispatchReservation.delmatch_reference,
@@ -502,7 +502,9 @@ def list_delivery_orders_admin(
                   for order_id, confirmed, reference in reservations}
         for row in result:
             if row["id"] in states:
-                row["delmatch_dispatch"], row["delmatch_reference"] = states[row["id"]]
+                row["dispatch_reserved"] = True
+                if show_reference:
+                    row["delmatch_dispatch"], row["delmatch_reference"] = states[row["id"]]
     return result
 
 

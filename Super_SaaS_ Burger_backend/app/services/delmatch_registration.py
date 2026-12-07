@@ -1,6 +1,9 @@
 """Single-attempt registration using the documented Del Match staging contract."""
 
 from contextlib import closing
+from datetime import datetime, timezone
+from enum import Enum
+import logging
 import http.client
 import json
 import os
@@ -9,6 +12,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 import sqlalchemy as sa
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.services.manual_delivery_preview import delmatch_staging_token, prepare_delivery_preview
 from app.services.native_dispatch_reservation import (
@@ -20,8 +24,15 @@ PATH = "/api/deliveries/default/"
 MAX_RESPONSE = 16384
 
 
+class RegistrationOutcome(str, Enum):
+    UNKNOWN = "unknown"
+    REJECTED = "rejected"
+    ACCEPTED = "accepted"
+
+
 def registration_token(user):
     if (os.getenv("DEL_MATCH_SEND_ENABLED") != "1"
+            or os.getenv("DEL_MATCH_SEND_ENVIRONMENT") != "staging"
             or os.getenv("DEL_MATCH_SEND_TENANT_ID") != str(user.tenant_id)
             or not pilot_enabled(user.tenant_id)):
         return None
@@ -47,14 +58,19 @@ def post_registration(payload):
             })
             response = client.getresponse()
             if response.status != 200 or response.headers.get_content_type() != "application/json":
-                return False
+                return RegistrationOutcome.UNKNOWN
             raw = response.read(MAX_RESPONSE + 1)
             if len(raw) > MAX_RESPONSE:
-                return False
+                return RegistrationOutcome.UNKNOWN
             fields = json.loads(raw, object_pairs_hook=_unique_fields)
-            return isinstance(fields, dict) and fields.get("success") is True
+            if isinstance(fields, dict):
+                if fields.get("success") is True:
+                    return RegistrationOutcome.ACCEPTED
+                if fields.get("success") is False:
+                    return RegistrationOutcome.REJECTED
+            return RegistrationOutcome.UNKNOWN
     except (OSError, http.client.HTTPException, ValueError, RecursionError):
-        return False
+        return RegistrationOutcome.UNKNOWN
 
 
 def register_order(db, order, token):
@@ -71,19 +87,29 @@ def register_order(db, order, token):
         raise HTTPException(409, "Guarda de despacho indisponível.")
     reference = uuid4().hex
     reservation.delmatch_reference = reference
+    reservation.delmatch_outcome = RegistrationOutcome.UNKNOWN.value
     db.commit()
 
     # The committed reservation is also the state after interruption.
-    accepted = post_registration({
+    outcome = post_registration({
         **payload, "merchant": {"restaurantId": token}, "shortReference": reference,
     })
-    if accepted:
-        confirmed = db.scalar(sa.update(NativeDispatchReservation).where(
+    try:
+        saved = db.scalar(sa.update(NativeDispatchReservation).where(
             NativeDispatchReservation.tenant_id == key[0],
             NativeDispatchReservation.order_id == key[1],
             NativeDispatchReservation.provider == "delmatch",
             NativeDispatchReservation.delmatch_reference == reference,
-        ).values(delmatch_confirmed=True).returning(NativeDispatchReservation.delmatch_confirmed))
+            NativeDispatchReservation.delmatch_observed_at.is_(None),
+        ).values(
+            delmatch_confirmed=outcome is RegistrationOutcome.ACCEPTED,
+            delmatch_outcome=outcome.value,
+            delmatch_observed_at=datetime.now(timezone.utc),
+        ).returning(NativeDispatchReservation.delmatch_outcome))
         db.commit()
-        accepted = confirmed is True
-    return {"state": "requested" if accepted else "pending", "reference": reference}
+    except SQLAlchemyError:
+        db.rollback()
+        logging.getLogger(__name__).warning("Del Match: falha ao gravar classificação do envio")
+        saved = None
+    return {"state": "requested" if saved == RegistrationOutcome.ACCEPTED else "pending",
+            "reference": reference}

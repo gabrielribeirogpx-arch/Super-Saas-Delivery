@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { IntegrationShortcuts } from "@/components/integration-shortcuts";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import {
+  ChevronDown,
   ChevronRight,
   Flame,
   LayoutGrid,
@@ -18,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { authApi } from "@/lib/auth";
-import { sidebarItems } from "@/components/sidebar";
+import { sidebarItems, storeNavigation } from "@/components/sidebar";
 import { useSession } from "@/hooks/use-session";
 import { usePlanAccess } from "@/hooks/use-plan-access";
 import { featureBlocked, routeFeature } from "@/lib/planAccess";
@@ -36,7 +38,7 @@ const primaryItems = [
   { label: "Cardápio", href: "/menu", icon: UtensilsCrossed },
 ];
 
-export function Topbar() {
+export function Topbar({ notice }: { notice?: string }) {
   const { data: session } = useSession();
   const access = usePlanAccess();
   const pathname = usePathname() ?? "";
@@ -133,9 +135,20 @@ export function Topbar() {
 
   return (
     <>
-      {supportUser && <div className="hidden justify-end border-b border-slate-200/70 bg-white px-6 py-2 lg:flex [.admin-shell:has(.tv-mode)_&]:hidden">
-        <SupportHeaderActions user={supportUser} />
-      </div>}
+      <header className="relative z-30 hidden shrink-0 border-b border-slate-200/70 bg-white lg:block">
+        <StoreNotice text={notice} />
+        <div className="flex min-h-16 items-center justify-between gap-6 px-6 py-2">
+          <Link href={tabs[0].href} aria-label="Fomizero — início" className="flex min-h-11 shrink-0 items-center">
+            <Image src={logo} alt="Fomizero" width={175} height={46} priority className="h-auto w-[175px]" />
+          </Link>
+          <div className="flex items-center gap-2">
+            {items.includes(storeNavigation) && (
+              <StoreMenu key={pathname} pathname={pathname} access={access.data} />
+            )}
+            {supportUser && <SupportHeaderActions user={supportUser} />}
+          </div>
+        </div>
+      </header>
       <header className="admin-mobile-header sticky top-0 z-20 border-b border-slate-200/70 bg-white/95 px-4 backdrop-blur-xl lg:hidden">
         <div className="flex h-16 items-center justify-between gap-3">
           <Link
@@ -348,6 +361,7 @@ export function Topbar() {
                 </section>
               );
             })}
+            <IntegrationShortcuts enabled={isOpen} onNavigate={() => setIsOpen(false)} />
           </nav>
           <div className="admin-menu-account shrink-0 border-t border-slate-200 bg-white px-5 pt-4">
             <div className="flex items-center gap-3">
@@ -385,6 +399,90 @@ export function Topbar() {
         </div>
       </dialog>
     </>
+  );
+}
+
+function StoreNotice({ text }: { text?: string }) {
+  if (!text?.trim()) return null;
+
+  return (
+    <p className="flex min-h-6 items-center justify-center border-b border-slate-200 bg-slate-50 px-6 text-center text-xs text-slate-700 xl:min-h-8">
+      {text}
+    </p>
+  );
+}
+
+function StoreMenu({ pathname, access }: { pathname: string; access: ReturnType<typeof usePlanAccess>["data"] }) {
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const active = storeNavigation.children.some((item) => pathname === item.href);
+  const Icon = storeNavigation.icon;
+
+  useEffect(() => {
+    if (!open) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  return (
+    <div
+      ref={root}
+      className="relative"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !open) return;
+        event.stopPropagation();
+        setOpen(false);
+        trigger.current?.focus();
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        aria-expanded={open}
+        aria-controls="desktop-store-links"
+        onClick={() => setOpen(!open)}
+        className={cn(
+          "flex min-h-11 items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-slate-50",
+          active ? "bg-brand-50 text-brand-700" : "text-slate-700",
+        )}
+      >
+        <Icon className="size-4" />
+        {storeNavigation.label}
+        <ChevronDown className={cn("size-4", open && "rotate-180")} aria-hidden="true" />
+      </button>
+      <nav
+        id="desktop-store-links"
+        aria-label={storeNavigation.label}
+        hidden={!open}
+        className="absolute right-0 top-full z-40 mt-2 min-w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
+      >
+        {storeNavigation.children.map((item) => (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={pathname === item.href ? "page" : undefined}
+            onClick={() => {
+              setOpen(false);
+              trigger.current?.focus();
+            }}
+            className={cn(
+              "flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-slate-50",
+              pathname === item.href ? "bg-brand-50 text-brand-700" : "text-slate-700",
+            )}
+          >
+            {item.label}
+            {featureBlocked(access, routeFeature(item.href)) && <span className="ml-auto text-xs">Exige plano</span>}
+          </Link>
+        ))}
+      </nav>
+    </div>
   );
 }
 

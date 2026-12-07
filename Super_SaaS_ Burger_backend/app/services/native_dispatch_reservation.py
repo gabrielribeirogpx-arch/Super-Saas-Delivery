@@ -15,6 +15,8 @@ class NativeDispatchReservation(Base):
         sa.ForeignKeyConstraint(["order_id", "tenant_id"], ["orders.id", "orders.tenant_id"]),
         sa.CheckConstraint("provider IN ('own', 'ifood', '99entrega', 'delmatch')",
                            name="ck_native_dispatch_provider"),
+        sa.CheckConstraint("delmatch_outcome IN ('unknown', 'rejected', 'accepted')",
+                           name="ck_native_dispatch_delmatch_outcome"),
         sa.Index("uq_native_dispatch_delmatch_reference", "delmatch_reference", unique=True),
     )
 
@@ -23,6 +25,8 @@ class NativeDispatchReservation(Base):
     provider = sa.Column(sa.String(16), nullable=False)
     delmatch_confirmed = sa.Column(sa.Boolean, nullable=False, server_default=sa.false())
     delmatch_reference = sa.Column(sa.String(32))
+    delmatch_outcome = sa.Column(sa.String(8))
+    delmatch_observed_at = sa.Column(sa.DateTime(timezone=True))
     created_at = sa.Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now())
 
 
@@ -44,13 +48,13 @@ def native_delivery(order):
 
 def reserve_dispatch(db, order, provider):
     """Caller holds the tenant-scoped order row lock until its commit."""
-    if not pilot_enabled(order.tenant_id) or not native_delivery(order):
-        return None
     reservation = db.get(NativeDispatchReservation, (order.tenant_id, order.id))
     if reservation is not None:
         if provider == "own" and reservation.provider == "own":
             return reservation
         raise HTTPException(409, "Este pedido já tem um despacho reservado.")
+    if not pilot_enabled(order.tenant_id) or not native_delivery(order):
+        return None
     reservation = NativeDispatchReservation(
         tenant_id=order.tenant_id, order_id=order.id, provider=provider,
     )

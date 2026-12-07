@@ -29,6 +29,7 @@ interface DeliveryAddress {
 }
 
 interface DeliveryOrder {
+  dispatch_reserved?: boolean;
   delmatch_reference?: string | null;
   delmatch_dispatch?: "pending" | "requested";
   id: number;
@@ -328,7 +329,7 @@ export default function AdminDeliveryPage() {
     const renderDispatch = (partnerPending: boolean) => <Button
       type="button" className="h-auto min-h-10 w-full gap-2 whitespace-normal bg-red-600 px-2 py-2 font-semibold leading-tight text-white hover:bg-red-700"
       onClick={() => startDeliveryMutation.mutate(order.id)}
-      disabled={Boolean(order.delmatch_dispatch) || startDeliveryMutation.isPending || partnerPending}
+      disabled={Boolean(order.dispatch_reserved || order.delmatch_dispatch) || startDeliveryMutation.isPending || partnerPending}
     >
       <Bike size={16} className="shrink-0" aria-hidden="true" />
       {startPending ? "Iniciando…" : "Iniciar entrega"}
@@ -394,24 +395,27 @@ export default function AdminDeliveryPage() {
             </div>
           )}
 
-          {!order.delmatch_dispatch && !order.ifood_on_demand && !order.entrega99_delivery && isReady && <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900">
+          {!order.dispatch_reserved && !order.delmatch_dispatch && !order.ifood_on_demand && !order.entrega99_delivery && isReady && <div className="flex items-center gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-900">
             <Package size={16} className="shrink-0" aria-hidden="true" />Aguardando despacho
           </div>}
           <div className="mt-auto space-y-3 border-t border-slate-100 pt-4">
             {order.entrega99_delivery ? (
               <Food99BookedDelivery orderId={order.id} status={order.entrega99_delivery} />
             ) : isOwner && (order.ifood_on_demand || (canQuoteIFood && isReady && !order.assigned_delivery_user_id)) ? (
-              <IFoodOnDemandAction dispatchBlocked={Boolean(order.delmatch_dispatch)} orderId={order.id} tenantId={storeId} hasShipment={Boolean(order.ifood_on_demand)}
+              <IFoodOnDemandAction dispatchBlocked={Boolean(order.dispatch_reserved || order.delmatch_dispatch)} orderId={order.id} tenantId={storeId} hasShipment={Boolean(order.ifood_on_demand)}
                 managedStatus ownDispatchPending={startPending}
                 ownDispatch={order.ifood_on_demand ? undefined : renderDispatch}
                 refresh={() => { void ordersQuery.refetch(); }} />
             ) : isReady && !order.ifood_on_demand ? renderDispatch(false) : null}
+            {order.dispatch_reserved && !order.delmatch_dispatch && (
+              <p className="text-sm text-amber-900">Este pedido já tem um despacho reservado.</p>
+            )}
             <DelMatchDispatchStatus state={order.delmatch_dispatch} reference={order.delmatch_reference} />
             {isOwner && isReady && (
               <DelMatchPreview key={`${storeId}:${order.id}`} orderId={order.id} tenantId={storeId} state={order.delmatch_dispatch} />
             )}
             {food99Quote.data?.enabled && isReady && !order.entrega99_delivery && !order.ifood_on_demand && !order.assigned_delivery_user_id && !order.start_delivery_at && (
-              <Food99QuoteAction orderId={order.id} dispatchBlocked={Boolean(order.delmatch_dispatch)} />
+              <Food99QuoteAction orderId={order.id} dispatchBlocked={Boolean(order.dispatch_reserved || order.delmatch_dispatch)} />
             )}
             {!order.ifood_on_demand && !order.entrega99_delivery && isOutForDelivery && <div className="flex flex-col gap-2">
               {order.tracking_token && <Button asChild className="h-11 w-full min-w-0 justify-center gap-2 bg-red-600 px-3 font-semibold text-white hover:bg-red-700">
@@ -482,7 +486,7 @@ export default function AdminDeliveryPage() {
                 </div>)}
               </dl>
             )}
-            <Button asChild variant="outline" size="sm"><Link href="/minha-loja/integracoes">Integração iFood</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/minha-loja/integracoes/ifood">Integração iFood</Link></Button>
           </div>
         </section>
       )}

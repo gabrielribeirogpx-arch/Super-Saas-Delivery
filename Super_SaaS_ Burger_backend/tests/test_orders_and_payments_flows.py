@@ -385,6 +385,11 @@ class FakeDeliveryDb:
         self._order = order
         self.committed = False
 
+    def get(self, model, key):
+        assert model.__tablename__ == "native_dispatch_reservations"
+        assert key == (self._order.tenant_id, self._order.id)
+        return None
+
     def query(self, _model):
         return FakeDeliveryQuery(self._order)
 

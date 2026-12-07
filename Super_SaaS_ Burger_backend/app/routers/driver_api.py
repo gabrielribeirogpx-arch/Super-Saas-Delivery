@@ -17,7 +17,7 @@ from pydantic import AliasChoices, BaseModel, EmailStr, Field, SecretStr
 from sqlalchemy import case, desc, func, update
 from sqlalchemy.orm import Session
 
-from app.services.native_dispatch_reservation import pilot_enabled, reserve_dispatch
+from app.services.native_dispatch_reservation import reserve_dispatch
 from app.core.database import get_db
 from app.deps import get_current_delivery_user
 from app.models.admin_user import AdminUser
@@ -772,14 +772,13 @@ def accept_order(
         return act_on_ifood_delivery(db, current_driver, order_id, "accept")
     tenant_id = int(current_driver.tenant_id)
     driver_id = int(current_driver.id)
-    if pilot_enabled(tenant_id):
-        candidate = db.query(Order).filter(
-            Order.id == order_id, Order.tenant_id == tenant_id,
-        ).with_for_update().first()
-        if (candidate is not None and candidate.assigned_delivery_user_id is None
-                and candidate.ifood_on_demand is None and candidate.entrega99_delivery is None
-                and candidate.status.upper() in READY_FOR_DELIVERY_STATUSES):
-            reserve_dispatch(db, candidate, "own")
+    candidate = db.query(Order).filter(
+        Order.id == order_id, Order.tenant_id == tenant_id,
+    ).with_for_update().first()
+    if (candidate is not None and candidate.assigned_delivery_user_id is None
+            and candidate.ifood_on_demand is None and candidate.entrega99_delivery is None
+            and candidate.status.upper() in READY_FOR_DELIVERY_STATUSES):
+        reserve_dispatch(db, candidate, "own")
     result = db.execute(
         update(Order)
         .where(

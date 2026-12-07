@@ -131,6 +131,11 @@ def test_delivery_start_emits_order_status_changed_event():
     class _Db:
         committed = False
 
+        def get(self, model, key):
+            assert model.__tablename__ == "native_dispatch_reservations"
+            assert key == (order.tenant_id, order.id)
+            return None
+
         def query(self, _model):
             return _Query()
 
@@ -210,6 +215,11 @@ def test_delivery_start_creates_started_log():
         def __init__(self):
             self.added = []
 
+        def get(self, model, key):
+            assert model.__tablename__ == "native_dispatch_reservations"
+            assert key == (order.tenant_id, order.id)
+            return None
+
         def query(self, model):
             if model is DeliveryTracking:
                 return _TrackingQuery()
@@ -274,6 +284,11 @@ def test_delivery_start_does_not_create_tracking_when_it_already_exists():
     class _Db:
         def __init__(self):
             self.added = []
+
+        def get(self, model, key):
+            assert model.__tablename__ == "native_dispatch_reservations"
+            assert key == (order.tenant_id, order.id)
+            return None
 
         def query(self, model):
             if model is DeliveryTracking:
@@ -519,6 +534,11 @@ def test_delivery_start_is_idempotent_and_does_not_duplicate_tracking():
         def __init__(self):
             self.added = []
             self.tracking = None
+
+        def get(self, model, key):
+            assert model.__tablename__ == "native_dispatch_reservations"
+            assert key == (order.tenant_id, order.id)
+            return None
 
         def query(self, model):
             if model is DeliveryTracking:

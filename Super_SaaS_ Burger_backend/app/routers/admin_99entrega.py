@@ -84,7 +84,9 @@ def _provider_post(client, path, payload, *, token=None, query=None):
     if not isinstance(result, dict) or result.get("errno") != 0 or not isinstance(result.get("data"), dict):
         errno = result.get("errno") if isinstance(result, dict) else None
         reference = f" Código 99Entrega: {errno}." if type(errno) is int and errno else ""
-        error = ProviderRejected if type(errno) is int and errno else HTTPException
+        # Duplicate references can correspond to an existing or in-flight booking.
+        # Keep the reservation so the operator can recover through order detail.
+        error = ProviderRejected if type(errno) is int and errno and errno not in {6102, 6105} else HTTPException
         raise error(502, f"A 99Entrega não confirmou a operação.{reference}")
     return result["data"]
 

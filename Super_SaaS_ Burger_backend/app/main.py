@@ -36,6 +36,7 @@ import app.services.event_handlers  # registra handlers do event bus
 from app.models.admin_user import AdminUser
 from app.services.passwords import hash_password
 from app.routers.simulator import router as simulator_router
+from app.routers.food99_production import router as food99_production_router
 from app.routers.food99_webhooks import router as food99_webhook_router
 from app.routers.kiwify_billing import router as kiwify_billing_router
 from app.routers.admin_billing_reviews import router as admin_billing_reviews_router
@@ -48,6 +49,7 @@ from app.routers.merchant_support import router as merchant_support_router
 from app.routers.orders import router as orders_router
 from app.routers.admin_ifood_orders import router as admin_ifood_orders_router
 from app.routers.kds import router as kds_router
+from app.routers.food99_kds import router as food99_kds_router
 from app.routers.delivery import router as delivery_router
 from app.routers.settings import router as settings_router
 from app.routers.auth import router as auth_router
@@ -411,12 +413,14 @@ def _startup_tasks() -> None:
 # Routers
 app.include_router(simulator_router)
 app.include_router(food99_webhook_router)
+app.include_router(food99_production_router)
 app.include_router(kiwify_billing_router)
 app.include_router(hotmart_billing_router)
 app.include_router(stripe_billing_router)
 app.include_router(orders_router)
 app.include_router(admin_ifood_orders_router)
 app.include_router(kds_router)
+app.include_router(food99_kds_router)
 app.include_router(delivery_router)
 app.include_router(delivery_api_router)
 app.include_router(ifood_on_demand_router)

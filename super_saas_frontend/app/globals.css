@@ -1293,10 +1293,6 @@ footer a:hover { text-decoration: underline; }
     height: calc(100dvh / var(--admin-desktop-scale));
   }
 
-  .admin-shell:not(:has(.tv-mode)) > aside {
-    height: 100%;
-  }
-
   /* Keep the fullscreen surface unscaled so it still covers the viewport. */
   .kds-board.tv-mode > .kds-board-content {
     zoom: var(--admin-desktop-scale);
@@ -1311,13 +1307,13 @@ footer a:hover { text-decoration: underline; }
   }
 }
 
-.admin-shell:has(.tv-mode) > aside,
-.admin-shell:has(.tv-mode) > div > header {
+.admin-shell:has(.tv-mode) .admin-sidebar,
+.admin-shell:has(.tv-mode) > header {
   display: none !important;
 }
 
 @media (min-width: 1024px) {
-  .admin-shell:has(.storefront-editor-workspace[data-focus-mode="true"]) > aside {
+  .admin-shell:has(.storefront-editor-workspace[data-focus-mode="true"]) .admin-sidebar {
     display: none;
   }
 }

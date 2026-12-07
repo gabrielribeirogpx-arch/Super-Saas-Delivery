@@ -1,0 +1,19 @@
+# 99Food Marketplace · recebimento de produção
+
+Base da main `6202630202d7eca091aeab88967e4176ccb8b4ff`. Continuação do plano local `8bca6b56d92f784fb81765ad9004ecaa4143a3f3`.
+
+A rota local tem chave própria desligada por padrão. Usa configuração exclusiva de app de produção e tabelas exclusivas. O Sandbox mantém o cliente, a rota e as tabelas existentes. A entrada verifica a assinatura do corpo antes de interpretar o JSON, resolve a loja por vínculo explícito, exige tenant ativo e preserva o ID longo como string. A transação guarda somente os identificadores necessários para recuperação posterior. Um replay válido da mesma loja/pedido encontra o registro já retido e recebe o mesmo ACK. Um erro de gravação, evento fora do recorte ou loja sem vínculo recebe resposta de erro. Nenhum pedido é aceito ou importado no KDS por esta rota.
+
+No [guia oficial](https://developer-food.99app.com/pt-BR/openapi), Food → 99Food Protocol → Store API apresenta Get Authorization Web Page e List Authorized Stores. A URL de autorização é fornecida por `/v1/auth/authorizationpage/getUrl`, no host `openapi.99food.com`. O superadmin da loja aprova a vinculação. `/v3/auth/authorization/getAuthorizedShops` devolve `shop_id`, `app_shop_id` e `bound_flag` (1 vinculada, 0 desvinculada). Antes de provisionar, confrontar isso com List Bind Stores (`/v1/shop/shop/list`) no mesmo app e mapear explicitamente para o tenant interno. O webhook `shopBindStatus` usa `data.appShopIDList` e `data.bindStatus`. Este recorte suspende vínculos existentes diante de uma mudança assinada e exige nova comprovação por fonte autorizada, inclusive para evento de vínculo. Eventos jamais concedem ou reativam acesso. O ACK documentado é `{"errno":0,"errmsg":"ok"}`.
+
+| Requisito | Evidência e lacuna |
+| --- | --- |
+| Vínculo app/loja/tenant, idempotência e desvínculo | Testes sintéticos pelo ASGI real com duas lojas, concorrência, falha no commit e mudança assinada. Vínculos são colocados diretamente pelas fixtures. Falta provisionador autenticado de produção, com conferência de autorização e listagem. |
+| Recuperação por loja, token e aceite | `app/services/food99_orders.py` contém cliente e ações do Sandbox existentes. O pedido Sandbox terminado em 4820 já chegou a Pronto, segundo evidência reportada. Falta consumidor de produção para consultar detalhes com credencial própria da loja e confirmar dentro da janela prevista pelo guia. |
+| IDs longos e comprovante | O recibo local conserva o ID exato. O Sandbox mapeia `food99_order_id` e `order_index` para o KDS em `app/services/food99_orders.py:230` e `super_saas_frontend/app/(admin)/kds/page.tsx:356`. Falta prova de que ambos aparecem no mesmo comprovante. |
+| Valores, itens e promoções | O cartão Sandbox valida itens e `price.real_pay_price` em centavos em `app/services/food99_orders.py:197`. Falta validação comparativa de promoções e composição do total com fixtures oficiais. |
+| Dinheiro e modalidade de entrega | A leitura do código não encontrou `shop_paid_money`. `app/services/food99_orders.py:172` distingue endereço para modalidade 2 e estados de plataforma para modalidade 1. Falta validar dinheiro no comprovante e os fluxos completos de ambas as modalidades. |
+
+Mantenha a entrada desligada até existir provisionamento autorizado, consumidor e procedimento de recuperação dos recibos. O próximo recorte é implementar a confirmação de vínculo a partir das duas consultas oficiais em fixtures, sem acionar o parceiro, e especificar recuperação e aceite do pedido a partir da referência retida. Para operação real ainda são necessários pareamento de app/loja e credenciais de produção em canal aprovado. O botão de vinculação direto fica fora deste recorte.
+
+Para reversão futura, desligar a chave conserva as duas tabelas, os recibos e as suspensões. O downgrade elimina tabelas e só é apropriado no ensaio vazio. Cotações e 99Entrega têm trilha própria.

@@ -26,11 +26,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   return (
     <AdminPwaProvider>
       <AuthGuard>
-        <div className="admin-shell flex min-h-screen lg:h-screen lg:min-h-0 lg:overflow-hidden">
-          <Sidebar />
-          <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
-            <Topbar />
-            <main className="flex-1 admin-content space-y-6 px-4 pt-5 md:px-6 lg:pb-6 lg:pt-4 lg:min-h-0 lg:overflow-y-auto">
+        <div className="admin-shell flex min-h-screen flex-col lg:h-screen lg:min-h-0 lg:overflow-hidden">
+          <Topbar />
+          <div className="flex min-w-0 flex-1 flex-col lg:min-h-0 lg:flex-row">
+            <Sidebar />
+            <main className="min-w-0 flex-1 admin-content space-y-6 px-4 pt-5 md:px-6 lg:pb-6 lg:pt-4 lg:min-h-0 lg:overflow-y-auto">
               <PlanAccessBoundary><AdminPageTransition>{children}</AdminPageTransition></PlanAccessBoundary>
             </main>
           </div>
