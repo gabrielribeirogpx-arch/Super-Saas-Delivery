@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Store } from "lucide-react";
 
+import { DelMatchCodeEnrollment } from "@/components/delmatch-code-enrollment";
 import { AccessDenied } from "@/components/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,8 @@ export const providerInfo = {
   "del-match": { name: "Del Match", logo: "/brand/delmatch.jpg", description: "Envio de entregas ainda não disponível." },
   rappi: { name: "Rappi", logo: "/brand/rappi.png", description: "Integração de pedidos em preparação." },
 } as const;
+
+const delMatchPath = `${integrationsPath}/del-match`;
 
 const unavailableStatus = {
   "99food": "Sem configuração pelo painel",
@@ -75,7 +78,9 @@ export function IntegrationCatalog() {
         ) : integration.isError ? (
           <Button variant="outline" type="button" onClick={() => { void integration.refetch(); }}>Tentar novamente</Button>
         ) : undefined} />
-        <ProviderCard provider="del-match" status={unavailableStatus["del-match"]} />
+        <ProviderCard provider="del-match" status={unavailableStatus["del-match"]} action={
+          <Button asChild variant="outline"><Link href={delMatchPath}>Ver conexão Del Match</Link></Button>
+        } />
         <ProviderCard provider="99food" status={unavailableStatus["99food"]} />
         <ProviderCard provider="rappi" status="Em breve" />
       </div>
@@ -90,6 +95,9 @@ export function UnavailableIntegration({ provider }: { provider: keyof typeof un
     <div className="max-w-lg space-y-4 py-4">
       <Link href={integrationsPath} className="text-sm font-medium text-brand-700 underline">Voltar às integrações</Link>
       <ProviderCard provider={provider} status={unavailableStatus[provider]} />
+      {provider === "del-match" && (
+        <DelMatchCodeEnrollment key={`${user?.tenant_id}:${user?.id}`} owner={normalizeRole(user?.role) === "owner"} />
+      )}
       {provider === "99food" && (
         <p className="text-sm text-slate-700">Os pedidos de teste da 99Food continuam nos fluxos existentes de Cozinha e Entregas. A 99Entrega tem operação própria em Entregas.</p>
       )}
