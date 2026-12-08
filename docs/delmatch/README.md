@@ -1,11 +1,11 @@
-# Del Match · cadastro manual em Entregas
+# Del Match · envio em homologação e cadastro de código
 
 ## Estado atual
 
 O app fornece prévia autenticada e sem efeitos externos. Após validação,
 o proprietário da loja piloto pode confirmar explicitamente o envio quando
-a chave separada de cadastro estiver ativa em homologação. Por padrão, o
-cadastro está desligado. O transporte aceita somente o POST HTTPS fixo de
+a chave separada de envio estiver ativa em homologação. Por padrão, o
+envio está desligado. O transporte aceita somente o POST HTTPS fixo de
 homologação, sem redirecionamento, proxy de ambiente, retry ou autenticação
 em URL. O token da loja entra em `merchant.restaurantId`. A referência
 alfanumérica de 32 caracteres é gerada e registrada uma única vez na reserva
@@ -49,9 +49,10 @@ Daniel deu aceite formal ao cadastro de pedidos via API em 07/12/2026
 A consulta inconclusiva e o rastreamento seguem sem validação.
 
 O catálogo abre Minha Loja → Integrações → Del Match para donos e admins
-ativos com loja na sessão, conforme a permissão existente. A página mostra
-conexão indisponível, sem coletar credencial, escrever estado ou adicionar
-atalho lateral. As permissões do envio manual piloto permanecem separadas.
+ativos com loja na sessão, conforme a permissão existente. O proprietário
+de uma loja habilitada pode cadastrar, trocar ou remover o código conforme
+as instruções abaixo. Com a função desligada, a página não oferece o campo.
+O envio manual em homologação conserva suas permissões e configuração próprias.
 
 A [coleção pública Del Match Entregas](https://www.postman.com/lively-resonance-714115/api-del-match-delivery/collection/1uz40jl/delmatch-entregas)
 documenta cadastro e consulta de entrega por referência. A consulta
@@ -105,7 +106,7 @@ de contratação e erros da prévia por loja. Não registrar referência,
 token, corpo, endereço ou dados do cliente. Para suspender só a loja piloto,
 remover seu vínculo cifrado da configuração de prévia. Não retirar a loja
 da guarda de despacho enquanto houver reserva ativa. Para suspender o
-cadastro, desligar primeiro `DEL_MATCH_SEND_ENABLED`. Isso mantém a prévia,
+envio em homologação, desligar primeiro `DEL_MATCH_SEND_ENABLED`. Isso mantém a prévia,
 as reservas e a guarda dos provedores. Para suspender também a prévia,
 desligar `DEL_MATCH_PREVIEW_ENABLED`. A revisão de interface pode ser
 revertida separadamente. Preserve a guarda, a tabela, a coluna de
@@ -154,10 +155,18 @@ pedidos e respostas sintéticas. Nenhum dos ensaios requer credencial real.
 
 ## Cadastro do código para revisão local
 
-Em 08/12, a confirmação repassada pelo Gabriel é que, em produção,
-o token e o `restaurantId` são o mesmo valor por unidade. O lojista pede
-o código por chamado ou ao franqueado da cidade. Não há GET oficial que
-comprove a identidade da unidade sem criar pedido.
+Quando o cadastro estiver liberado para sua loja, peça à Del Match, por
+chamado ou ao franqueado da cidade, **um único código de produção por
+unidade**. Em produção, token e `restaurantId` são o mesmo valor. Como
+proprietário, abra **Minha Loja → Integrações → Del Match**, cole o valor
+somente no campo mascarado **Código da Del Match** e salve.
+
+O painel mostra **Código salvo, aguardando validação**. Salvar ou trocar o
+código não valida a unidade nem habilita a entrega. **Remover código**
+exclui o valor salvo no Fomizero. Para revogá-lo no fornecedor, solicite a
+revogação diretamente à Del Match pelo canal oficial.
+
+Não há GET oficial que comprove a identidade da unidade sem criar pedido.
 
 O cadastro é separado das conexões de homologação do #1165. O valor é
 cifrado com Fernet, padrão já usado para credenciais no Fomizero, com uma
@@ -189,3 +198,24 @@ códigos ainda cadastrados.
 4. A conferência não foi executada. O despacho exige autorização separada,
    vínculo comprovado e revisão de reserva/idempotência, homologação e
    plano de rollback. O cadastro não libera qualquer caminho de envio.
+
+### Contingência após aplicar a migração de cadastro
+
+O backend de produção segue `main`, executa
+`python -m alembic upgrade head` no pré-deploy e usa `/health` como
+healthcheck. No PostgreSQL descartável, o processo já iniciado da revisão
+`9991e3c` continuou respondendo ao healthcheck e iniciou uma entrega própria
+sintética após a migração. Reiniciar essa revisão falhou: seu pré-deploy
+desconhece `20261208_01_delmatch_enroll` e o gate de startup rejeita os
+heads diferentes mesmo ao iniciar Uvicorn diretamente.
+
+A contingência verificada é iniciar novamente uma revisão que já conhece
+`20261208_01_delmatch_enroll`, mantendo cadastro, prévia e envio desligados.
+Em laboratório, a própria candidata `0e64dc8` executou o pré-deploy sem
+alterar o head, respondeu a `/health` e iniciou entrega própria. Ao retornar
+ao modo de cadastro apenas no laboratório, a mesma revisão da matrícula e
+o mesmo valor cifrado permaneciam no banco.
+
+Preserve o head e os registros. Um processo antigo que já esteja rodando
+não comprova que a imagem antiga seja capaz de reiniciar. O comportamento
+do rollback do Railway não foi executado nem comprovado.
