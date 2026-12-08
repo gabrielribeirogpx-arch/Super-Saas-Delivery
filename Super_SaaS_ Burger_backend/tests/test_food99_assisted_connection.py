@@ -1,4 +1,8 @@
 from datetime import datetime, timezone
+from pathlib import Path
+
+from alembic import command
+from alembic.config import Config
 
 from fastapi.testclient import TestClient
 import pytest
@@ -19,7 +23,14 @@ URL = "https://fixture.99food.com/authorize"
 @pytest.fixture
 def lab(tmp_path, monkeypatch):
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'fixture.db'}")
-    Base.metadata.create_all(engine, tables=[Tenant.__table__, AdminUser.__table__, Food99ProductionBinding.__table__])
+    root = Path(__file__).resolve().parents[1]
+    config = Config(str(root / "alembic.ini"))
+    config.set_main_option("script_location", str(root / "alembic"))
+    config.set_main_option("sqlalchemy.url", engine.url.render_as_string(hide_password=False))
+    # The API fixture starts from the current schema snapshot. Migration
+    # roundtrips are tested separately against PostgreSQL.
+    Base.metadata.create_all(engine)
+    command.stamp(config, "head")
     with Session(engine) as db, db.begin():
         db.add_all([Tenant(id=1, slug="one"), Tenant(id=2, slug="two")])
         db.flush()
@@ -42,11 +53,16 @@ def lab(tmp_path, monkeypatch):
         with Session(engine) as db:
             yield db
 
+    monkeypatch.setattr("app.main.engine", engine)
+    monkeypatch.setattr("app.main.SessionLocal", lambda: Session(engine))
     monkeypatch.setattr("app.middleware.tenant_context.SessionLocal", lambda: Session(engine))
+    monkeypatch.setenv("ORDER_OUTBOX_EMBEDDED", "false")
     monkeypatch.setitem(app.dependency_overrides, get_db, database)
-    with TestClient(app) as client:
-        yield client, engine
-    engine.dispose()
+    try:
+        with TestClient(app) as client:
+            yield client, engine
+    finally:
+        engine.dispose()
 
 
 def cookie(user=1, tenant=1):
