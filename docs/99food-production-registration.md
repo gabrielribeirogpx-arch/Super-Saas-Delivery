@@ -34,3 +34,27 @@ Fontes públicas: [Plataforma Aberta, Tools Introduction, Webhooks, Store API, O
 5. **Desligar uma loja**: rodar o mesmo comando com `suspend` e os três identificadores exatos. Confirmar suspensão local, rejeição de novos eventos e ações para aquela loja, e retenção de recibos e auditoria. Suspender/desvincular na plataforma conforme procedimento autorizado e confirmar o estado no portal. Em caso de dúvida, desligar as duas flags do Fomizero, preservar evidência e tratar o pedido aberto no portal. O downgrade de esquema foi ensaiado em banco descartável; o rollback operacional conserva as tabelas.
 
 Status desta entrega: candidato local. Não houve cadastro, aceite de termos, vínculo real, alteração de Railway ou deploy. A aprovação do app e a homologação pela 99Food continuam pendentes.
+
+## Conexão assistida no painel
+
+A tela **Minha Loja → Integrações → 99Food** é restrita ao proprietário da
+loja piloto. A operação provisiona um único par exato para o app de produção
+(`FOOD99_PRODUCTION_APP_ID`) com `FOOD99_CONNECTION_PILOT_TENANT`,
+`FOOD99_CONNECTION_PILOT_APP_SHOP` e `FOOD99_CONNECTION_PILOT_SHOP`.
+
+Após aprovação do parceiro, obtenha **Get Authorization Web Page** para o
+app correto pelo canal oficial. Confira origem e destino HTTPS, escopo,
+validade e ausência de credenciais na URL antes de fornecer o link em
+`FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL`. O painel restringe o link a
+subdomínios HTTPS de `99food.com` ou `99app.com` sem porta explícita,
+usuário, senha ou fragmento. Se a conta retornar outra origem, revise o
+contrato antes de adaptar a validação. Nunca forneça token, segredo ou senha
+como parte do link. Sem link válido, a tela orienta a aguardar a operação.
+
+A flag independente `FOOD99_CONNECTION_PILOT_ENABLED=1` disponibiliza a
+autorização. Abrir o link não prova vínculo. Depois do consentimento, a
+operação roda o comando `verify` acima para o mesmo par; a tela apenas
+consulta o resultado persistido. Divergência fica indisponível; suspensão
+remove o link da tela. Desligar a flag oculta a autorização e preserva o
+vínculo e seu histórico. Mantenha as flags de ingress e KDS desligadas
+durante toda a autorização. A tela não altera nenhuma delas.
