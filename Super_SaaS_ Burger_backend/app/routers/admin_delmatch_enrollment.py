@@ -1,6 +1,7 @@
 """Write-only Del Match code enrollment. No dispatch or verification dependency."""
 import json
 import os
+import re
 from uuid import uuid4
 
 from cryptography.fernet import Fernet
@@ -11,7 +12,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.domains import get_platform_base_domains, is_reserved_platform_subdomain
 from app.deps import require_role
+from app.models.tenant import Tenant
 from app.services.authorization_service import AuthorizationService
 
 router = APIRouter(prefix="/api/admin/delmatch/enrollment", tags=["admin-delmatch"])
@@ -25,17 +28,40 @@ codes = sa.table(
 INITIAL = "0" * 32
 
 
-def owner(user=Depends(owner_access)):
-    pilot_tenants = {
-        entry.strip() for entry in os.getenv("DEL_MATCH_CODE_ENROLLMENT_TENANTS", "").split(",")
-    }
-    if (
-        os.getenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED") != "1"
-        or str(user.tenant_id) not in pilot_tenants
-    ):
-        raise HTTPException(404, "Cadastro indisponível.")
+def owner(request: Request, user=Depends(owner_access), db: Session = Depends(get_db)):
     if AuthorizationService.normalize_role(user.role) != "owner":
         raise HTTPException(403, "Somente o proprietário pode administrar o código.")
+    mode = os.getenv("DEL_MATCH_CODE_ENROLLMENT_MODE", "pilot")
+    if os.getenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED") != "1" or mode not in {"pilot", "global"}:
+        raise HTTPException(404, "Cadastro indisponível.")
+
+    if mode == "pilot":
+        pilot_tenants = {
+            entry.strip() for entry in os.getenv("DEL_MATCH_CODE_ENROLLMENT_TENANTS", "").split(",")
+        }
+        if str(user.tenant_id) not in pilot_tenants:
+            raise HTTPException(404, "Cadastro indisponível.")
+        origins = {
+            item.strip() for item in os.getenv("DEL_MATCH_CODE_ENROLLMENT_ORIGINS", "").split(",")
+            if item.strip().startswith("https://")
+        }
+    else:
+        # The signed session supplies the tenant id. The canonical slug is
+        # read from the database, never from the Host or forwarding headers.
+        tenant = db.get(Tenant, user.tenant_id)
+        slug = tenant.slug if tenant and tenant.is_active else ""
+        if (
+            not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", slug)
+            or is_reserved_platform_subdomain(slug)
+        ):
+            raise HTTPException(404, "Cadastro indisponível.")
+        origins = {f"https://{slug}.{base}" for base in get_platform_base_domains()}
+
+    origin = request.headers.get("origin")
+    # Browsers can omit Origin on same-origin reads. Require the exact
+    # tenant origin for every global mutation and for reads that supply it.
+    if (request.method != "GET" or (mode == "global" and origin is not None)) and origin not in origins:
+        raise HTTPException(403, "Origem não autorizada.")
     return user
 
 
@@ -44,14 +70,6 @@ def state(db, tenant_id):
         codes.c.encrypted_code.is_not(None), codes.c.revision,
     ).where(codes.c.tenant_id == tenant_id)).one_or_none()
     return {"saved": bool(row and row[0]), "revision": row[1] if row else INITIAL}
-
-
-def mutation_origin(request):
-    origin = request.headers.get("origin")
-    allowed = {item.strip() for item in os.getenv("DEL_MATCH_CODE_ENROLLMENT_ORIGINS", "").split(",")
-               if item.strip().startswith("https://")}
-    if origin not in allowed:
-        raise HTTPException(403, "Origem não autorizada.")
 
 
 def persist(db, tenant_id, expected, encrypted):
@@ -90,7 +108,6 @@ def status(response: Response, user=Depends(owner), db: Session = Depends(get_db
 
 @router.put("")
 async def save(request: Request, response: Response, user=Depends(owner), db: Session = Depends(get_db)):
-    mutation_origin(request)
     expected = revision_header(request)
     try:
         # Bound the body before parsing and keep validation errors free of input values.
@@ -118,7 +135,6 @@ async def save(request: Request, response: Response, user=Depends(owner), db: Se
 
 @router.delete("")
 def remove(request: Request, response: Response, user=Depends(owner), db: Session = Depends(get_db)):
-    mutation_origin(request)
     expected = revision_header(request)
     response.headers["Cache-Control"] = "no-store"
     return persist(db, user.tenant_id, expected, None)

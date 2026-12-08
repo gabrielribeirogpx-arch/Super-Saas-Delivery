@@ -219,3 +219,28 @@ o mesmo valor cifrado permaneciam no banco.
 Preserve o head e os registros. Um processo antigo que já esteja rodando
 não comprova que a imagem antiga seja capaz de reiniciar. O comportamento
 do rollback do Railway não foi executado nem comprovado.
+
+### Cadastro global por subdomínio oficial
+
+O cadastro continua desligado por padrão. Em configuração autorizada,
+`DEL_MATCH_CODE_ENROLLMENT_ENABLED=1` com
+`DEL_MATCH_CODE_ENROLLMENT_MODE=global` abre o cadastro para donos de
+lojas ativas com subdomínio oficial. Lojas novas não precisam entrar
+em uma lista. O modo padrão `pilot` conserva a lista de lojas e suas
+origens HTTPS previamente aprovadas. Modos desconhecidos ficam fechados.
+
+Em modo global, a origem HTTPS exata de cada mutação é comparada com as
+origens construídas no servidor a partir do slug canônico da loja da
+sessão e das bases oficiais da plataforma. Cabeçalhos Host e Forwarded
+não entram nessa decisão. Domínio personalizado não permite gravar,
+trocar ou remover código neste modo. Use o subdomínio oficial da loja.
+
+Antes de habilitar, confirme que nenhum proxy, APM ou coletor guarda o
+corpo da rota de cadastro. Provisione uma chave Fernet exclusiva no
+gerenciador de segredos do backend, preservando a chave em uso quando
+já existir. Nunca compartilhe a chave ou um código de loja. Faça smoke
+somente leitura com sessão autorizada e mantenha as configurações de
+prévia e envio desligadas. Para fechar novamente o cadastro, desligue
+`DEL_MATCH_CODE_ENROLLMENT_ENABLED`; a tabela e os códigos cifrados
+são preservados. O cadastro global não altera a disponibilidade de
+prévia ou despacho.

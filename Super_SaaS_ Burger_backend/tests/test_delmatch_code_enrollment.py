@@ -129,3 +129,45 @@ def test_concurrent_first_write_and_replacement(lab):
                               headers=headers(revision=current["revision"])).status_code
         with ThreadPoolExecutor(2) as pool:
             assert sorted(pool.map(save, (1, 2))) == [200, 409]
+
+
+def test_global_uses_official_origin_for_new_active_tenants(lab, monkeypatch):
+    client, engine, _ = lab
+    monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_MODE", "global")
+    monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_TENANTS", "1")
+    monkeypatch.setenv("PLATFORM_BASE_DOMAINS", "fomizero.com.br")
+    with engine.begin() as conn:
+        conn.execute(Tenant.__table__.update().where(Tenant.id == 2).values(
+            custom_domain="custom.example.test",
+        ))
+    one = {**headers(), "Origin": "https://one.fomizero.com.br"}
+    two = {**headers(2, 2), "Origin": "https://two.fomizero.com.br"}
+    for base in (one, two):
+        initial = client.get(PATH, headers=base).json()
+        assert initial["saved"] is False
+        write = {**base, "If-Match": f'"{initial["revision"]}"'}
+        for origin in ("https://custom.example.test", "http://two.fomizero.com.br",
+                       "https://two.fomizero.com.br.evil.test", "null"):
+            denied = client.put(PATH, json={"code": CODE}, headers={**write, "Origin": origin})
+            assert denied.status_code == 403 and CODE not in denied.text
+        other = two if base is one else one
+        assert client.put(PATH, json={"code": CODE}, headers={
+            **write, "Origin": other["Origin"], "Host": "two.fomizero.com.br",
+            "X-Forwarded-Host": "two.fomizero.com.br",
+        }).status_code == 403
+        assert client.put(PATH, json={"code": CODE}, headers={
+            key: value for key, value in write.items() if key != "Origin"
+        }).status_code == 403
+        saved = client.put(PATH, json={"code": CODE}, headers=write)
+        assert saved.status_code == 200 and saved.json()["saved"]
+        assert CODE not in saved.text
+    assert client.get(PATH, headers=headers(3, 1)).status_code == 403
+    assert client.get(PATH + "?tenant_id=2", headers=one).status_code == 403
+    assert client.get("/api/admin/delmatch/availability", headers=two).json() == {
+        "preview_enabled": False, "dispatch_enabled": False,
+    }
+    with engine.begin() as conn:
+        conn.execute(Tenant.__table__.update().where(Tenant.id == 2).values(is_active=False))
+    assert client.get(PATH, headers=two).status_code == 404
+    monkeypatch.delenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED")
+    assert client.get(PATH, headers=one).status_code == 404
