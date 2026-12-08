@@ -26,7 +26,13 @@ INITIAL = "0" * 32
 
 
 def owner(user=Depends(owner_access)):
-    if os.getenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED") != "1":
+    pilot_tenants = {
+        entry.strip() for entry in os.getenv("DEL_MATCH_CODE_ENROLLMENT_TENANTS", "").split(",")
+    }
+    if (
+        os.getenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED") != "1"
+        or str(user.tenant_id) not in pilot_tenants
+    ):
         raise HTTPException(404, "Cadastro indisponível.")
     if AuthorizationService.normalize_role(user.role) != "owner":
         raise HTTPException(403, "Somente o proprietário pode administrar o código.")

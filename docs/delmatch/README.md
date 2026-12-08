@@ -166,7 +166,7 @@ nova. O estado salvo significa somente que existe um código cifrado. A
 remoção limpa esse valor para a loja sem tocar em pedidos ou reservas.
 A revisão do cadastro impede escrita concorrente sobre estado obsoleto.
 
-A operação nasce desabilitada. Os três parâmetros próprios, habilitação,
+A operação nasce desabilitada. Os quatro parâmetros próprios, habilitação, lista explícita de lojas,
 origens HTTPS exatas e chave exclusiva, só devem ser provisionados em
 mudança futura e separada. Rever elegibilidade por loja antes da primeira
 habilitação, garantir que proxies e APM não persistem corpo de requisição,

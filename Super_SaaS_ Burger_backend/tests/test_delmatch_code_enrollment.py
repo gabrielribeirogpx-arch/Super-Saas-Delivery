@@ -40,6 +40,7 @@ def lab(tmp_path, monkeypatch):
         db.commit()
     monkeypatch.setattr(admin_auth, "ADMIN_SESSION_SECRET", "fixture-session")
     monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED", "1")
+    monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_TENANTS", "1,2")
     monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_ORIGINS", ORIGIN)
     monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_KEY", Fernet.generate_key().decode())
 
@@ -110,6 +111,9 @@ def test_closed_and_fail_closed(lab, monkeypatch):
         else:
             monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_KEY", key)
         assert client.put(PATH, json={"code": CODE}, headers=write).status_code == 503
+    monkeypatch.setenv("DEL_MATCH_CODE_ENROLLMENT_TENANTS", "2")
+    assert client.get(PATH, headers=headers()).status_code == 404
+    assert client.put(PATH, json={"code": CODE}, headers=write).status_code == 404
     monkeypatch.delenv("DEL_MATCH_CODE_ENROLLMENT_ENABLED")
     assert client.put(PATH, json={"code": CODE}, headers=write).status_code == 404
     with engine.connect() as conn:

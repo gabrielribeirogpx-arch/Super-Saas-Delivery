@@ -58,7 +58,7 @@ test("catalog and direct route fail closed across stores even when another provi
   const second = fixture({ id: 2, tenant_id: 20, role: "admin", active: true }, { isError: true });
   for (const view of [first, second]) {
     assert.ok(view.catalog.includes(`href="${delMatchPath}"`));
-    assert.match(view.details, /Envio de entregas indisponível/);
+    assert.match(view.details, /Salvar, trocar ou remover o código não envia entregas/);
     assert.doesNotMatch(view.details, /<(input|form)\b|Desconectar|fixture-merchant/);
     assert.doesNotMatch(view.sidebar, /Del Match|del-match/);
   }

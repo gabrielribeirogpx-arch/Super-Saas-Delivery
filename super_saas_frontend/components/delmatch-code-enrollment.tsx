@@ -50,8 +50,8 @@ export function DelMatchCodeEnrollment({ owner }: { owner: boolean }) {
   return (
     <section aria-labelledby="del-match-connection-title" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
       <h1 id="del-match-connection-title" className="text-lg font-semibold text-slate-950">Conectar Del Match</h1>
-      <p className="text-sm text-slate-700">Solicite o código da sua unidade por chamado à Del Match ou ao franqueado da sua cidade.</p>
-      <p className="text-sm text-slate-700">Envio de entregas indisponível.</p>
+      <p className="text-sm text-slate-700">Peça o código de produção da sua unidade por chamado à Del Match ou ao franqueado da sua cidade. Cole o código apenas neste painel.</p>
+      <p className="text-sm text-slate-700">Salvar, trocar ou remover o código não envia entregas.</p>
       <p role="status" className="text-sm font-medium">
         {loading ? "Consultando cadastro…" : status?.saved ? "Código salvo, aguardando validação"
           : status ? "Nenhum código cadastrado" : "Cadastro indisponível"}
