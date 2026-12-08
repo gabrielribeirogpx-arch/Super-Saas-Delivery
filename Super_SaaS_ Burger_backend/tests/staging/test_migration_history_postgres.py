@@ -114,7 +114,8 @@ def test_empty_full_history_and_downgrade_before_product_config(history_pg):
     ):
         for parent, child in zip(branch, branch[1:]):
             assert script.get_revision(child).down_revision == parent
-    assert set(script.get_revision(HEAD).down_revision) == {
+    assert script.get_revision(HEAD).down_revision == "20261207_01_dm_food99_merge"
+    assert set(script.get_revision("20261207_01_dm_food99_merge").down_revision) == {
         "20261205_02_delmatch_outcome", "20261205_02_food99_confirmation",
     }
     command.upgrade(cfg, "head")

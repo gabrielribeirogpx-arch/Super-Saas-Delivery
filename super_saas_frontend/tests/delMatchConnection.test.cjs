@@ -37,6 +37,7 @@ function fixture(user, query) {
   }
   dependencies["@/lib/authorization"] = load("lib/authorization.ts");
   dependencies["@/hooks/use-ifood-integration"] = load("hooks/use-ifood-integration.ts");
+  dependencies["@/components/delmatch-code-enrollment"] = load("components/delmatch-code-enrollment.tsx");
   dependencies["@/components/integration-catalog"] = load("components/integration-catalog.tsx");
   const route = (segment) => renderToStaticMarkup(React.createElement(
     load(`app/(admin)/minha-loja/integracoes/${segment}page.tsx`).default,
@@ -57,8 +58,7 @@ test("catalog and direct route fail closed across stores even when another provi
   const second = fixture({ id: 2, tenant_id: 20, role: "admin", active: true }, { isError: true });
   for (const view of [first, second]) {
     assert.ok(view.catalog.includes(`href="${delMatchPath}"`));
-    assert.match(view.details, /Conexão indisponível/);
-    assert.match(view.details, /<button[^>]*disabled[^>]*>Conectar<\/button>/);
+    assert.match(view.details, /Envio de entregas indisponível/);
     assert.doesNotMatch(view.details, /<(input|form)\b|Desconectar|fixture-merchant/);
     assert.doesNotMatch(view.sidebar, /Del Match|del-match/);
   }

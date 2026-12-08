@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Store } from "lucide-react";
 
+import { DelMatchCodeEnrollment } from "@/components/delmatch-code-enrollment";
 import { AccessDenied } from "@/components/access-denied";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -95,14 +96,7 @@ export function UnavailableIntegration({ provider }: { provider: keyof typeof un
       <Link href={integrationsPath} className="text-sm font-medium text-brand-700 underline">Voltar às integrações</Link>
       <ProviderCard provider={provider} status={unavailableStatus[provider]} />
       {provider === "del-match" && (
-        <section aria-labelledby="del-match-connection-title" className="space-y-3 rounded-2xl border border-slate-200 bg-white p-5">
-          <h1 id="del-match-connection-title" className="text-lg font-semibold text-slate-950">Conectar Del Match</h1>
-          <p className="text-sm font-medium text-slate-900">Conexão indisponível</p>
-          <p id="del-match-connection-reason" className="text-sm text-slate-700">
-            Aguardando um método da Del Match para verificar a credencial e identificar a unidade sem cadastrar uma entrega.
-          </p>
-          <Button type="button" disabled aria-describedby="del-match-connection-reason">Conectar</Button>
-        </section>
+        <DelMatchCodeEnrollment key={`${user?.tenant_id}:${user?.id}`} owner={normalizeRole(user?.role) === "owner"} />
       )}
       {provider === "99food" && (
         <p className="text-sm text-slate-700">Os pedidos de teste da 99Food continuam nos fluxos existentes de Cozinha e Entregas. A 99Entrega tem operação própria em Entregas.</p>

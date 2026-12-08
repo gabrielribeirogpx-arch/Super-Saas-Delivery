@@ -151,3 +151,41 @@ URL fixa, TLS com validação de hostname, payload sintético, timeout, HTTP
 aplicação. O teste de migração usa uma tabela descartável. O ensaio de
 navegador pode servir o módulo real da tela Entregas localmente com sessão,
 pedidos e respostas sintéticas. Nenhum dos ensaios requer credencial real.
+
+## Cadastro do código para revisão local
+
+Em 08/12, a confirmação repassada pelo Gabriel é que, em produção,
+o token e o `restaurantId` são o mesmo valor por unidade. O lojista pede
+o código por chamado ou ao franqueado da cidade. Não há GET oficial que
+comprove a identidade da unidade sem criar pedido.
+
+O cadastro é separado das conexões de homologação do #1165. O valor é
+cifrado com Fernet, padrão já usado para credenciais no Fomizero, com uma
+chave exclusiva para este cadastro. Nenhum fluxo de despacho lê a tabela
+nova. O estado salvo significa somente que existe um código cifrado. A
+remoção limpa esse valor para a loja sem tocar em pedidos ou reservas.
+A revisão do cadastro impede escrita concorrente sobre estado obsoleto.
+
+A operação nasce desabilitada. Os três parâmetros próprios, habilitação,
+origens HTTPS exatas e chave exclusiva, só devem ser provisionados em
+mudança futura e separada. Rever elegibilidade por loja antes da primeira
+habilitação, garantir que proxies e APM não persistem corpo de requisição,
+e confirmar cópia recuperável e acesso de backup à tabela. O backup de
+produção permanece um bloqueio. O downgrade recusa remover a tabela com
+códigos ainda cadastrados.
+
+### Conferência assistida da primeira unidade
+
+1. O lojista solicita o código à Del Match ou ao franqueado e o introduz
+   diretamente na interface autenticada, quando a função for liberada.
+   Não solicite código em chat, chamado Fomizero, e-mail ou captura.
+2. Um responsável autorizado obtém confirmação independente, em canal
+   oficial, de que o chamado de emissão corresponde àquela unidade e
+   àquele ambiente. Registre apenas a unidade, ambiente, data, responsável
+   e referência não secreta do chamado, quando disponível.
+3. Compare com o tenant esperado. Evidência ausente, divergência ou
+   impossibilidade de vincular a emissão ao valor cadastrado deixa o
+   cadastro pendente. Este recorte não marca a unidade como validada.
+4. A conferência não foi executada. O despacho exige autorização separada,
+   vínculo comprovado e revisão de reserva/idempotência, homologação e
+   plano de rollback. O cadastro não libera qualquer caminho de envio.
