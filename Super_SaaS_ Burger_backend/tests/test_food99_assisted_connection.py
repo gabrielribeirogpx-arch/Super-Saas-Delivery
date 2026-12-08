@@ -24,7 +24,8 @@ URL = "https://fixture.99food.com/authorize"
 def lab(tmp_path, monkeypatch):
     engine = sa.create_engine(f"sqlite:///{tmp_path / 'fixture.db'}")
     root = Path(__file__).resolve().parents[1]
-    config = Config(str(root / "alembic.ini"))
+    # A config file would reconfigure process-wide logging in alembic/env.py.
+    config = Config()
     config.set_main_option("script_location", str(root / "alembic"))
     config.set_main_option("sqlalchemy.url", engine.url.render_as_string(hide_password=False))
     # The API fixture starts from the current schema snapshot. Migration
