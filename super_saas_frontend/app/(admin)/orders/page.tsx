@@ -162,14 +162,18 @@ function getOrderNumber(order: Order) {
 }
 
 function OrderNumber({ order, label = "" }: { order: Order; label?: string }) {
+  const number = `${label}#${getOrderNumber(order)}`;
+  if (order.channel !== "public_menu" && order.channel !== "own_store") return <span>{number}</span>;
+
   return (
-    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-      <span>{label}#{getOrderNumber(order)}</span>
-      {(order.channel === "public_menu" || order.channel === "own_store") && (
-        <Image src="/brand/fomizero-simbolo.svg" width={16} height={16}
-          className="size-4 shrink-0 object-contain" alt="Cardápio público" title="Cardápio público" />
-      )}
-    </span>
+    // Match the iFood slot (6ch + gap), including its extra CardContent padding and border.
+    <div className="inline-grid max-w-full grid-cols-[minmax(0,auto)_auto] items-center gap-x-2 tabular-nums lg:grid-cols-[calc(6ch+25px)_auto]">
+      <span className="break-all">{number}</span>
+      <Badge variant="outline" className="justify-center justify-self-start border-red-200 bg-red-50 px-2 py-0.5">
+        <Image src="/brand/fomizero-simbolo.svg" width={28} height={15}
+          className="h-[15px] w-7 shrink-0 object-contain" alt="Cardápio público" title="Cardápio público" />
+      </Badge>
+    </div>
   );
 }
 
@@ -350,7 +354,7 @@ function OrdersTable({ orders, selectedOrderId, onSelect, onWhatsApp }: { orders
     <div className="hidden min-w-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:block">
       <Table className="min-w-[1040px] table-fixed" containerClassName="max-w-full overflow-x-auto">
         <colgroup>
-          <col className="w-[9%]" />
+          <col className="w-[max(9%,10rem)]" />
           <col className="w-[19%]" />
           <col className="w-[14%]" />
           <col className="w-[11%]" />
@@ -442,7 +446,7 @@ function OrdersPagination({ page, totalItems, onPageChange }: { page: number; to
 }
 
 function OrdersMobileCards({ orders, onSelect, onWhatsApp }: { orders: Order[]; onSelect: (order: Order) => void; onWhatsApp: (event: MouseEvent<HTMLButtonElement>, order: Order) => void }) {
-  return <div className="space-y-3 lg:hidden">{orders.map((order) => { const phone = getCustomerPhone(order); const canWhatsApp = Boolean(normalizeWhatsAppPhone(phone)); return <Card key={order.id} className="border-slate-200 shadow-sm"><CardContent className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold text-slate-950"><OrderNumber order={order} label="Pedido " /></p><p className="break-words text-sm text-slate-600">{getCustomerName(order)}</p><p className="text-xs text-slate-500">{phone || "Telefone não informado"}</p></div><OrderStatusBadge status={order.status} /></div><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Total</p><p className="font-semibold">{formatOrderTotal(order)}</p></div><div><p className="text-xs text-slate-500">Entrega</p><p>{order.tipo_entrega || order.order_type || "—"}</p></div></div><div className="flex gap-2"><Button type="button" variant="outline" className="flex-1 gap-2" onClick={() => onSelect(order)}>Detalhes</Button><Button type="button" variant="outline" size="icon" disabled={!canWhatsApp} title="Enviar mensagem pelo WhatsApp" aria-label="Enviar mensagem pelo WhatsApp" onClick={(event) => onWhatsApp(event, order)} className="border-emerald-200 text-emerald-700"><WhatsAppIcon className="h-4 w-4" /></Button></div></CardContent></Card>; })}</div>;
+  return <div className="space-y-3 lg:hidden">{orders.map((order) => { const phone = getCustomerPhone(order); const canWhatsApp = Boolean(normalizeWhatsAppPhone(phone)); return <Card key={order.id} className="border-slate-200 shadow-sm"><CardContent className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-950"><OrderNumber order={order} label="Pedido " /></div><p className="break-words text-sm text-slate-600">{getCustomerName(order)}</p><p className="text-xs text-slate-500">{phone || "Telefone não informado"}</p></div><OrderStatusBadge status={order.status} /></div><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Total</p><p className="font-semibold">{formatOrderTotal(order)}</p></div><div><p className="text-xs text-slate-500">Entrega</p><p>{order.tipo_entrega || order.order_type || "—"}</p></div></div><div className="flex gap-2"><Button type="button" variant="outline" className="flex-1 gap-2" onClick={() => onSelect(order)}>Detalhes</Button><Button type="button" variant="outline" size="icon" disabled={!canWhatsApp} title="Enviar mensagem pelo WhatsApp" aria-label="Enviar mensagem pelo WhatsApp" onClick={(event) => onWhatsApp(event, order)} className="border-emerald-200 text-emerald-700"><WhatsAppIcon className="h-4 w-4" /></Button></div></CardContent></Card>; })}</div>;
 }
 
 function OrderTimeline({ order }: { order: Order }) {
