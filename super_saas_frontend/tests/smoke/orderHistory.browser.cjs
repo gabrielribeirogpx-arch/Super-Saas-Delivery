@@ -1,6 +1,7 @@
 // Local fixtures only: no live API, customer data, messages or payments.
 const puppeteer = require('puppeteer-core');
 const assert = require('node:assert/strict');
+const channels = ["public_menu", "own_store", "pdv", "ifood", "99food", "wazza_mcp", "unknown", null];
 const base = process.env.ORDER_HISTORY_TEST_BASE_URL || 'http://127.0.0.1:3044';
 (async () => {
   const browser = await puppeteer.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
@@ -31,7 +32,7 @@ const base = process.env.ORDER_HISTORY_TEST_BASE_URL || 'http://127.0.0.1:3044';
           const number = Number(url.searchParams.get('page'));
           const items = Array.from({ length: filtered ? 1 : 8 }, (_, i) => {
             const id = filtered ? 1 : 25 - (number - 1) * 8 - i;
-            return { id, tenant_id: 1, daily_order_number: id, cliente_nome: filtered ? 'Cliente antigo' : `Cliente ${id}`, cliente_telefone: '11999999999', itens: 'Item sintético', endereco: '', tipo_entrega: 'RETIRADA', forma_pagamento: i === 1 ? 'native_pix' : 'PIX', status: 'RECEBIDO', total_cents: 1500, valor_total: 1500, created_at: '2026-10-23T12:00:00Z' };
+            return { id, ...(filtered ? {} : { channel: channels[i] }), tenant_id: 1, daily_order_number: id, cliente_nome: filtered ? 'Cliente antigo' : `Cliente ${id}`, cliente_telefone: '11999999999', itens: 'Item sintético', endereco: '', tipo_entrega: 'RETIRADA', forma_pagamento: i === 1 ? 'native_pix' : 'PIX', status: 'RECEBIDO', total_cents: 1500, valor_total: 1500, created_at: '2026-10-23T12:00:00Z' };
           });
           return send(200, { items, total: filtered ? 1 : 24, page: number, page_size: 8 });
         }
@@ -41,6 +42,31 @@ const base = process.env.ORDER_HISTORY_TEST_BASE_URL || 'http://127.0.0.1:3044';
       });
       await page.goto(base + '/orders', { waitUntil: 'domcontentloaded', timeout: 60000 });
       await page.waitForFunction(() => document.body.innerText.includes('1–8') && document.body.innerText.includes('de 24 pedidos'));
+      const bag = 'img[alt="Cardápio público"]';
+      await page.waitForFunction(selector => {
+        const visible = [...document.querySelectorAll(selector)].filter(icon => icon.getClientRects().length);
+        return visible.length === 2 && visible.every(icon => icon.complete && icon.naturalWidth > 0);
+      }, {}, bag);
+      const publicOrders = await page.$$eval(bag, icons => icons
+        .filter(icon => icon.getClientRects().length)
+        .map(icon => {
+          const number = icon.previousElementSibling;
+          const bounds = icon.getBoundingClientRect();
+          const label = number.getBoundingClientRect();
+          const cell = icon.closest('td')?.getBoundingClientRect();
+          return {
+            number: number.textContent.trim(),
+            asset: icon.getAttribute('src'),
+            inline: bounds.left >= label.right && Math.abs((bounds.top + bounds.bottom) - (label.top + label.bottom)) <= 2,
+            size: Math.round(parseFloat(getComputedStyle(icon).width)),
+            fits: !cell || bounds.right <= cell.right,
+          };
+        }));
+      const label = width < 1024 ? 'Pedido ' : '';
+      assert.deepEqual(publicOrders, [25, 24].map(id => ({
+        number: label + '#' + id, asset: '/brand/fomizero-simbolo.svg', inline: true, size: 16, fits: true,
+      })));
+      if (width >= 1024) assert.match(await page.$eval('table tbody tr td', cell => cell.textContent), /ID 25/);
       if (width < 1024) {
         const numberTops = await page.$$eval('.admin-summary-strip > div p:nth-of-type(2)', elements =>
           elements.map(element => Math.round(element.getBoundingClientRect().top)));
@@ -56,7 +82,16 @@ const base = process.env.ORDER_HISTORY_TEST_BASE_URL || 'http://127.0.0.1:3044';
           const bounds = button.getBoundingClientRect();
           const cell = button.closest('td').getBoundingClientRect();
           const actions = button.parentElement.querySelector('button[aria-label="Abrir ações do pedido"]').getBoundingClientRect();
-          return { width: bounds.width, height: bounds.height, iconWidth: icon.width, gap: actions.left - bounds.right, contained: bounds.left >= cell.left && actions.right <= cell.right };
+          // Desktop admin zoom scales rendered bounds, so compare layout sizes in CSS pixels.
+          const zoom = button.currentCSSZoom || 1;
+          const cssPixels = value => Math.round(value / zoom);
+          return {
+            width: cssPixels(bounds.width),
+            height: cssPixels(bounds.height),
+            iconWidth: cssPixels(icon.width),
+            gap: cssPixels(actions.left - bounds.right),
+            contained: bounds.left >= cell.left && actions.right <= cell.right,
+          };
         });
         assert.deepEqual(sizes, { width: 40, height: 40, iconWidth: 20, gap: 6, contained: true });
         await page.click('table button[aria-label="Abrir ações do pedido"]');
@@ -71,6 +106,7 @@ const base = process.env.ORDER_HISTORY_TEST_BASE_URL || 'http://127.0.0.1:3044';
       await page.type(input, 'Cliente antigo', { delay: 20 });
       await page.waitForFunction(() => document.body.innerText.includes('de 1 pedidos'));
       assert.equal(await page.$eval(input, el => el === document.activeElement), true);
+      assert.equal((await page.$$(bag)).length, 0);
       assert(reads.some(read => read.page === '2' && read.page_size === '8'));
       assert(reads.some(read => read.page === '1' && read.customer === 'Cliente antigo'));
       assert.equal(legacyReads, 0);
