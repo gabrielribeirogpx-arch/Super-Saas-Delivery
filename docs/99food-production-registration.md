@@ -1,6 +1,6 @@
 # Fomizero PDV · ficha de cadastro e gate do piloto 99Food
 
-## Cadastro para copiar
+## Cadastro e estado comprovado
 
 | Campo | Valor proposto |
 |---|---|
@@ -12,7 +12,7 @@
 | Contato de notificações | Pendente. Confirmar caixa institucional monitorada e responsável operacional antes de submeter. |
 | Escopo mínimo pretendido | Autorização/vínculo da loja, token e renovação da loja, consulta de pedidos e aceite manual. Selecionar no formulário somente os escopos equivalentes, quando a conta mostrar os nomes e permissões. |
 
-A origem `www.fomizero.com.br` é o frontend público do Fomizero. O proxy da main encaminha `/api/webhooks/…` ao backend mantendo método, corpo e cabeçalho de assinatura. Na consulta pública somente por GET, `/test` retornou 405 e `/production` retornou 404. A URL acima é candidata após publicação aprovada e validação do proxy. Preserve o callback, o app e as credenciais do Sandbox atuais. O último estado autenticado do portal relatado mostrava somente **Fomizero PDV — Teste**. O estado cadastral atual de produção e os nomes exatos das opções da conta ainda precisam ser confirmados.
+A origem `www.fomizero.com.br` é o frontend público do Fomizero. O proxy da main encaminha `/api/webhooks/…` ao backend mantendo método, corpo e cabeçalho de assinatura. Na consulta pública somente por GET, `/test` retornou 405 e `/production` retornou 404. A URL acima é candidata após publicação aprovada e validação do proxy. Preserve o callback, o app e as credenciais do Sandbox atuais. A supervisão confirmou o cadastro de **BR_P_FomizeroPDV** e, em **09/12/2026 às 00:29 UTC** (08/12 às 21:29 em Brasília), a emissão oficial para esse app. O POST para `/v1/auth/authorizationpage/getUrl` continha apenas `app_id` no corpo, retornou HTTP 200 e `errno: 0` e o resultado tinha assinatura, app e host/caminho esperados. O link não foi aberto nem guardado. Essa evidência comprova emissão e não comprova consentimento, vínculo ativo, permissões de pedidos, acordo ou homologação da 99Food.
 
 ## Protocolo e pré-requisitos
 
@@ -25,16 +25,48 @@ A origem `www.fomizero.com.br` é o frontend público do Fomizero. O proxy da ma
 
 Fontes públicas: [Plataforma Aberta, Tools Introduction, Webhooks, Store API, Order API e Before Going Live](https://developer-food.99app.com/pt-BR/openapi) · [Termos da 99Food para estabelecimentos parceiros, §§ 4, 7, 9 e 12](https://99app.com/legal/termos/99food-estabelecimentos-parceiros/).
 
-## Gate verificável e piloto
+## Liberação do código com todas as chaves desligadas
 
-1. **Antes de cadastrar**: responsável autorizado confirma contato institucional, status do acordo e da loja, nomes dos escopos exibidos, conjunto obrigatório de eventos e requisito de desafio do callback. Se o portal não aceitar o recorte, registrar a exigência e parar antes de submeter.
-2. **Antes de ativar**: revisão aprova o candidato e uma publicação separada. Conferir revisão publicada e TLS/proxy da URL candidata, desafio conforme documentação oficial, estado do app e permissões no portal, flags inicialmente desligadas e zero consumo. Confirmar aprovação expressa da 99Food para piloto de apenas uma loja e um pedido online, com procedimento autorizado de conclusão/cancelamento no portal. Não pressupor ausência de cobrança ou de entregador em produção.
-3. **Somente no piloto autorizado**: vincular a loja pelo superadmin e verificar as duas listagens. Em job administrativo restrito, executar `python -m scripts.manage_food99_production_binding verify --tenant-id <TENANT> --app-shop-id <APP_SHOP> --shop-id <SHOP>` a partir da pasta do backend. Se necessário, habilitar a chave de ingress apenas no processo administrativo desse comando, mantendo o serviço web desligado. Conferir uma linha verificada e nenhuma outra loja elegível. Na janela aprovada, habilitar apenas o necessário para receber e mostrar aquele pedido. Cotação, despacho e confirmação de dinheiro ficam fora da operação.
-4. **Prova esperada**: um ID longo correlacionado por leitura entre portal e KDS, um único registro embora haja reentrega, aceite manual auditado uma vez, estado correspondente no portal e comprovante com ID integral e número de conferência. Em timeout, consultar o portal e o detalhe, conservar a reserva e interromper sem repetir o aceite. Concluir o pedido pelo procedimento combinado, sem deixar pedidos pendentes.
-5. **Desligar uma loja**: rodar o mesmo comando com `suspend` e os três identificadores exatos. Confirmar suspensão local, rejeição de novos eventos e ações para aquela loja, e retenção de recibos e auditoria. Suspender/desvincular na plataforma conforme procedimento autorizado e confirmar o estado no portal. Em caso de dúvida, desligar as duas flags do Fomizero, preservar evidência e tratar o pedido aberto no portal. O downgrade de esquema foi ensaiado em banco descartável; o rollback operacional conserva as tabelas.
+1. Confira a revisão exata do PR e a base atual, os checks e o escopo. Este
+   PR não adiciona migração. Compare também com as revisões **ativas** dos
+   serviços que o merge publicaria, para identificar migrações ou mudanças
+   acumuladas. Confirme um backup recente, íntegro por metadados, com
+   recuperação viável, e que não há rollout concorrente. Sem ponto de
+   recuperação ou revisão ativa comprovada, adie o merge.
+2. Confirme `FOOD99_CONNECTION_PILOT_ENABLED`,
+   `FOOD99_PRODUCTION_INGRESS_ENABLED` e `FOOD99_PRODUCTION_KDS_ENABLED`
+   ausentes ou diferentes de `1`. Preserve a configuração do Sandbox.
+   Após um release autorizado em separado, confronte os SHAs ativos,
+   saúde do backend e entrada do painel. A tela não deve entregar link,
+   o webhook desligado deve retornar 404 e a Cozinha não deve oferecer
+   o painel de produção.
+3. Prepare rollback para a última revisão saudável compatível com o
+   esquema efetivo de cada serviço. Após eventual pre-deploy com Alembic,
+   confirme a compatibilidade antes de recuar a imagem. Não faça downgrade
+   destrutivo. Para suspender operação, desligue ingress e KDS, remova o
+   link e preserve vínculos, recibos, tentativas e auditoria.
 
-Status desta entrega: candidato local. Não houve cadastro, aceite de termos, vínculo real, alteração de Railway ou deploy. A aprovação do app e a homologação pela 99Food continuam pendentes.
+## Gates do piloto
 
+- **Antes de configurar o piloto.** Confirme acordo de cooperação,
+  liberação expressa da 99Food e superadmin autorizado para uma única
+  loja isolada. Confirme escopos reais de autorização, vínculo, leitura
+  e aceite manual, eventos obrigatórios, desafio cadastral do callback
+  e TLS/proxy no SHA publicado. O código atual trata `orderNew` e
+  `shopBindStatus`. Se o parceiro exigir evento adicional ou desafio sem
+  cobertura, mantenha ingress e KDS desligados.
+- **Primeiro pedido, em autorização separada.** Depois do vínculo
+  local verificado, confirme a aprovação para um único pedido online e
+  que apenas o par piloto está elegível. Confira o modo de aceite no
+  portal, sem alterá-lo neste roteiro. Libere recebimento e KDS somente
+  na janela aprovada, tire cotação, despacho e confirmação de dinheiro
+  do ensaio e combine a conclusão/cancelamento pelo portal. Prove um ID
+  completo no portal, um recibo após reentrega, detalhe no KDS, um único
+  aceite manual auditado, estado correspondente no portal e comprovante.
+  Em timeout, preserve a tentativa e reconcilie por leitura, sem repetir
+  aceite. Suspenda só o par piloto pelo comando `suspend` ou desligue as
+  flags se o escopo ficar incerto. Preserve Sandbox e evidências. Não
+  presuma ausência de cobrança ou de entregador em produção.
 
 ## Conexão assistida no painel
 
@@ -46,11 +78,13 @@ Status desta entrega: candidato local. Não houve cadastro, aceite de termos, v�
    oficial aplicável à conta, sem registrar corpo ou resposta. Registre
    como evidência apenas êxito lógico, app mascarado, host/path, hora de
    emissão e validade de sete dias. Nunca copie a URL assinada para
-   relatórios, logs ou telemetria. Esta etapa ainda não foi executada.
+   relatórios, logs ou telemetria. A prova acima confirma emissão; obtenha um link vigente no canal restrito somente quando o piloto for liberado.
 2. **Apresentar autorização.** Provisionar `FOOD99_CONNECTION_PILOT_TENANT`
    para uma única loja e definir a flag independente
    `FOOD99_CONNECTION_PILOT_ENABLED=1` após liberação. Antes da escolha da
-   unidade, os dois identificadores da loja podem estar ausentes. Configure
+   unidade, deixe `FOOD99_CONNECTION_PILOT_APP_SHOP` e
+   `FOOD99_CONNECTION_PILOT_SHOP` totalmente ausentes. Strings vazias
+   e pares parciais bloqueiam a tela. Configure
    juntos, pelo canal restrito, os metadados da mesma emissão:
    `FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL`,
    `FOOD99_CONNECTION_PILOT_AUTHORIZATION_APP_ID` (igual ao app do POST e a
@@ -76,7 +110,10 @@ Status desta entrega: candidato local. Não houve cadastro, aceite de termos, v�
    Preserve IDs longos como texto sem arredondar em planilhas ou JavaScript.
    Somente após identificar inequivocamente a unidade, configure
    `FOOD99_CONNECTION_PILOT_APP_SHOP` e `FOOD99_CONNECTION_PILOT_SHOP`
-   e rode o comando `verify` acima com o par exato e o tenant piloto. O
+   e rode, em job restrito no backend,
+   `python -m scripts.manage_food99_production_binding verify --tenant-id <TENANT> --app-shop-id <APP_SHOP> --shop-id <SHOP>`.
+   Se necessário, habilite ingress somente no processo do comando, com o
+   serviço web ainda desligado. O
    painel só confirma a verificação persistida. Divergência ou suspensão
    bloqueia a autorização pelo painel.
 5. **Desligar.** Remova o link ou desligue a flag da conexão. Preserve o

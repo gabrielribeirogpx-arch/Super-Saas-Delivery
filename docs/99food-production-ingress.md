@@ -6,14 +6,17 @@ A rota local tem chave própria desligada por padrão. Usa configuração exclus
 
 No [guia oficial](https://developer-food.99app.com/pt-BR/openapi), Food → 99Food Protocol → Store API apresenta Get Authorization Web Page e List Authorized Stores. A URL de autorização é fornecida por `/v1/auth/authorizationpage/getUrl`, no host `openapi.99food.com`. O superadmin da loja aprova a vinculação. `/v3/auth/authorization/getAuthorizedShops` devolve `shop_id`, `app_shop_id` e `bound_flag` (1 vinculada, 0 desvinculada). Antes de provisionar, confrontar isso com List Bind Stores (`/v1/shop/shop/list`) no mesmo app e mapear explicitamente para o tenant interno. O webhook `shopBindStatus` usa `data.appShopIDList` e `data.bindStatus`. Este recorte suspende vínculos existentes diante de uma mudança assinada e exige nova comprovação por fonte autorizada, inclusive para evento de vínculo. Eventos jamais concedem ou reativam acesso. O ACK documentado é `{"errno":0,"errmsg":"ok"}`.
 
-| Requisito | Evidência e lacuna |
-| --- | --- |
-| Vínculo app/loja/tenant, idempotência e desvínculo | Testes sintéticos pelo ASGI real com duas lojas, concorrência, falha no commit e mudança assinada. Vínculos são colocados diretamente pelas fixtures. Falta provisionador autenticado de produção, com conferência de autorização e listagem. |
-| Recuperação por loja, token e aceite | `app/services/food99_orders.py` contém cliente e ações do Sandbox existentes. O pedido Sandbox terminado em 4820 já chegou a Pronto, segundo evidência reportada. Falta consumidor de produção para consultar detalhes com credencial própria da loja e confirmar dentro da janela prevista pelo guia. |
-| IDs longos e comprovante | O recibo local conserva o ID exato. O Sandbox mapeia `food99_order_id` e `order_index` para o KDS em `app/services/food99_orders.py:230` e `super_saas_frontend/app/(admin)/kds/page.tsx:356`. Falta prova de que ambos aparecem no mesmo comprovante. |
-| Valores, itens e promoções | O cartão Sandbox valida itens e `price.real_pay_price` em centavos em `app/services/food99_orders.py:197`. Falta validação comparativa de promoções e composição do total com fixtures oficiais. |
-| Dinheiro e modalidade de entrega | A leitura do código não encontrou `shop_paid_money`. `app/services/food99_orders.py:172` distingue endereço para modalidade 2 e estados de plataforma para modalidade 1. Falta validar dinheiro no comprovante e os fluxos completos de ambas as modalidades. |
+## Cobertura atual após o #1172
 
-Mantenha a entrada desligada até existir provisionamento autorizado, consumidor e procedimento de recuperação dos recibos. O próximo recorte é implementar a confirmação de vínculo a partir das duas consultas oficiais em fixtures, sem acionar o parceiro, e especificar recuperação e aceite do pedido a partir da referência retida. Para operação real ainda são necessários pareamento de app/loja e credenciais de produção em canal aprovado. O botão de vinculação direto fica fora deste recorte.
+| Requisito | Evidência automatizada | Gate operacional |
+| --- | --- | --- |
+| Vínculo app/loja/tenant e suspensão | O provisionador restrito confere as duas listagens e exige o par exato. Testes cobrem paginação, resposta atrasada, duplicidade e falha no commit. | Obter consentimento autorizado e verificar o par real. |
+| Receber → consultar → KDS → aceite manual | `tests/staging/test_food99_production.py::test_production_kds_receipt_and_manual_accept` percorre o POST assinado e os endpoints usados pelo KDS, com PostgreSQL e transporte 99 simulado. Valida reentrega, isolamento de operadores, recuperação do token, aceite único, timeout e desvínculo. | Exercitar a autorização do parceiro e verificar o pedido aprovado no navegador e no portal. |
+| IDs, itens e comprovante | O teste confere ID externo inteiro, número de conferência, valores em centavos e reabertura do comprovante. O painel de produção fica na Cozinha, separado da projeção do Sandbox. | Correlacionar o pedido online autorizado e registrar a validação do comprovante. |
+| Eventos e escopo | `orderNew` retém a referência. `shopBindStatus` suspende vínculos existentes e jamais concede acesso. Outros eventos recebem erro. | Confirmar permissões e eventos obrigatórios no portal antes de ligar ingress. |
+
+O release de código mantém todas as flags desligadas. A ordem de
+configuração, consentimento, validação do vínculo e primeiro pedido está
+no [runbook de produção](99food-production-registration.md).
 
 Para reversão futura, desligar a chave conserva as duas tabelas, os recibos e as suspensões. O downgrade elimina tabelas e só é apropriado no ensaio vazio. Cotações e 99Entrega têm trilha própria.

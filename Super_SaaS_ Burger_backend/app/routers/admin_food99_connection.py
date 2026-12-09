@@ -66,6 +66,7 @@ def connection(
     shop_id = _id(raw_shop_id)
     if (
         not app_id
+        or ((raw_shop_id is None) != (app_shop_id is None))
         or (raw_shop_id is not None and not shop_id)
         or (app_shop_id is not None and not _shop_key(app_shop_id))
     ):
@@ -90,4 +91,6 @@ def connection(
         if binding.verified_at is not None:
             return {"status": "verified"}
 
+    if shop_id is not None:
+        return {"status": "verifying"}
     return {"status": "pending", "authorization_url": approved_url(app_id)}

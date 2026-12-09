@@ -6,13 +6,14 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
 type Connection = {
-  status: "unavailable" | "pending" | "verified" | "suspended";
+  status: "unavailable" | "pending" | "verifying" | "verified" | "suspended";
   authorization_url?: string | null;
 };
 
 const labels: Record<Connection["status"], string> = {
   unavailable: "Conexão assistida indisponível para esta loja.",
   pending: "Aguardando autorização e verificação da loja.",
+  verifying: "Aguardando a operação verificar o vínculo da loja.",
   verified: "Vínculo da loja verificado.",
   suspended: "Vínculo suspenso. Fale com a operação para revisar a autorização.",
 };
