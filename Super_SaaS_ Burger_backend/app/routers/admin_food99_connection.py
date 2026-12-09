@@ -1,6 +1,7 @@
 """Read-only owner handoff to an authorization page supplied by operations."""
 import os
-from urllib.parse import urlsplit
+from datetime import datetime, timedelta, timezone
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import or_, select
@@ -15,22 +16,31 @@ from app.services.authorization_service import AuthorizationService
 router = APIRouter(prefix="/api/admin/99food/connection", tags=["admin-99food"])
 
 
-def approved_url(value: str) -> str | None:
+def approved_url(app_id: str) -> str | None:
+    # For an opaque URL the authenticated issuance record is the provenance.
+    if os.getenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_APP_ID") != app_id:
+        return None
+    value = os.getenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL", "")
     if not value.isascii() or any(ord(c) <= 32 or ord(c) == 127 for c in value) or "\\" in value or "#" in value:
         return None
     try:
+        expires = datetime.fromisoformat(os.getenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_EXPIRES_AT", ""))
+        now = datetime.now(timezone.utc)
+        if expires.utcoffset() != timedelta(0) or not now < expires <= now + timedelta(days=7):
+            return None
         parts = urlsplit(value)
-        host = parts.hostname or ""
         if (
-            parts.scheme == "https"
-            and parts.netloc == host
-            and host.endswith((".99food.com", ".99app.com"))
-            and parts.path.startswith("/")
+            parts.scheme != "https"
+            or parts.netloc != "merchant.99app.com"
+            or parts.path != "/pt-BR/manager/app-authorize"
         ):
-            return value
+            return None
+        query = parse_qs(parts.query, keep_blank_values=True, max_num_fields=32)
+        if "app_id" in query and query["app_id"] != [app_id]:
+            return None
+        return value
     except ValueError:
-        pass
-    return None
+        return None
 
 
 @router.get("")
@@ -51,15 +61,25 @@ def connection(
         return unavailable
 
     app_id = _id(os.getenv("FOOD99_PRODUCTION_APP_ID"))
-    app_shop_id = os.getenv("FOOD99_CONNECTION_PILOT_APP_SHOP", "")
-    shop_id = _id(os.getenv("FOOD99_CONNECTION_PILOT_SHOP"))
-    if not app_id or not shop_id or not _shop_key(app_shop_id):
+    app_shop_id = os.getenv("FOOD99_CONNECTION_PILOT_APP_SHOP")
+    raw_shop_id = os.getenv("FOOD99_CONNECTION_PILOT_SHOP")
+    shop_id = _id(raw_shop_id)
+    if (
+        not app_id
+        or (raw_shop_id is not None and not shop_id)
+        or (app_shop_id is not None and not _shop_key(app_shop_id))
+    ):
         return unavailable
 
     model = Food99ProductionBinding
+    candidates = [model.tenant_id == user.tenant_id]
+    if app_shop_id is not None:
+        candidates.append(model.app_shop_id == app_shop_id)
+    if shop_id is not None:
+        candidates.append(model.shop_id == shop_id)
     bindings = db.execute(
         select(model.tenant_id, model.app_shop_id, model.shop_id, model.verified_at, model.suspended_at)
-        .where(model.app_id == app_id, or_(model.app_shop_id == app_shop_id, model.shop_id == shop_id))
+        .where(model.app_id == app_id, or_(*candidates))
     ).all()
     if bindings:
         if len(bindings) != 1 or bindings[0][:3] != (user.tenant_id, app_shop_id, shop_id):
@@ -70,5 +90,4 @@ def connection(
         if binding.verified_at is not None:
             return {"status": "verified"}
 
-    url = approved_url(os.getenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL", ""))
-    return {"status": "pending", "authorization_url": url}
+    return {"status": "pending", "authorization_url": approved_url(app_id)}

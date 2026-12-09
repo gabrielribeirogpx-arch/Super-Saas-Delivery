@@ -35,26 +35,50 @@ Fontes públicas: [Plataforma Aberta, Tools Introduction, Webhooks, Store API, O
 
 Status desta entrega: candidato local. Não houve cadastro, aceite de termos, vínculo real, alteração de Railway ou deploy. A aprovação do app e a homologação pela 99Food continuam pendentes.
 
+
 ## Conexão assistida no painel
 
-A tela **Minha Loja → Integrações → 99Food** é restrita ao proprietário da
-loja piloto. A operação provisiona um único par exato para o app de produção
-(`FOOD99_PRODUCTION_APP_ID`) com `FOOD99_CONNECTION_PILOT_TENANT`,
-`FOOD99_CONNECTION_PILOT_APP_SHOP` e `FOOD99_CONNECTION_PILOT_SHOP`.
-
-Após aprovação do parceiro, obtenha **Get Authorization Web Page** para o
-app correto pelo canal oficial. Confira origem e destino HTTPS, escopo,
-validade e ausência de credenciais na URL antes de fornecer o link em
-`FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL`. O painel restringe o link a
-subdomínios HTTPS de `99food.com` ou `99app.com` sem porta explícita,
-usuário, senha ou fragmento. Se a conta retornar outra origem, revise o
-contrato antes de adaptar a validação. Nunca forneça token, segredo ou senha
-como parte do link. Sem link válido, a tela orienta a aguardar a operação.
-
-A flag independente `FOOD99_CONNECTION_PILOT_ENABLED=1` disponibiliza a
-autorização. Abrir o link não prova vínculo. Depois do consentimento, a
-operação roda o comando `verify` acima para o mesmo par; a tela apenas
-consulta o resultado persistido. Divergência fica indisponível; suspensão
-remove o link da tela. Desligar a flag oculta a autorização e preserva o
-vínculo e seu histórico. Mantenha as flags de ingress e KDS desligadas
-durante toda a autorização. A tela não altera nenhuma delas.
+1. **Preflight, sem vincular.** Depois de confirmar que o app de produção
+   tem acesso autorizado à operação **Get Authorization Web Page**, em
+   um canal administrativo restrito faça POST para
+   `https://openapi.99food.com/v1/auth/authorizationpage/getUrl` com o corpo
+   documentado contendo só `app_id`. Use o mecanismo de autenticação
+   oficial aplicável à conta, sem registrar corpo ou resposta. Registre
+   como evidência apenas êxito lógico, app mascarado, host/path, hora de
+   emissão e validade de sete dias. Nunca copie a URL assinada para
+   relatórios, logs ou telemetria. Esta etapa ainda não foi executada.
+2. **Apresentar autorização.** Provisionar `FOOD99_CONNECTION_PILOT_TENANT`
+   para uma única loja e definir a flag independente
+   `FOOD99_CONNECTION_PILOT_ENABLED=1` após liberação. Antes da escolha da
+   unidade, os dois identificadores da loja podem estar ausentes. Configure
+   juntos, pelo canal restrito, os metadados da mesma emissão:
+   `FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL`,
+   `FOOD99_CONNECTION_PILOT_AUTHORIZATION_APP_ID` (igual ao app do POST e a
+   `FOOD99_PRODUCTION_APP_ID`) e
+   `FOOD99_CONNECTION_PILOT_AUTHORIZATION_EXPIRES_AT` (UTC ISO 8601).
+   A tela só entrega o link para o proprietário piloto, com origem HTTPS e
+   caminho exato do portal `merchant.99app.com/pt-BR/manager/app-authorize`.
+   Uma URL opaca depende da proveniência registrada por quem a obteve.
+   A tela não consegue provar criptograficamente o app de um link opaco.
+   Nunca use um link copiado de outro app ou inclua senha ou token na
+   configuração. Confirme que o ingresso, APM e demais coletores não
+   capturam o corpo da resposta desse endpoint.
+3. **Consentimento isolado.** Somente o superadmin da loja escolhe a
+   unidade isolada e autorizada no portal. Antes disso, confirme que a
+   unidade não está vinculada a outro integrador, pois a autorização pode
+   afetar o vínculo existente. Não execute Bind Store. Não altere modo de
+   aceite, nem gere pedidos. O retorno do navegador nunca confirma vínculo.
+4. **Confirmação posterior.** Consulte **List Authorized Stores**
+   (`/v3/auth/authorization/getAuthorizedShops`) e **List Bind Stores**
+   (`/v1/shop/shop/list`) pelo mesmo app, verificando paginação e identidade.
+   Confirme explicitamente o par correto e `bound_flag=1`. Ignore
+   `app_shop_id` quando `bound_flag=0` mesmo que apareça em um exemplo.
+   Preserve IDs longos como texto sem arredondar em planilhas ou JavaScript.
+   Somente após identificar inequivocamente a unidade, configure
+   `FOOD99_CONNECTION_PILOT_APP_SHOP` e `FOOD99_CONNECTION_PILOT_SHOP`
+   e rode o comando `verify` acima com o par exato e o tenant piloto. O
+   painel só confirma a verificação persistida. Divergência ou suspensão
+   bloqueia a autorização pelo painel.
+5. **Desligar.** Remova o link ou desligue a flag da conexão. Preserve o
+   vínculo, os registros e o histórico. Ingress e KDS permanecem
+   desligados durante toda a autorização. A tela não altera essas flags.

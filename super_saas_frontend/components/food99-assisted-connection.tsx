@@ -33,7 +33,7 @@ export function Food99AssistedConnection({ tenantId, userId }: { tenantId: numbe
           ? labels[connection.status]
           : "Não foi possível consultar a autorização."}
       </p>
-      <p className="text-sm text-slate-700">A autorização é feita pelo superadmin da loja na 99Food. Esta tela não habilita o recebimento de pedidos.</p>
+      <p className="text-sm text-slate-700">O superadmin escolhe a unidade na 99Food. Autorizar é o primeiro passo. A conexão só aparece como verificada após conferência pela operação. Esta etapa não ativa pedidos.</p>
       {connection?.status === "pending" && (
         connection.authorization_url ? (
           <Button asChild>

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from alembic import command
@@ -17,7 +17,7 @@ from app.models.tenant import Tenant
 from app.services import admin_auth
 
 PATH = "/api/admin/99food/connection"
-URL = "https://fixture.99food.com/authorize"
+URL = "https://merchant.99app.com/pt-BR/manager/app-authorize?app_id=9007199254740993&proof=synthetic-only"
 
 
 @pytest.fixture
@@ -43,9 +43,13 @@ def lab(tmp_path, monkeypatch):
         "FOOD99_CONNECTION_PILOT_ENABLED": "1",
         "FOOD99_CONNECTION_PILOT_TENANT": "1",
         "FOOD99_CONNECTION_PILOT_APP_SHOP": "fixture-one",
-        "FOOD99_CONNECTION_PILOT_SHOP": "701",
-        "FOOD99_PRODUCTION_APP_ID": "901",
+        "FOOD99_CONNECTION_PILOT_SHOP": "9007199254740995",
+        "FOOD99_PRODUCTION_APP_ID": "9007199254740993",
         "FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL": URL,
+        "FOOD99_CONNECTION_PILOT_AUTHORIZATION_APP_ID": "9007199254740993",
+        "FOOD99_CONNECTION_PILOT_AUTHORIZATION_EXPIRES_AT": (
+            datetime.now(timezone.utc) + timedelta(days=1)
+        ).isoformat(),
         "FOOD99_PRODUCTION_INGRESS_ENABLED": "0",
     }.items():
         monkeypatch.setenv(key, value)
@@ -71,7 +75,7 @@ def cookie(user=1, tenant=1):
     return {"Cookie": "admin_session=" + token}
 
 
-def test_closed_by_default_and_isolated(lab, monkeypatch):
+def test_closed_by_default_and_isolated(lab, monkeypatch, caplog):
     client, _ = lab
     assert client.get(PATH).status_code == 401
     assert client.get(PATH, headers=cookie(3)).status_code == 403
@@ -79,6 +83,7 @@ def test_closed_by_default_and_isolated(lab, monkeypatch):
     assert client.get(PATH + "?tenant_id=2", headers=cookie()).status_code == 403
     result = client.get(PATH, headers=cookie())
     assert result.headers["Cache-Control"] == "no-store"
+    assert "synthetic-only" not in caplog.text
     assert result.json() == {"status": "pending", "authorization_url": URL}
     assert client.post("/api/webhooks/99food/production", json={}).status_code == 404
     monkeypatch.delenv("FOOD99_CONNECTION_PILOT_ENABLED")
@@ -87,7 +92,10 @@ def test_closed_by_default_and_isolated(lab, monkeypatch):
 
 @pytest.mark.parametrize("url", ["", "http://fixture.99food.com/a", "https://99food.com.example.test/a",
                                  "https://fixture.99food.com@other.test/a",
-                                 "https://fixture.99food.com:444/a"])
+                                 "https://merchant.99app.com:444/pt-BR/manager/app-authorize",
+                                 "https://merchant.99app.com/other",
+                                 URL.replace("app_id=9007199254740993", "app_id=9007199254740994"),
+                                 URL + "&app_id=9007199254740993"])
 def test_invalid_link_is_never_returned(lab, monkeypatch, url):
     client, _ = lab
     monkeypatch.setenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL", url)
@@ -98,23 +106,68 @@ def test_exact_verified_binding_and_suspension(lab):
     client, engine = lab
     now = datetime.now(timezone.utc)
     with Session(engine) as db, db.begin():
-        db.add(Food99ProductionBinding(app_id="901", app_shop_id="fixture-one", shop_id="701",
+        db.add(Food99ProductionBinding(app_id="9007199254740993", app_shop_id="fixture-one", shop_id="9007199254740995",
                                        tenant_id=2, verified_at=now))
     assert client.get(PATH, headers=cookie()).json() == {"status": "unavailable"}
     with Session(engine) as db, db.begin():
-        binding = db.get(Food99ProductionBinding, ("901", "fixture-one"))
+        binding = db.get(Food99ProductionBinding, ("9007199254740993", "fixture-one"))
         binding.tenant_id = 1
         binding.shop_id = "702"
     assert client.get(PATH, headers=cookie()).json() == {"status": "unavailable"}
     with Session(engine) as db, db.begin():
-        binding = db.get(Food99ProductionBinding, ("901", "fixture-one"))
-        binding.shop_id = "701"
+        binding = db.get(Food99ProductionBinding, ("9007199254740993", "fixture-one"))
+        binding.shop_id = "9007199254740995"
         binding.verified_at = None
     assert client.get(PATH, headers=cookie()).json()["status"] == "pending"
     with Session(engine) as db, db.begin():
-        db.get(Food99ProductionBinding, ("901", "fixture-one")).verified_at = now
+        db.get(Food99ProductionBinding, ("9007199254740993", "fixture-one")).verified_at = now
     assert client.get(PATH, headers=cookie()).json() == {"status": "verified"}
     assert client.get(PATH, headers=cookie(2, 2)).json() == {"status": "unavailable"}
     with Session(engine) as db, db.begin():
-        db.get(Food99ProductionBinding, ("901", "fixture-one")).suspended_at = now
+        db.get(Food99ProductionBinding, ("9007199254740993", "fixture-one")).suspended_at = now
     assert client.get(PATH, headers=cookie()).json() == {"status": "suspended"}
+
+
+
+@pytest.mark.parametrize("missing", [
+    ("SHOP", "APP_SHOP"), ("SHOP",), ("APP_SHOP",),
+])
+def test_authorization_before_unit_identifiers(lab, monkeypatch, missing):
+    client, _ = lab
+    for key in missing:
+        monkeypatch.delenv(f"FOOD99_CONNECTION_PILOT_{key}")
+    assert client.get(PATH, headers=cookie()).json() == {"status": "pending", "authorization_url": URL}
+    assert client.get(PATH, headers=cookie(2, 2)).json() == {"status": "unavailable"}
+
+@pytest.mark.parametrize("key,value", [
+    ("AUTHORIZATION_APP_ID", "9007199254740994"),
+    ("AUTHORIZATION_EXPIRES_AT", "2020-01-01T00:00:00+00:00"),
+    ("AUTHORIZATION_EXPIRES_AT", "2099-01-01T00:00:00+00:00"),
+    ("AUTHORIZATION_EXPIRES_AT", "2099-01-01T00:00:00"),
+])
+def test_link_requires_app_provenance_and_valid_window(lab, monkeypatch, key, value):
+    client, _ = lab
+    monkeypatch.setenv(f"FOOD99_CONNECTION_PILOT_{key}", value)
+    assert client.get(PATH, headers=cookie()).json() == {"status": "pending", "authorization_url": None}
+
+
+def test_partial_configuration_cannot_hide_existing_binding(lab, monkeypatch):
+    client, engine = lab
+    monkeypatch.delenv("FOOD99_CONNECTION_PILOT_SHOP")
+    with Session(engine) as db, db.begin():
+        db.add(Food99ProductionBinding(
+            app_id="9007199254740993", app_shop_id="fixture-one", shop_id="9007199254740995",
+            tenant_id=1, suspended_at=datetime.now(timezone.utc),
+        ))
+    assert client.get(PATH, headers=cookie()).json() == {"status": "unavailable"}
+    monkeypatch.setenv("FOOD99_CONNECTION_PILOT_SHOP", " 9007199254740995")
+    assert client.get(PATH, headers=cookie()).json() == {"status": "unavailable"}
+
+
+def test_opaque_link_uses_operations_provenance(lab, monkeypatch):
+    client, _ = lab
+    url = URL.split("?", 1)[0] + "?proof=synthetic-only"
+    monkeypatch.setenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_URL", url)
+    assert client.get(PATH, headers=cookie()).json() == {"status": "pending", "authorization_url": url}
+    monkeypatch.delenv("FOOD99_CONNECTION_PILOT_AUTHORIZATION_APP_ID")
+    assert client.get(PATH, headers=cookie()).json() == {"status": "pending", "authorization_url": None}
