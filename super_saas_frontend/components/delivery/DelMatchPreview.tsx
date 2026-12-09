@@ -1,5 +1,6 @@
 "use client";
 
+import { Bike } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
@@ -8,6 +9,24 @@ const base = "/api/admin/delmatch";
 
 type DispatchState = "pending" | "requested";
 type RegistrationResult = { state: DispatchState; reference: string | null };
+
+type DispatchCandidate = {
+  order_type?: string | null;
+  channel?: string | null;
+  dispatch_reserved?: boolean;
+  delmatch_dispatch?: DispatchState;
+  ifood_on_demand?: boolean;
+  entrega99_delivery?: string | null;
+  assigned_delivery_user_id?: number | null;
+  start_delivery_at?: string | null;
+};
+
+export function isDelMatchDispatchCandidate(order: DispatchCandidate) {
+  return order.order_type === "delivery"
+    && ["", "own_store", "public_menu", "pdv"].includes(order.channel?.trim().toLowerCase() ?? "")
+    && !order.dispatch_reserved && !order.delmatch_dispatch && !order.ifood_on_demand && !order.entrega99_delivery
+    && order.assigned_delivery_user_id == null && !order.start_delivery_at;
+}
 
 export function DelMatchPreview({ orderId, tenantId, state }: {
   orderId: number;
@@ -50,11 +69,14 @@ export function DelMatchPreview({ orderId, tenantId, state }: {
         <p role="status" className="text-sm text-slate-700">Prévia validada. Nenhuma entrega foi enviada.</p>
       )}
       {preview.data?.preview_valid && availability.data.dispatch_enabled && (
-        <Button type="button" size="sm" disabled={registration.isPending || registration.isError || preview.isPending}
+        <Button type="button" size="sm" variant="outline"
+          className="h-auto min-h-10 w-full gap-2 whitespace-normal rounded-xl border-slate-200 bg-slate-50 px-2 py-2 font-semibold leading-tight text-slate-900 shadow-sm hover:bg-slate-100"
+          disabled={registration.isPending || registration.isError || preview.isPending}
           onClick={() => {
-            if (window.confirm("Enviar este pedido à Del Match em homologação?")) registration.mutate();
+            if (window.confirm("Solicitar entrega com Del Match para este pedido em homologação?")) registration.mutate();
           }}>
-          {registration.isPending ? "Enviando solicitação…" : "Enviar à Del Match"}
+          <Bike className="size-4 shrink-0" aria-hidden="true" />
+          {registration.isPending ? "Enviando solicitação…" : "Entrega com Del Match"}
         </Button>
       )}
       {registration.isError && (
