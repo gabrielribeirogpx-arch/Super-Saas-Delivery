@@ -11,6 +11,7 @@ import { paymentMethodLabel } from "@/lib/manualPayments";
 
 import { MouseEvent, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import Image from "next/image";
 import {
   AlertCircle,
   Bike,
@@ -56,6 +57,7 @@ interface Order {
   id: number;
   tenant_id: number;
   daily_order_number?: number | null;
+  channel?: string | null;
   tracking_token?: string | null;
   cliente_nome: string;
   cliente_telefone: string;
@@ -157,6 +159,18 @@ function getOrderStatusPresentation(status?: string | null): StatusPresentation 
 
 function getOrderNumber(order: Order) {
   return order.daily_order_number ?? order.id;
+}
+
+function OrderNumber({ order, label = "" }: { order: Order; label?: string }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+      <span>{label}#{getOrderNumber(order)}</span>
+      {(order.channel === "public_menu" || order.channel === "own_store") && (
+        <Image src="/brand/fomizero-simbolo.svg" width={16} height={16}
+          className="size-4 shrink-0 object-contain" alt="Cardápio público" title="Cardápio público" />
+      )}
+    </span>
+  );
 }
 
 function getCustomerName(order: Order) {
@@ -357,7 +371,7 @@ function OrdersTable({ orders, selectedOrderId, onSelect, onWhatsApp }: { orders
             const selected = selectedOrderId === order.id;
             return (
               <TableRow key={order.id} onClick={() => onSelect(order)} className={cn("cursor-pointer border-slate-100 transition-colors hover:bg-brand-50/40", selected && "bg-brand-50/70 ring-1 ring-inset ring-brand-200")}>
-                <TableCell className="py-4"><div className="font-semibold text-slate-950">#{getOrderNumber(order)}</div><div className="text-xs text-slate-500">ID {order.id}</div></TableCell>
+                <TableCell className="py-4"><div className="font-semibold text-slate-950"><OrderNumber order={order} /></div><div className="text-xs text-slate-500">ID {order.id}</div></TableCell>
                 <TableCell className="py-4"><div className="flex items-center gap-3"><div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-700">{getCustomerName(order).charAt(0).toUpperCase()}</div><div className="min-w-0"><p className="break-words font-medium leading-5 text-slate-900">{getCustomerName(order)}</p><p className="mt-0.5 text-xs text-slate-500">{phone || "Telefone não informado"}</p></div></div></TableCell>
                 <TableCell className="py-4 whitespace-nowrap text-sm text-slate-600">{formatDateTime(order.created_at)}</TableCell>
                 <TableCell className="py-4 whitespace-nowrap font-semibold text-slate-950">{formatOrderTotal(order)}</TableCell>
@@ -428,7 +442,7 @@ function OrdersPagination({ page, totalItems, onPageChange }: { page: number; to
 }
 
 function OrdersMobileCards({ orders, onSelect, onWhatsApp }: { orders: Order[]; onSelect: (order: Order) => void; onWhatsApp: (event: MouseEvent<HTMLButtonElement>, order: Order) => void }) {
-  return <div className="space-y-3 lg:hidden">{orders.map((order) => { const phone = getCustomerPhone(order); const canWhatsApp = Boolean(normalizeWhatsAppPhone(phone)); return <Card key={order.id} className="border-slate-200 shadow-sm"><CardContent className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold text-slate-950">Pedido #{getOrderNumber(order)}</p><p className="break-words text-sm text-slate-600">{getCustomerName(order)}</p><p className="text-xs text-slate-500">{phone || "Telefone não informado"}</p></div><OrderStatusBadge status={order.status} /></div><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Total</p><p className="font-semibold">{formatOrderTotal(order)}</p></div><div><p className="text-xs text-slate-500">Entrega</p><p>{order.tipo_entrega || order.order_type || "—"}</p></div></div><div className="flex gap-2"><Button type="button" variant="outline" className="flex-1 gap-2" onClick={() => onSelect(order)}>Detalhes</Button><Button type="button" variant="outline" size="icon" disabled={!canWhatsApp} title="Enviar mensagem pelo WhatsApp" aria-label="Enviar mensagem pelo WhatsApp" onClick={(event) => onWhatsApp(event, order)} className="border-emerald-200 text-emerald-700"><WhatsAppIcon className="h-4 w-4" /></Button></div></CardContent></Card>; })}</div>;
+  return <div className="space-y-3 lg:hidden">{orders.map((order) => { const phone = getCustomerPhone(order); const canWhatsApp = Boolean(normalizeWhatsAppPhone(phone)); return <Card key={order.id} className="border-slate-200 shadow-sm"><CardContent className="space-y-3 p-4"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="font-semibold text-slate-950"><OrderNumber order={order} label="Pedido " /></p><p className="break-words text-sm text-slate-600">{getCustomerName(order)}</p><p className="text-xs text-slate-500">{phone || "Telefone não informado"}</p></div><OrderStatusBadge status={order.status} /></div><div className="grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-slate-500">Total</p><p className="font-semibold">{formatOrderTotal(order)}</p></div><div><p className="text-xs text-slate-500">Entrega</p><p>{order.tipo_entrega || order.order_type || "—"}</p></div></div><div className="flex gap-2"><Button type="button" variant="outline" className="flex-1 gap-2" onClick={() => onSelect(order)}>Detalhes</Button><Button type="button" variant="outline" size="icon" disabled={!canWhatsApp} title="Enviar mensagem pelo WhatsApp" aria-label="Enviar mensagem pelo WhatsApp" onClick={(event) => onWhatsApp(event, order)} className="border-emerald-200 text-emerald-700"><WhatsAppIcon className="h-4 w-4" /></Button></div></CardContent></Card>; })}</div>;
 }
 
 function OrderTimeline({ order }: { order: Order }) {
