@@ -1,11 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 
 const root = "/api/kds/99food-production/orders";
+const referenceRefreshMs = 5_000;
+
+function isKdsPageFocused() {
+  return document.visibilityState === "visible" && document.hasFocus();
+}
+
+function subscribeToPageFocus(notify: () => void) {
+  const events = ["focus", "blur"];
+  document.addEventListener("visibilitychange", notify);
+  for (const event of events) window.addEventListener(event, notify);
+  return () => {
+    document.removeEventListener("visibilitychange", notify);
+    for (const event of events) window.removeEventListener(event, notify);
+  };
+}
+
+function canRefreshReferences(error: Error | null) {
+  return !(error instanceof ApiError && [401, 403, 404].includes(error.status));
+}
 
 type Order = {
   order_id: string;
@@ -17,10 +36,16 @@ type Order = {
 export function Food99ProductionPanel({ tenantId, userId }: { tenantId: number; userId: number }) {
   const [orderId, setOrderId] = useState("");
   const [printError, setPrintError] = useState(false);
+  const pageFocused = useSyncExternalStore(subscribeToPageFocus, isKdsPageFocused, () => false);
   const orders = useQuery({
     queryKey: ["99food-production-references", tenantId, userId],
     queryFn: () => api.get<{ orders: string[] }>(root),
     retry: false,
+    refetchInterval: (query) =>
+      pageFocused && canRefreshReferences(query.state.error) ? referenceRefreshMs : false,
+    refetchIntervalInBackground: false,
+    refetchOnWindowFocus: (query) => isKdsPageFocused() && canRefreshReferences(query.state.error),
+    refetchOnReconnect: (query) => isKdsPageFocused() && canRefreshReferences(query.state.error),
   });
   const detail = useQuery({
     queryKey: ["99food-production-detail", tenantId, userId, orderId],
