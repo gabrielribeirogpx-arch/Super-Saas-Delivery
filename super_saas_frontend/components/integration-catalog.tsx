@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Store } from "lucide-react";
 
+import { Food99AssistedConnection } from "@/components/food99-assisted-connection";
 import { DelMatchCodeEnrollment } from "@/components/delmatch-code-enrollment";
 import { AccessDenied } from "@/components/access-denied";
 import { Badge } from "@/components/ui/badge";
@@ -19,10 +20,11 @@ export const providerInfo = {
   rappi: { name: "Rappi", logo: "/brand/rappi.png", description: "Integração de pedidos em preparação." },
 } as const;
 
+const food99Path = `${integrationsPath}/99food`;
 const delMatchPath = `${integrationsPath}/del-match`;
 
 const unavailableStatus = {
-  "99food": "Sem configuração pelo painel",
+  "99food": "Conexão assistida",
   "del-match": "Em homologação",
 } as const;
 
@@ -81,7 +83,9 @@ export function IntegrationCatalog() {
         <ProviderCard provider="del-match" status={unavailableStatus["del-match"]} action={
           <Button asChild variant="outline"><Link href={delMatchPath}>Ver conexão Del Match</Link></Button>
         } />
-        <ProviderCard provider="99food" status={unavailableStatus["99food"]} />
+        <ProviderCard provider="99food" status={unavailableStatus["99food"]} action={owner ? (
+          <Button asChild variant="outline"><Link href={food99Path}>Ver conexão 99Food</Link></Button>
+        ) : undefined} />
         <ProviderCard provider="rappi" status="Em breve" />
       </div>
     </div>
@@ -99,7 +103,9 @@ export function UnavailableIntegration({ provider }: { provider: keyof typeof un
         <DelMatchCodeEnrollment key={`${user?.tenant_id}:${user?.id}`} owner={normalizeRole(user?.role) === "owner"} />
       )}
       {provider === "99food" && (
-        <p className="text-sm text-slate-700">Os pedidos de teste da 99Food continuam nos fluxos existentes de Cozinha e Entregas. A 99Entrega tem operação própria em Entregas.</p>
+        normalizeRole(user?.role) === "owner" && user
+          ? <Food99AssistedConnection key={`${user.tenant_id}:${user.id}`} tenantId={user.tenant_id} userId={user.id} />
+          : <p className="text-sm text-slate-700">Somente o proprietário pode acompanhar a autorização.</p>
       )}
     </div>
   );
