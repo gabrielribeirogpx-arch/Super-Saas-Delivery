@@ -66,6 +66,26 @@ da credencial sem apagar pedidos, referências, evidências ou reservas.
 Somente um vínculo verificado poderá alimentar o atalho lateral. O
 recorte atual não oferece desconexão porque não cria vínculos no painel.
 
+## Ação no card de Entregas
+
+O card de entrega própria agrupa o fluxo Del Match com as ações de
+despacho. Em homologação, só o dono da loja piloto liberada vê **Entrega
+com Del Match** depois da prévia válida. O clique pede confirmação
+explícita. O servidor verifica novamente o escopo, o pedido, o pagamento
+e a reserva antes do único cadastro. Pedido reservado ou em despacho
+mantém seu estado e não recebe um segundo botão de envio.
+
+A tela Pedidos continua sendo histórico. Em produção, o cadastro geral
+de código pode estar disponível e o card não oferece envio. O código salvo
+não é lido pelo transporte de homologação. Para um futuro piloto de produção,
+obtenha prova de que a emissão corresponde à unidade e à revisão do
+cadastro, autorize separadamente essa mesma revisão e invalide a liberação
+ao trocar/remover o código. Também é necessário aprovar o destino e o
+contrato do POST de produção e garantir que todos os despachos concorrentes
+da loja usem a mesma guarda em produção antes de qualquer chamada.
+Hoje a guarda para novas reservas e o transporte estão limitados à
+homologação. Nenhum desses bloqueios é removido por este ajuste de interface.
+
 ## Homologação futura, somente para a loja piloto
 
 1. Aprovar uma homologação segregada com configuração de ambiente reconhecida

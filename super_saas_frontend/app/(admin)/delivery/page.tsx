@@ -6,7 +6,7 @@ import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError } from "@/components/request-error-state";
 
 import { Food99Deliveries } from "@/components/delivery/Food99Deliveries";
-import { DelMatchDispatchStatus, DelMatchPreview } from "@/components/delivery/DelMatchPreview";
+import { DelMatchDispatchStatus, DelMatchPreview, isDelMatchDispatchCandidate } from "@/components/delivery/DelMatchPreview";
 import { IFoodOnDemandAction } from "@/components/delivery/IFoodOnDemandAction";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,10 @@ interface DeliveryAddress {
 }
 
 interface DeliveryOrder {
+  order_type?: string | null;
+  channel?: string | null;
+  dispatch_reserved?: boolean;
+  entrega99_delivery?: string | null;
   delmatch_reference?: string | null;
   delmatch_dispatch?: "pending" | "requested";
   id: number;
@@ -204,9 +208,10 @@ export default function DeliveryPage() {
                     refresh={() => { void ordersQuery.refetch(); }} />
                 )}
                 <DelMatchDispatchStatus state={order.delmatch_dispatch} reference={order.delmatch_reference} />
-                {session?.role === "owner" && session.tenant_id && isReady && (
-                  <DelMatchPreview key={`${session.tenant_id}:${order.id}`} orderId={order.id} tenantId={session.tenant_id} state={order.delmatch_dispatch} />
-                )}
+                {session?.role === "owner" && session.tenant_id && isReady
+                  && isDelMatchDispatchCandidate(order) && !startDeliveryMutation.isPending && (
+                    <DelMatchPreview key={`${session.tenant_id}:${order.id}`} orderId={order.id} tenantId={session.tenant_id} />
+                  )}
                 <div className="flex flex-wrap gap-2">
                   <Button
                     size="sm"

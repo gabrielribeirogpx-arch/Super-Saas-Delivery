@@ -43,9 +43,10 @@ test("the enabled component only renders validation and a blocked dispatch statu
 
 
 test("send is offered only after preview when separately enabled", () => {
-  assert.doesNotMatch(renderPreview({ available: true, sendEnabled: true }), /Enviar à Del Match/);
+  assert.doesNotMatch(renderPreview({ available: true, sendEnabled: true }), /Entrega com Del Match/);
+  assert.doesNotMatch(renderPreview({ available: true, result: { preview_valid: true } }), /Entrega com Del Match/);
   assert.match(renderPreview({ available: true, sendEnabled: true, result: { preview_valid: true } }),
-    /Enviar à Del Match/);
+    /Entrega com Del Match/);
   assert.equal(renderPreview({ available: true, sendEnabled: true, state: "pending" }), "");
 });
 

@@ -12,7 +12,7 @@ import { ArrowRight, Bike, CheckCircle2, ChevronRight, Clock3, MapPin, Navigatio
 import { AccessDenied } from "@/components/access-denied";
 import { isForbiddenError, RequestErrorState } from "@/components/request-error-state";
 
-import { DelMatchDispatchStatus, DelMatchPreview } from "@/components/delivery/DelMatchPreview";
+import { DelMatchDispatchStatus, DelMatchPreview, isDelMatchDispatchCandidate } from "@/components/delivery/DelMatchPreview";
 import { IFoodOnDemandAction, ifoodShipmentQuery } from "@/components/delivery/IFoodOnDemandAction";
 import { DeliveryEtaBadge } from "@/components/delivery/DeliveryEtaBadge";
 import { Button } from "@/components/ui/button";
@@ -29,6 +29,7 @@ interface DeliveryAddress {
 }
 
 interface DeliveryOrder {
+  order_type?: string | null;
   dispatch_reserved?: boolean;
   delmatch_reference?: string | null;
   delmatch_dispatch?: "pending" | "requested";
@@ -411,12 +412,12 @@ export default function AdminDeliveryPage() {
               <p className="text-sm text-amber-900">Este pedido já tem um despacho reservado.</p>
             )}
             <DelMatchDispatchStatus state={order.delmatch_dispatch} reference={order.delmatch_reference} />
-            {isOwner && isReady && (
-              <DelMatchPreview key={`${storeId}:${order.id}`} orderId={order.id} tenantId={storeId} state={order.delmatch_dispatch} />
-            )}
             {food99Quote.data?.enabled && isReady && !order.entrega99_delivery && !order.ifood_on_demand && !order.assigned_delivery_user_id && !order.start_delivery_at && (
               <Food99QuoteAction orderId={order.id} dispatchBlocked={Boolean(order.dispatch_reserved || order.delmatch_dispatch)} />
             )}
+            {isOwner && isReady && isDelMatchDispatchCandidate(order) && !startDeliveryMutation.isPending && (
+                <DelMatchPreview key={`${storeId}:${order.id}`} orderId={order.id} tenantId={storeId} />
+              )}
             {!order.ifood_on_demand && !order.entrega99_delivery && isOutForDelivery && <div className="flex flex-col gap-2">
               {order.tracking_token && <Button asChild className="h-11 w-full min-w-0 justify-center gap-2 bg-red-600 px-3 font-semibold text-white hover:bg-red-700">
                 <Link href={`/pedido/${encodeURIComponent(order.tracking_token)}`}>
