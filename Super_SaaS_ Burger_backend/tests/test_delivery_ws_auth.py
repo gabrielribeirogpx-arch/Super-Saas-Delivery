@@ -1,9 +1,14 @@
+import logging
+
 from test_hotmart_billing import sessions
 import pytest
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from app.routers.delivery_ws import _extract_connection_claims
+from app.core import config
+from app.core.rate_limiter import InMemoryRateLimiterService
+from app.routers import delivery_ws
+from app.routers.delivery_ws import _extract_connection_claims, _extract_ws_token
 
 
 def test_extract_connection_claims_requires_delivery_role(monkeypatch):
@@ -33,6 +38,7 @@ def test_extract_connection_claims_reads_tenant_and_delivery_user(monkeypatch):
 
 def test_delivery_ws_publishes_online_and_offline_events(monkeypatch):
     # DB-backed session revocation is covered in test_driver_password_recovery.
+    monkeypatch.setattr(config, "DRIVER_WS_ALLOW_QUERY_TOKEN", False)
     monkeypatch.setattr("app.routers.delivery_ws._driver_session_valid", lambda _: True)
     from app import main
 
@@ -49,13 +55,11 @@ def test_delivery_ws_publishes_online_and_offline_events(monkeypatch):
     )
 
     with TestClient(main.app) as client:
-        with client.websocket_connect("/ws/delivery", headers={"authorization": "Bearer delivery-token"}):
-            pass
+        for _ in range(2):
+            with client.websocket_connect("/ws/delivery", headers={"authorization": "Bearer delivery-token"}):
+                pass
 
-    assert published_calls == [
-        (8, 13, "online"),
-        (8, 13, "offline"),
-    ]
+    assert published_calls == [(8, 13, "online"), (8, 13, "offline")] * 2
 
 
 def test_delivery_ws_rejects_missing_token(monkeypatch):
@@ -144,3 +148,29 @@ def test_admin_delivery_ws_accepts_matching_tenant_and_fails_if_redis_unavailabl
                 assert False, "expected websocket disconnect"
             except WebSocketDisconnect as exc:
                 assert exc.code == 1011
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+def test_driver_ws_transport_compatibility(enabled, monkeypatch, caplog):
+    monkeypatch.setattr(config, "DRIVER_WS_ALLOW_QUERY_TOKEN", enabled)
+    monkeypatch.setattr(delivery_ws, "_legacy_transport_log_limit", InMemoryRateLimiterService(limit=1, window_seconds=60))
+    caplog.set_level(logging.INFO, logger="app.routers.delivery_ws")
+
+    def websocket(headers=(), query=b""):
+        return WebSocket(
+            {"type": "websocket", "headers": headers, "query_string": query},
+            None,
+            None,
+        )
+
+    query = b"token=synthetic-query-credential"
+    header = [(b"authorization", b"Bearer synthetic-header-credential")]
+    cookie = [(b"cookie", b"access_token=synthetic-cookie-credential")]
+    assert _extract_ws_token(websocket(header, query)) == "synthetic-header-credential"
+    assert _extract_ws_token(websocket(cookie, query)) == "synthetic-cookie-credential"
+    assert not caplog.records
+    for _ in range(100):
+        assert _extract_ws_token(websocket(query=query)) == ("synthetic-query-credential" if enabled else None)
+    assert [record.getMessage() for record in caplog.records] == (
+        ["event=driver_ws_legacy_query_token_selected"] if enabled else []
+    )

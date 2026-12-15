@@ -20,13 +20,16 @@ from app.realtime.publisher import (
 from app.services.admin_auth import ADMIN_SESSION_COOKIE, decode_admin_session
 from app.services.auth import decode_access_token
 from app.services.tenant_resolver import TenantResolver
+from app.core import config
 from app.core.database import SessionLocal
+from app.core.rate_limiter import InMemoryRateLimiterService
 from app.services.plan_access import feature_allowed
 from app.models.admin_user import AdminUser
 from app.routers.driver_api import DriverLocationRejected, process_driver_location_update
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["delivery-realtime"])
+_legacy_transport_log_limit = InMemoryRateLimiterService(limit=1, window_seconds=60)
 
 
 def _tracking_plan_allowed(tenant_id):
@@ -45,9 +48,13 @@ def _extract_ws_token(websocket: WebSocket) -> str | None:
     if token:
         return token
 
-    token = websocket.query_params.get("token")
-    if token:
-        return token
+    if config.DRIVER_WS_ALLOW_QUERY_TOKEN:
+        token = websocket.query_params.get("token")
+        if token:
+            # Fixed bucket and message keep log volume and contents independent of request data.
+            if _legacy_transport_log_limit.check(tenant_id="all", endpoint="legacy-transport-log").allowed:
+                logger.info("event=driver_ws_legacy_query_token_selected")
+            return token
 
     return None
 
