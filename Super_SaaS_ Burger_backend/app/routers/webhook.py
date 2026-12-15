@@ -1,9 +1,13 @@
 from app.services.plan_access import feature_allowed
+import hashlib
+import hmac
+import json
 import logging
 import os
 
 from fastapi import APIRouter, Request, HTTPException, Depends, Query
 from fastapi.responses import PlainTextResponse
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import IS_DEV, META_WA_VERIFY_TOKEN
@@ -14,7 +18,6 @@ from app.models.conversation import Conversation
 from app.models.processed_message import ProcessedMessage
 from app.models.whatsapp_config import WhatsAppConfig
 from app.fsm.engine import iniciar_conversa, processar_mensagem
-from app.services.menu_search import normalize
 from app.services.orders import create_order_from_conversation
 from app.models.tenant import Tenant
 from app.services.printing import auto_print_if_possible, get_print_settings
@@ -23,6 +26,7 @@ from app.whatsapp.service import WhatsAppService
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+META_WEBHOOK_MAX_BYTES = 3 * 1024 * 1024
 
 
 def _coerce_to_bool(value, default: bool = False) -> bool:
@@ -42,6 +46,10 @@ def _coerce_to_bool(value, default: bool = False) -> bool:
     return default
 
 
+def _verify_subscription_token(expected: str, received: str | None) -> bool:
+    return bool(expected and received and hmac.compare_digest(expected.encode(), received.encode()))
+
+
 @router.get("/webhook")
 async def verify_webhook(request: Request):
     qp = request.query_params
@@ -49,7 +57,7 @@ async def verify_webhook(request: Request):
     token = qp.get("hub.verify_token")
     challenge = qp.get("hub.challenge")
 
-    if mode == "subscribe" and token == META_WA_VERIFY_TOKEN:
+    if mode == "subscribe" and _verify_subscription_token(META_WA_VERIFY_TOKEN, token):
         return PlainTextResponse(challenge or "")
 
     raise HTTPException(status_code=403, detail="Verify token inválido")
@@ -102,93 +110,24 @@ async def verify_whatsapp_webhook(
     waba_id: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    config, tenant_source = _resolve_whatsapp_config(
+    config, _ = _resolve_whatsapp_config(
         db,
         tenant_id=tenant_id,
         phone_number_id=phone_number_id,
         waba_id=waba_id,
     )
     expected_token = (config.verify_token or "").strip() if config else ""
-    token_source = "tenant_config" if expected_token else "env:WHATSAPP_VERIFY_TOKEN"
     if not expected_token:
         expected_token = os.getenv("WHATSAPP_VERIFY_TOKEN", "").strip()
 
-    logger.info(
-        "WhatsApp webhook verify: path=%s mode=%s token_present=%s tenant_source=%s token_source=%s",
-        request.url.path,
-        mode,
-        bool(verify_token),
-        tenant_source,
-        token_source,
-    )
-
     if mode != "subscribe":
-        logger.warning("WhatsApp webhook verify: modo inválido: %s", mode)
         raise HTTPException(status_code=400, detail="hub.mode inválido (esperado subscribe).")
 
-    if not verify_token:
-        logger.warning("WhatsApp webhook verify: verify_token ausente.")
-        raise HTTPException(status_code=403, detail="Verify token ausente.")
-
-    if not expected_token or verify_token != expected_token:
-        logger.warning(
-            "WhatsApp webhook verify: token inválido (tenant_source=%s token_source=%s).",
-            tenant_source,
-            token_source,
-        )
-        raise HTTPException(
-            status_code=403,
-            detail="Verify token inválido para o webhook do WhatsApp.",
-        )
+    if not _verify_subscription_token(expected_token, verify_token):
+        logger.warning("WhatsApp webhook subscription verification rejected")
+        raise HTTPException(status_code=403, detail="Verify token inválido para o webhook do WhatsApp.")
 
     return PlainTextResponse(challenge or "")
-
-
-def _extract_message(payload: dict) -> dict | None:
-    entry = payload.get("entry") or []
-    if not entry:
-        return None
-
-    changes = entry[0].get("changes") or []
-    if not changes:
-        return None
-
-    value = changes[0].get("value") or {}
-
-    metadata = value.get("metadata") or {}
-    phone_number_id = metadata.get("phone_number_id")
-    display_phone_number = metadata.get("display_phone_number")
-
-    contacts = value.get("contacts") or []
-    contact_name = None
-    if contacts:
-        contact_name = ((contacts[0].get("profile") or {}).get("name")) or None
-
-    messages = value.get("messages") or []
-    if not messages:
-        return None
-
-    msg = messages[0]
-    message_id = msg.get("id")
-    from_number = msg.get("from")
-    msg_type = msg.get("type")
-
-    if msg_type != "text":
-        return None
-
-    text = ((msg.get("text") or {}).get("body")) or ""
-
-    if not message_id or not from_number:
-        return None
-
-    return {
-        "message_id": message_id,
-        "from_number": from_number,
-        "text": text.strip(),
-        "phone_number_id": phone_number_id,
-        "display_phone_number": display_phone_number,
-        "contact_name": contact_name,
-    }
 
 
 def _get_print_settings(tenant_id: int, db: Session) -> tuple[bool, str]:
@@ -221,9 +160,9 @@ def _verify_tenant_token(db: Session, tenant_id: int, token: str | None) -> bool
         return False
     config = db.query(WhatsAppConfig).filter(WhatsAppConfig.tenant_id == tenant_id).first()
     if config and config.verify_token:
-        return token == config.verify_token
+        return _verify_subscription_token(config.verify_token, token)
     if tenant_id == 1 and META_WA_VERIFY_TOKEN:
-        return token == META_WA_VERIFY_TOKEN
+        return _verify_subscription_token(META_WA_VERIFY_TOKEN, token)
     return False
 
 
@@ -240,20 +179,15 @@ async def _handle_inbound_message(
 ):
     if not feature_allowed(db, tenant_id, "whatsapp"):
         return {"status": "subscription_required"}
-    logger.info(
-        "WhatsApp recebido: tenant=%s from=%s message_id=%s text='%s'",
-        tenant_id,
-        from_number,
-        message_id,
-        text,
-    )
-    logger.info("WhatsApp normalizado: from=%s text='%s'", from_number, normalize(text))
-
-    if db.query(ProcessedMessage).filter_by(message_id=message_id).first():
-        return {"status": "duplicate"}
-
+    # Reserve the provider's unique message ID before sending any external effect.
     db.add(ProcessedMessage(message_id=message_id))
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.get(ProcessedMessage, message_id) is not None:
+            return {"status": "duplicate"}
+        raise
 
     service = WhatsAppService()
     service.log_inbound(
@@ -271,8 +205,8 @@ async def _handle_inbound_message(
         assistant_json, final_text = run_assistant(tenant_id, from_number, text, db)
         try:
             service.send_text(db, tenant_id=tenant_id, to_phone=from_number, text=final_text)
-        except Exception as e:
-            print("ERRO AO ENVIAR WHATSAPP (ai):", str(e))
+        except Exception:
+            logger.warning("Falha ao responder pelo WhatsApp: fluxo=ai tenant=%s", tenant_id)
         return {"status": "ok", "flow": "ai", "intent": assistant_json.get("intent")}
 
     conversa = (
@@ -289,8 +223,8 @@ async def _handle_inbound_message(
 
         try:
             service.send_text(db, tenant_id=tenant_id, to_phone=from_number, text=resposta)
-        except Exception as e:
-            print("ERRO AO ENVIAR WHATSAPP (start):", str(e))
+        except Exception:
+            logger.warning("Falha ao responder pelo WhatsApp: fluxo=start tenant=%s", tenant_id)
 
         return {"status": "ok", "flow": "started"}
 
@@ -331,18 +265,17 @@ async def _handle_inbound_message(
                 }
 
             tenant = db.get(Tenant, tenant_id)
-            pdf_path = auto_print_if_possible(
+            auto_print_if_possible(
                 order, tenant_id, config=print_settings,
                 paper_width_mm=tenant.ticket_paper_width_mm if tenant else 80,
             )
-            print("TICKET:", "ok", "PDF:", pdf_path)
-    except Exception as e:
-        print("ERRO AO SALVAR/GERAR ETIQUETA:", str(e))
+    except Exception:
+        logger.warning("Falha ao processar pedido ou etiqueta do WhatsApp: tenant=%s", tenant_id)
 
     try:
         service.send_text(db, tenant_id=tenant_id, to_phone=from_number, text=resposta)
-    except Exception as e:
-        print("ERRO AO ENVIAR WHATSAPP (continued):", str(e))
+    except Exception:
+        logger.warning("Falha ao responder pelo WhatsApp: fluxo=continued tenant=%s", tenant_id)
 
     return {"status": "ok", "flow": "continued"}
 
@@ -360,50 +293,97 @@ async def verify_webhook_tenant(tenant_id: int, request: Request, db: Session = 
     raise HTTPException(status_code=403, detail="Verify token inválido")
 
 
-@router.post("/api/whatsapp/{tenant_id}/webhook")
-async def whatsapp_webhook_tenant(tenant_id: int, request: Request, db: Session = Depends(get_db)):
-    payload = await request.json()
-    messages = parse_cloud_webhook(payload)
-    if not messages:
-        return {"status": "ignored"}
+async def _verified_meta_payload(request: Request) -> dict:
+    secret = os.getenv("META_WA_APP_SECRET", "").strip()
+    if not secret:
+        raise HTTPException(status_code=503, detail="Webhook indisponível.")
 
-    last_response = None
-    for extracted in messages:
-        last_response = await _handle_inbound_message(
+    signature = request.headers.get("X-Hub-Signature-256", "")
+    if not signature.isascii() or len(signature) != 71:
+        raise HTTPException(status_code=403, detail="Assinatura inválida.")
+
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > META_WEBHOOK_MAX_BYTES:
+            raise HTTPException(status_code=413, detail="Evento excede o tamanho permitido.")
+        body.extend(chunk)
+    expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected, signature):
+        raise HTTPException(status_code=403, detail="Assinatura inválida.")
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        raise HTTPException(status_code=400, detail="Evento inválido.") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=400, detail="Evento inválido.")
+    return payload
+
+
+def _resolve_message_tenant(db: Session, message: dict, path_tenant: int | None) -> int | None:
+    phone = message.get("phone_number_id")
+    waba_id = message.get("waba_id")
+    if not isinstance(phone, str) or not phone or not isinstance(waba_id, str) or not waba_id:
+        return None
+    configs = (
+        db.query(WhatsAppConfig)
+        .filter_by(phone_number_id=phone, provider="cloud", is_enabled=True)
+        .limit(2)
+        .all()
+    )
+    if len(configs) != 1:
+        return None
+    config = configs[0]
+    if config.waba_id and config.waba_id != waba_id:
+        return None
+    if path_tenant is not None and config.tenant_id != path_tenant:
+        return None
+    return config.tenant_id
+
+
+async def _receive_meta_messages(
+    request: Request, db: Session, *, path_tenant: int | None = None, text_only: bool = False,
+):
+    payload = await _verified_meta_payload(request)
+    try:
+        messages = parse_cloud_webhook(payload)
+    except (AttributeError, TypeError):
+        raise HTTPException(status_code=400, detail="Evento inválido.") from None
+
+    deliveries = []
+    for message in messages:
+        if text_only and message["message_type"] != "text":
+            continue
+        tenant_id = _resolve_message_tenant(db, message, path_tenant)
+        if tenant_id is None:
+            raise HTTPException(status_code=403, detail="Conta do WhatsApp não autorizada.")
+        deliveries.append((tenant_id, message))
+
+    response = {"status": "ignored"}
+    for tenant_id, message in deliveries:
+        response = await _handle_inbound_message(
             db,
             tenant_id=tenant_id,
-            message_id=extracted["message_id"],
-            from_number=extracted["from_number"],
-            text=extracted.get("text", ""),
-            message_type=extracted.get("message_type", "text"),
-            contact_name=extracted.get("contact_name"),
-            phone_number_id=extracted.get("phone_number_id"),
+            message_id=message["message_id"],
+            from_number=message["from_number"],
+            text=message["text"],
+            message_type=message["message_type"],
+            contact_name=message["contact_name"],
+            phone_number_id=message["phone_number_id"],
         )
+    return response
 
-    return last_response or {"status": "ok"}
+
+@router.post("/api/whatsapp/{tenant_id}/webhook")
+async def whatsapp_webhook_tenant(tenant_id: int, request: Request, db: Session = Depends(get_db)):
+    return await _receive_meta_messages(request, db, path_tenant=tenant_id)
 
 
 @router.post("/webhook")
 async def whatsapp_webhook(request: Request, db: Session = Depends(get_db)):
-    payload = await request.json()
-    extracted = _extract_message(payload)
-    if not extracted:
-        return {"status": "ignored"}
-
-    return await _handle_inbound_message(
-        db,
-        tenant_id=1,
-        message_id=extracted["message_id"],
-        from_number=extracted["from_number"],
-        text=extracted["text"],
-        message_type="text",
-        contact_name=extracted.get("contact_name"),
-        phone_number_id=extracted.get("phone_number_id"),
-    )
+    return await _receive_meta_messages(request, db, text_only=True)
 
 
 @router.post("/webhook/whatsapp")
 async def whatsapp_webhook_public(request: Request):
-    payload = await request.json()
-    logger.info("WhatsApp webhook recebido: %s", payload)
+    await _verified_meta_payload(request)
     return {"ok": True}
