@@ -4,6 +4,17 @@ import { CheckCircle2, Download, ShieldCheck } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
+function gestaoReleaseUrl(): string | null {
+  const value = process.env.GESTAO_APK_URL?.trim();
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
 function releaseUrl(): string | null {
   const value = process.env.DRIVER_APK_URL?.trim();
   if (!value) return null;
@@ -18,6 +29,8 @@ function releaseUrl(): string | null {
 export default function DownloadDriverAppPage() {
   const downloadUrl = releaseUrl();
   const version = process.env.DRIVER_APK_VERSION?.trim();
+  const gestaoUrl = gestaoReleaseUrl();
+  const gestaoVersion = process.env.GESTAO_APK_VERSION?.trim();
 
   return (
     <main className="min-h-screen bg-slate-950 px-4 py-10 text-slate-900 sm:py-16">
@@ -47,6 +60,17 @@ export default function DownloadDriverAppPage() {
               <h1 className="text-3xl font-extrabold tracking-tight drop-shadow-sm">App Fomizero Entregador</h1>
               <p className="mt-3 text-sm leading-6 text-white/95 drop-shadow-sm">Receba pedidos, acompanhe sua rota e compartilhe sua localização em tempo real.</p>
             </div>
+            {gestaoUrl && (
+              <div className="border-t border-slate-100 pt-6">
+                <h2 className="text-lg font-bold">Fomizero Gestão</h2>
+                <p className="mt-2 text-sm text-slate-700">Aplicativo Android para a gestão do restaurante.</p>
+                <a href={gestaoUrl} className="mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 font-bold text-white hover:bg-red-700">
+                  <Download className="h-5 w-5" aria-hidden="true" /> Baixar Gestão para Android
+                </a>
+                {gestaoVersion && <p className="mt-3 text-xs text-slate-500">Versão {gestaoVersion}</p>}
+                <p className="mt-3 text-sm text-amber-900">Esta versão usa uma nova assinatura. Se o Android recusar a atualização, preserve os dados locais importantes antes de desinstalar a versão anterior.</p>
+              </div>
+            )}
           </div>
           <div className="space-y-7 p-6 sm:p-10">
             <div>
