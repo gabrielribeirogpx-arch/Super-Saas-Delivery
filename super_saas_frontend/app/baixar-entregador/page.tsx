@@ -64,7 +64,7 @@ export default function DownloadDriverAppPage() {
           <div className="space-y-7 p-6 sm:p-10">
             <div>
               {downloadUrl ? (
-                <a href="/api/apk/entregador" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-center font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:w-auto">
+                <a href="/baixar-apk/entregador" className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-center font-bold text-white shadow-sm transition hover:bg-red-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-600 sm:w-auto">
                   <Download className="h-5 w-5" aria-hidden="true" /> Baixar Entregador para Android
                 </a>
               ) : (
@@ -76,7 +76,7 @@ export default function DownloadDriverAppPage() {
               <div className="border-t border-slate-100 pt-6">
                 <h2 className="text-lg font-bold">Fomizero Gestão</h2>
                 <p className="mt-2 text-sm text-slate-700">Aplicativo Android para a gestão do restaurante.</p>
-                <a href="/api/apk/gestao" className="mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 font-bold text-white hover:bg-red-700">
+                <a href="/baixar-apk/gestao" className="mt-4 inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 font-bold text-white hover:bg-red-700">
                   <Download className="h-5 w-5" aria-hidden="true" /> Baixar Gestão para Android
                 </a>
                 {gestaoVersion && <p className="mt-3 text-xs text-slate-500">Versão {gestaoVersion}</p>}
